@@ -10,6 +10,18 @@ internal object TrackerLines {
             "A tag that says it is away from its owner, heard for 30 minutes with no gap over 20 minutes, at 3 places at least 100 m apart. This needs Tag detections with GPS.",
             LanguageSlot.BODY,
         ),
+        en("tracker.pass", "Ignore tags that pass by", LanguageSlot.CONTROL),
+        en(
+            "tracker.pass.note",
+            "On a fast drive, with a High performance scan, the warning waits until the tag was heard for most of the 30 minutes. A slower drive still needs the 3 places. Otherwise the usual warning is used. The radio stays on the list.",
+            LanguageSlot.BODY,
+        ),
+        en("tracker.trace", "Record separated hears", LanguageSlot.CONTROL),
+        en(
+            "tracker.trace.note",
+            "Saves one line each time a separated tag is heard. The file stays on this phone.",
+            LanguageSlot.BODY,
+        ),
         en("tracker.places", "Heard at two places", LanguageSlot.CONTROL),
         en(
             "tracker.places.note",

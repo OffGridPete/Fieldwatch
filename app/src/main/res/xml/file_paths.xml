@@ -2,6 +2,7 @@
 <paths>
     <files-path name="logs" path="logs/" />
     <files-path name="gnss-raw" path="gnss-raw/" />
+    <files-path name="tracker-pass" path="tracker-pass/" />
     <cache-path name="debrief" path="debrief/" />
     <cache-path name="export" path="export/" />
     <cache-path name="signatures" path="signatures/" />

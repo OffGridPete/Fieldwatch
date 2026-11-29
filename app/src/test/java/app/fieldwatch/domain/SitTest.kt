@@ -24,6 +24,76 @@ class SitTest {
     private val fleets = listOf(axon, remote)
 
     @Test
+    fun heardKeepsClimbingAfterTheSitIsFull() {
+        val session = SitSession.start(
+            name = "plaza",
+            now = 1L,
+            heard = emptyList(),
+            fleets = fleets,
+            watchDeviceKeys = emptySet(),
+            watchedFleetIds = emptySet(),
+        )
+        repeat(Sit.RADIO_CAP) { i ->
+            val mac = "AA:AA:AA:AA:%02X:%02X".format(i / 256, i % 256)
+            assertTrue(
+                session.ingest(
+                    radio("BLE:$mac", mac = mac, lastSeen = i.toLong() + 1),
+                    fleets,
+                    emptySet(),
+                    emptySet(),
+                ),
+            )
+        }
+        assertEquals(Sit.RADIO_CAP, session.radioCount)
+        assertEquals(Sit.RADIO_CAP, session.heardCount)
+        assertTrue(session.atCap)
+        val first = "BLE:AA:AA:AA:AA:00:00"
+        assertTrue(
+            session.ingest(
+                radio(first, mac = "AA:AA:AA:AA:00:00", lastSeen = 50_000L),
+                fleets,
+                emptySet(),
+                emptySet(),
+            ),
+        )
+        assertEquals(Sit.RADIO_CAP, session.heardCount)
+        val extra = "BLE:BB:BB:BB:BB:BB:01"
+        assertTrue(
+            session.ingest(
+                radio(extra, mac = "BB:BB:BB:BB:BB:01", lastSeen = 60_000L),
+                fleets,
+                emptySet(),
+                emptySet(),
+            ),
+        )
+        assertEquals(Sit.RADIO_CAP, session.radioCount)
+        assertEquals(Sit.RADIO_CAP + 1, session.heardCount)
+        assertTrue(session.sightings().any { it.key == extra })
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val back = json.decodeFromString<SitFile>(json.encodeToString(session.snapshot()))
+        assertEquals(Sit.RADIO_CAP + 1, back.heardCount)
+        val resumed = SitSession(back.summary, radios = back.radios, heard = back.heardCount)
+        assertEquals(Sit.RADIO_CAP + 1, resumed.heardCount)
+        assertFalse(
+            resumed.ingest(
+                radio("BLE:CC:CC:CC:CC:CC:02", lastSeen = 70_000L),
+                fleets,
+                emptySet(),
+                emptySet(),
+                tight = true,
+            ),
+        )
+        assertEquals(Sit.RADIO_CAP + 1, resumed.heardCount)
+        val legacy = json.decodeFromString<SitFile>(
+            """{"format":"fieldwatch-sit","formatVersion":1,"summary":{"id":"a","name":"lot","startAt":1000}}""",
+        )
+        assertEquals(0, legacy.heardCount)
+        val kept = SitRadio.from(radio("BLE:AA:AA:AA:AA:AA:09", mac = "AA:AA:AA:AA:AA:09"), fleets)
+        val old = SitSession(legacy.summary, radios = listOf(kept), heard = legacy.heardCount)
+        assertEquals(1, old.heardCount)
+    }
+
+    @Test
     fun blankNameBecomesTimestamp() {
         val name = Sit.resolveName("  ", 0L, java.util.Locale.US)
         assertTrue(name.isNotBlank())
@@ -111,6 +181,109 @@ class SitTest {
         assertTrue(session.radioCount <= Sit.RADIO_CAP)
         assertTrue(session.sightings().any { it.key == cam.key })
         assertTrue(session.atCap)
+    }
+
+    @Test
+    fun randomAddressDropsBeforeAnOlderStableRadio() {
+        val session = SitSession.start(
+            name = "train",
+            now = 1L,
+            heard = emptyList(),
+            fleets = fleets,
+            watchDeviceKeys = emptySet(),
+            watchedFleetIds = emptySet(),
+        )
+        val stable = radio(
+            "BLE:AA:AA:AA:AA:AA:10",
+            randomized = false,
+            lastSeen = 1L,
+        )
+        val randomMatched = radio(
+            "WIFI:02:11:22:33:44:55",
+            kind = RadioKind.WIFI,
+            randomized = true,
+            fleetIds = setOf("fleet-remote-id"),
+            lastSeen = 2L,
+        )
+        session.ingest(stable, fleets, emptySet(), emptySet())
+        session.ingest(randomMatched, fleets, emptySet(), emptySet())
+        repeat(Sit.RADIO_CAP - 2) { i ->
+            val mac = "02:AA:AA:AA:%02X:%02X".format(i / 256, i % 256)
+            session.ingest(
+                radio(
+                    "BLE:$mac",
+                    mac = mac,
+                    randomized = true,
+                    lastSeen = i.toLong() + 10,
+                ),
+                fleets,
+                emptySet(),
+                emptySet(),
+            )
+        }
+        session.ingest(
+            radio(
+                "BLE:CC:CC:CC:CC:CC:99",
+                randomized = false,
+                fleetIds = setOf("fleet-axon"),
+                lastSeen = 9_000L,
+            ),
+            fleets,
+            emptySet(),
+            emptySet(),
+        )
+        val keys = session.sightings().map { it.key }.toSet()
+        assertTrue(stable.key in keys)
+        assertFalse(randomMatched.key in keys)
+        assertTrue("BLE:CC:CC:CC:CC:CC:99" in keys)
+        assertTrue(session.radioCount <= Sit.RADIO_CAP)
+    }
+
+    @Test
+    fun watchedRandomStaysWhenAStableRadioDrops() {
+        val watch = setOf("BLE:02:00:00:00:00:01")
+        val session = SitSession.start(
+            name = "watch",
+            now = 1L,
+            heard = emptyList(),
+            fleets = fleets,
+            watchDeviceKeys = watch,
+            watchedFleetIds = emptySet(),
+        )
+        val watchedRandom = radio("BLE:02:00:00:00:00:01", randomized = true, lastSeen = 1L)
+        val stable = radio("BLE:AA:AA:AA:AA:AA:20", randomized = false, lastSeen = 2L)
+        session.ingest(watchedRandom, fleets, watch, emptySet())
+        session.ingest(stable, fleets, watch, emptySet())
+        repeat(Sit.RADIO_CAP - 2) { i ->
+            val mac = "CC:CC:CC:CC:%02X:%02X".format(i / 256, i % 256)
+            session.ingest(
+                radio(
+                    "BLE:$mac",
+                    mac = mac,
+                    randomized = false,
+                    fleetIds = setOf("fleet-axon"),
+                    lastSeen = i.toLong() + 10,
+                ),
+                fleets,
+                watch,
+                emptySet(),
+            )
+        }
+        session.ingest(
+            radio(
+                "BLE:CC:CC:CC:CC:CC:98",
+                randomized = false,
+                fleetIds = setOf("fleet-axon"),
+                lastSeen = 9_000L,
+            ),
+            fleets,
+            watch,
+            emptySet(),
+        )
+        val keys = session.sightings().map { it.key }.toSet()
+        assertTrue(watchedRandom.key in keys)
+        assertFalse(stable.key in keys)
+        assertTrue(session.radioCount <= Sit.RADIO_CAP)
     }
 
     @Test
@@ -982,6 +1155,36 @@ class SitTest {
         val dLat = northM / 111_320.0
         val dLon = eastM / (111_320.0 * kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.2))
         return (lat + dLat) to (lon + dLon)
+    }
+
+    @Test
+    fun pictureStampHoldsUntilThePathOrARadioChanges() {
+        val session = SitSession.start(
+            name = "plaza",
+            now = 1L,
+            heard = emptyList(),
+            fleets = fleets,
+            watchDeviceKeys = emptySet(),
+            watchedFleetIds = emptySet(),
+        )
+        val first = session.pictureStamp()
+        assertEquals(first, session.pictureStamp())
+        assertTrue(session.recordPath(40.0, -75.0, 1_000L))
+        val moved = session.pictureStamp()
+        assertFalse(first == moved)
+        assertEquals(moved, session.pictureStamp())
+        assertTrue(session.recordPath(40.00004, -75.0, 2_000L))
+        val tip = session.pictureStamp()
+        assertFalse(moved == tip)
+        assertTrue(
+            session.ingest(
+                radio("BLE:AA:AA:AA:AA:00:01", mac = "AA:AA:AA:AA:00:01", lastSeen = 3_000L),
+                fleets,
+                emptySet(),
+                emptySet(),
+            ),
+        )
+        assertFalse(tip == session.pictureStamp())
     }
 
     private fun radio(

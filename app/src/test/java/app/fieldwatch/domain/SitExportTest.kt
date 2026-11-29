@@ -134,6 +134,10 @@ class SitExportTest {
         val loaded = Json.decodeFromString<PersistedConfig>("""{"version":1}""")
         assertEquals(LogExportKind.LOG_CSV.name, loaded.logExportKind)
         assertEquals(LogExportKind.LOG_CSV.name, loaded.sitExportKind)
+        assertEquals("", loaded.logExportClass)
+        assertEquals("", loaded.logExportFleet)
+        assertEquals("", loaded.sitExportClass)
+        assertEquals("", loaded.sitExportFleet)
     }
 
     @Test
@@ -148,8 +152,60 @@ class SitExportTest {
             "fieldwatch-sit-drive-through-target-20260925-120000.zip",
             SitExport.suggestedName(LogExportKind.ATAK, "Drive through Target!", "20260925-120000"),
         )
+        assertEquals("text/csv", SitExport.mime(LogExportKind.LOG_CSV))
+        assertEquals("application/x-ndjson", SitExport.mime(LogExportKind.LOG_JSONL))
+        assertEquals("application/gpx+xml", SitExport.mime(LogExportKind.GPX))
+        assertEquals("application/vnd.google-earth.kml+xml", SitExport.mime(LogExportKind.KML))
         assertEquals("application/geo+json", SitExport.mime(LogExportKind.GEOJSON))
+        assertEquals("text/csv", SitExport.mime(LogExportKind.WIGLE))
         assertEquals("application/zip", SitExport.mime(LogExportKind.ATAK))
+        assertEquals(
+            "fieldwatch-sit-drive-through-target-finder-tags-20260925-120000.gpx",
+            SitExport.suggestedName(LogExportKind.GPX, "Drive through Target!", "20260925-120000", "Finder tags"),
+        )
+        assertEquals(
+            "fieldwatch-sit-wigle-lot-ring-20260925-120000.csv",
+            SitExport.suggestedName(LogExportKind.WIGLE, "Lot", "20260925-120000", "Ring"),
+        )
+        assertEquals(
+            "fieldwatch-sit-drive-through-target-20260925-120000.gpx",
+            SitExport.suggestedName(LogExportKind.GPX, "Drive through Target!", "20260925-120000", "Υπογραφές"),
+        )
+    }
+
+    @Test
+    fun aClassOrSignatureCutsTheFileAndLeavesTheOtherRadios() {
+        val camera = Fleet(id = "fleet-flock-cameras", name = "Flock", kind = SignatureClass.CAMERA)
+        val home = Fleet(id = "fleet-ring", name = "Ring", kind = SignatureClass.HOME)
+        val catalog = listOf(camera, home)
+        val ringBle = ble.copy(
+            key = "BLE:22:22:22:22:22:22",
+            mac = "22:22:22:22:22:22",
+            name = "Doorbell",
+            fleetIds = setOf(home.id),
+        )
+        val plain = ble.copy(
+            key = "BLE:33:33:33:33:33:33",
+            mac = "33:33:33:33:33:33",
+            name = "Plain",
+            fleetIds = emptySet(),
+        )
+        val devices = listOf(wifi, ringBle, plain)
+        val cameras = SitExport.rows(devices, LogExportRadios.BOTH, ExportPick(fleetIds = setOf(camera.id)), catalog)
+        assertEquals(listOf(wifi.key), cameras.map { it.key })
+        val ring = SitExport.rows(devices, LogExportRadios.BOTH, ExportPick(fleetIds = setOf(home.id)), catalog)
+        assertEquals(setOf(wifi.key, ringBle.key), ring.map { it.key }.toSet())
+        val both = SitExport.rows(
+            devices,
+            LogExportRadios.BOTH,
+            ExportPick(fleetIds = setOf(camera.id, home.id)),
+            catalog,
+        )
+        assertEquals(setOf(wifi.key, ringBle.key), both.map { it.key }.toSet())
+        val wifiHome = SitExport.rows(devices, LogExportRadios.WIFI, ExportPick(fleetIds = setOf(home.id)), catalog)
+        assertEquals(listOf(wifi.key), wifiHome.map { it.key })
+        val whole = SitExport.rows(devices, LogExportRadios.BOTH, ExportPick.ALL, catalog)
+        assertEquals(3, whole.size)
     }
 
     private fun radio(

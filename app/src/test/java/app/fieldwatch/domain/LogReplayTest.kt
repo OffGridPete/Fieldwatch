@@ -57,7 +57,12 @@ class LogReplayTest {
             "", "", "", "", "", "", "", "", "", "",
         ).joinToString(",")
         assertEquals(RadioKind.BLE, LogReplay.lineKind(csv, json = false))
+        assertEquals("BLE:AA:BB:CC:DD:EE:01", LogReplay.lineKey(csv, json = false))
         assertEquals(RadioKind.WIFI, LogReplay.lineKind("""{"kind":"WIFI","mac":"00:11:22:33:44:55"}""", json = true))
+        assertEquals(
+            "WIFI:00:11:22:33:44:55",
+            LogReplay.lineKey("""{"kind":"WIFI","mac":"001122334455"}""", json = true),
+        )
         assertTrue(LogExportRadios.WIFI.matches(RadioKind.WIFI))
         assertTrue(!LogExportRadios.WIFI.matches(RadioKind.BLE))
         assertTrue(LogExportRadios.BOTH.matches(RadioKind.BLE))

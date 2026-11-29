@@ -26,6 +26,36 @@ data class LogRadio(
 ) {
     val key: String get() = "${kind.name}:$mac"
     val hasPosition: Boolean get() = latitude != null && longitude != null
+
+    /** Enough for a catalog re-match. The log has no raw advertisement and no stored fleet ids. */
+    fun toSighting(): Sighting = Sighting(
+        key = key,
+        kind = kind,
+        mac = mac,
+        name = name,
+        rssi = rssi,
+        rssiMin = rssi,
+        rssiMax = rssi,
+        channel = channel,
+        frequencyMhz = frequencyMhz,
+        vendor = vendor,
+        randomized = randomized,
+        hiddenSsid = hiddenSsid,
+        serviceUuids = serviceUuids,
+        manufacturerId = manufacturerId,
+        manufacturerDataHex = manufacturerDataHex,
+        rawHex = "",
+        extras = "",
+        firstSeen = firstSeen,
+        lastSeen = lastSeen,
+        hitCount = hits,
+        fleetIds = emptySet(),
+        rssiHistory = emptyList(),
+        presence = emptyList(),
+        latitude = latitude,
+        longitude = longitude,
+        vendorIeOuis = vendorIeOuis,
+    )
 }
 
 /** Parse rotating / exported Fieldwatch logs into unique radios. */
@@ -247,6 +277,25 @@ object LogReplay {
         val i = header.indexOf("kind")
         if (i < 0 || i >= cols.size) return null
         return runCatching { RadioKind.valueOf(cols[i].trim()) }.getOrNull()
+    }
+
+    /** KIND:MAC, using the same address form as [LogRadio.key]. Null when the line has no radio. */
+    fun lineKey(line: String, json: Boolean, header: List<String> = DEFAULT_CSV_HEADER): String? {
+        if (json) {
+            val obj = runCatching { org.json.JSONObject(line) }.getOrNull() ?: return null
+            val kind = runCatching { RadioKind.valueOf(obj.optString("kind")) }.getOrNull() ?: return null
+            val mac = MacUtil.normalize(obj.optString("mac"))
+            if (mac.isBlank()) return null
+            return "${kind.name}:$mac"
+        }
+        val cols = line.split(',')
+        val kindI = header.indexOf("kind")
+        val macI = header.indexOf("mac")
+        if (kindI < 0 || macI < 0 || kindI >= cols.size || macI >= cols.size) return null
+        val kind = runCatching { RadioKind.valueOf(cols[kindI].trim()) }.getOrNull() ?: return null
+        val mac = MacUtil.normalize(cols[macI])
+        if (mac.isBlank()) return null
+        return "${kind.name}:$mac"
     }
 
     /** One CSV data line → JSONL object (no trailing newline). */

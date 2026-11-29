@@ -40,9 +40,10 @@ object SitTakPackage {
         now: Long,
         tag: String,
         callsign: String,
+        pick: ExportPick = ExportPick.ALL,
     ): Packed? {
         val phoneCallsign = TakInstall.callsign(callsign, tag)
-        val rows = SitExport.rows(devices, radios)
+        val rows = SitExport.rows(devices, radios, pick, fleets)
         val staleAt = now + STALE_MS
         val items = ArrayList<Item>()
         val seen = HashSet<String>()

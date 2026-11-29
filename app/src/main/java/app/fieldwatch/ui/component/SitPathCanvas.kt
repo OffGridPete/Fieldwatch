@@ -40,6 +40,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +90,7 @@ import app.fieldwatch.domain.Geo
 import app.fieldwatch.domain.MapFooter
 import app.fieldwatch.domain.MapFrame
 import app.fieldwatch.domain.SignatureClass
+import app.fieldwatch.domain.GpsSample
 import app.fieldwatch.domain.SitPathPlot
 import app.fieldwatch.domain.cameraAt
 import app.fieldwatch.domain.cameraBrand
@@ -179,6 +184,16 @@ fun SitPathCanvas(
     /** South, north, west, east of this picture, including a finger-held view. */
     onTileWindow: ((DoubleArray) -> Unit)? = null,
     /**
+     * Reports → Path. South, north, west, east while the finger is down, so map
+     * sections can load before the drive line is rebuilt. Null on the live map.
+     */
+    onHeldTiles: ((DoubleArray) -> Unit)? = null,
+    /**
+     * Reports → Path. True when a pinch or drag starts, false when the finger lifts.
+     * The live map leaves this null, so a drag there does not change its tile load.
+     */
+    onPathFinger: ((Boolean) -> Unit)? = null,
+    /**
      * Reports → Path. A numbered group is one spot. Zooming in draws the
      * others on their own. Show live path keeps a chain of nearby marks.
      */
@@ -239,28 +254,22 @@ fun SitPathCanvas(
     val motion = rememberCourseMotion(appliedCourse, boxSize.width.toFloat(), boxSize.height.toFloat())
     val gesture = remember { LiveGesture() }
     val camerasShown = onCycleCameras != null && camerasReady
-    val ground = remember(model.samples, model.dots, model.frameSamples) {
-        SitPathPlot.ground(model)
+    // Reports keeps the line it already drew and only slides it. The live map lays
+    // the line out again as the view moves, which is how that map worked before.
+    val pathFrame = if (recordCameras) {
+        reportsPathFrame(model, boxSize, viewport, appliedCourse, followHalfM, gesture, motion.padPx.floatValue)
+    } else {
+        livePathFrame(model, boxSize, viewport, appliedCourse, followHalfM, gesture, motion.padPx.floatValue)
     }
-    val drawn = remember(
-        ground, boxSize, viewport, appliedCourse, followHalfM, model.minHalfSpanM,
-    ) {
-        if (boxSize.width < 8 || boxSize.height < 8) null
-        else SitPathPlot.prepare(
-            ground,
-            boxSize.width.toFloat(),
-            boxSize.height.toFloat(),
-            viewport = viewport,
-            followHalfM = followHalfM,
-            courseDeg = appliedCourse,
-            minHalfSpanM = model.minHalfSpanM,
-            trace = false,
-        )
-    }
+    val drawn = pathFrame.prepared
     val layout = drawn?.layout
     val tileLayout = layout
     val pendingView = gesture.pending
-    if (pendingView != null && layout != null && sameView(viewport, pendingView)) {
+    // Reports lays the new picture out after the finger lifts. The viewport
+    // changes first. Leave the slid picture alone until that new picture is
+    // the one on screen, or the map snaps back and then jumps.
+    val pictureReady = !recordCameras || sameView(pathFrame.laidFor, pendingView)
+    if (pendingView != null && layout != null && pictureReady && sameView(viewport, pendingView)) {
         gesture.pending = null
         val working = gesture.working
         val cx = (layout.pictureLeft + layout.pictureRight) / 2f
@@ -279,14 +288,8 @@ fun SitPathCanvas(
             if (!sameView(working, base)) syncPictureShift(layout, base, working, gesture.shift)
         }
     }
-    val routeBlue = remember { Path() }
-    val routeGreen = remember { Path() }
-    val strokePad = max(motion.padPx.floatValue, gesture.padPx.floatValue)
-    remember(drawn, strokePad) {
-        routeBlue.reset()
-        routeGreen.reset()
-        drawn?.stroke(PathDrive(routeBlue), PathDrive(routeGreen), strokePad)
-    }
+    val routeBlue = pathFrame.blue
+    val routeGreen = pathFrame.green
     val onTileWindowRef = remember { mutableStateOf(onTileWindow) }
     onTileWindowRef.value = onTileWindow
     LaunchedEffect(tileLayout) {
@@ -339,6 +342,8 @@ fun SitPathCanvas(
     val layoutRef = remember { mutableStateOf(layout) }
     val viewportRef = remember { mutableStateOf(viewport) }
     val onViewportRef = remember { mutableStateOf(onViewport) }
+    val onHeldTilesRef = remember { mutableStateOf(onHeldTiles) }
+    val onPathFingerRef = remember { mutableStateOf(onPathFinger) }
     val courseRef = remember { mutableStateOf(Double.NaN) }
     val onToggleRef = remember { mutableStateOf(onToggleClose) }
     val tapRef = remember { mutableStateOf<(Offset) -> Unit>({ }) }
@@ -346,6 +351,8 @@ fun SitPathCanvas(
     layoutRef.value = layout
     viewportRef.value = viewport
     onViewportRef.value = onViewport
+    onHeldTilesRef.value = onHeldTiles
+    onPathFingerRef.value = onPathFinger
     courseRef.value = appliedCourse
     onToggleRef.value = onToggleClose
     val showRecenter = fitButton && viewport != null && onViewport != null
@@ -461,56 +468,81 @@ fun SitPathCanvas(
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 var armed = false
-                var zoomAccum = 1f
-                var panAccum = Offset.Zero
-                var tapAt = down.position
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val pressed = event.changes.filter { it.pressed }
-                    if (pressed.isEmpty()) break
-                    tapAt = pressed.first().position
-                    val zoom = event.calculateZoom()
-                    val pan = event.calculatePan()
-                    val focus = event.calculateCentroid(useCurrent = true)
-                    if (!armed) {
-                        zoomAccum *= zoom
-                        panAccum += pan
-                        val past = pressed.size >= 2 ||
-                            abs(1f - zoomAccum) > 0.08f ||
-                            panAccum.getDistance() > slop
-                        if (past) {
-                            armed = true
-                            armLiveCamera(zoomAccum, panAccum, focus, gesture, layoutRef, viewportRef, onViewportRef, courseRef, motion)
+                try {
+                    var zoomAccum = 1f
+                    var panAccum = Offset.Zero
+                    var tapAt = down.position
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+                        tapAt = pressed.first().position
+                        val zoom = event.calculateZoom()
+                        val pan = event.calculatePan()
+                        val focus = event.calculateCentroid(useCurrent = true)
+                        if (!armed) {
+                            zoomAccum *= zoom
+                            panAccum += pan
+                            val past = pressed.size >= 2 ||
+                                abs(1f - zoomAccum) > 0.08f ||
+                                panAccum.getDistance() > slop
+                            if (past) {
+                                armed = true
+                                if (layoutRef.value != null) {
+                                    if (recordCameras) {
+                                        gesture.heldTiles = null
+                                        armLiveCamera(
+                                            zoomAccum, panAccum, focus, gesture, layoutRef, viewportRef,
+                                            onViewportRef, courseRef, motion, publish = false,
+                                        )
+                                        onPathFingerRef.value?.invoke(true)
+                                        offerHeldTiles(gesture, layoutRef, onHeldTilesRef)
+                                    } else {
+                                        armLiveCamera(
+                                            zoomAccum, panAccum, focus, gesture, layoutRef, viewportRef,
+                                            onViewportRef, courseRef, motion, publish = true,
+                                        )
+                                    }
+                                }
+                                event.changes.forEach { it.consume() }
+                            }
+                        } else {
+                            dragLiveCamera(
+                                zoom, pan, focus, gesture, layoutRef, viewportRef,
+                                onViewportRef, courseRef, motion, publish = !recordCameras,
+                            )
+                            if (recordCameras) offerHeldTiles(gesture, layoutRef, onHeldTilesRef)
                             event.changes.forEach { it.consume() }
                         }
-                    } else {
-                        dragLiveCamera(zoom, pan, focus, gesture, layoutRef, viewportRef, onViewportRef, courseRef, motion)
-                        event.changes.forEach { it.consume() }
                     }
-                }
-                if (armed) {
-                    releaseLiveCamera(gesture, layoutRef, viewportRef, onViewportRef)
-                } else {
-                    val now = down.uptimeMillis
-                    if (now - lastTapMs.longValue <= 280L) {
-                        lastTapMs.longValue = 0L
-                        gesture.finger = false
-                        gesture.working = null
-                        gesture.pending = null
-                        gesture.padPx.floatValue = 0f
-                        val lay = layoutRef.value
-                        if (lay != null) {
-                            gesture.shift.clear(
-                                (lay.pictureLeft + lay.pictureRight) / 2f,
-                                (lay.pictureTop + lay.pictureBottom) / 2f,
-                            )
-                        }
-                        viewportRef.value = null
-                        onViewportRef.value?.invoke(null)
-                        onToggleRef.value?.invoke()
+                    if (armed) {
+                        releaseLiveCamera(gesture, layoutRef, viewportRef, onViewportRef, onPathFingerRef)
                     } else {
-                        lastTapMs.longValue = now
-                        tapRef.value(tapAt)
+                        val now = down.uptimeMillis
+                        if (now - lastTapMs.longValue <= 280L) {
+                            lastTapMs.longValue = 0L
+                            gesture.finger = false
+                            gesture.working = null
+                            gesture.pending = null
+                            gesture.padPx.floatValue = 0f
+                            val lay = layoutRef.value
+                            if (lay != null) {
+                                gesture.shift.clear(
+                                    (lay.pictureLeft + lay.pictureRight) / 2f,
+                                    (lay.pictureTop + lay.pictureBottom) / 2f,
+                                )
+                            }
+                            viewportRef.value = null
+                            onViewportRef.value?.invoke(null)
+                            onToggleRef.value?.invoke()
+                        } else {
+                            lastTapMs.longValue = now
+                            tapRef.value(tapAt)
+                        }
+                    }
+                } finally {
+                    if (armed && gesture.finger) {
+                        releaseLiveCamera(gesture, layoutRef, viewportRef, onViewportRef, onPathFingerRef)
                     }
                 }
             }
@@ -572,7 +604,30 @@ fun SitPathCanvas(
                 }
             }
             clipRect(lay.plotLeft, lay.plotTop, lay.plotRight, lay.plotBottom) {
-                drawMoved { drawMapTiles(tiles, lay.project, alpha = 0.55f) }
+                val heldView = gesture.working
+                val fingerView = if (
+                    recordCameras &&
+                    heldView != null &&
+                    !sameView(pathFrame.laidFor, heldView)
+                ) {
+                    heldView
+                } else {
+                    null
+                }
+                val screenProject = if (fingerView == null) {
+                    null
+                } else {
+                    SitPathPlot.heldProject(
+                        fingerView, lay.plotLeft, lay.plotTop, lay.plotRight, lay.plotBottom,
+                    )
+                }
+                if (screenProject != null) {
+                    // On the screen, not in the slid picture, so a new section is visible
+                    // before the drive line is laid out again.
+                    drawMapTiles(tiles, screenProject, alpha = 0.55f)
+                } else {
+                    drawMoved { drawMapTiles(tiles, lay.project, alpha = 0.55f) }
+                }
             }
             clipRect(lay.pictureLeft, lay.pictureTop, lay.pictureRight, lay.pictureBottom) {
                 if (lay.samples.size >= 2) {
@@ -583,8 +638,12 @@ fun SitPathCanvas(
                     )
                     val trace = lay.samples
                     drawMoved {
-                        drawPath(routeBlue, RouteBlue, style = route)
-                        drawPath(routeGreen, PhosphorActive.copy(alpha = 0.9f), style = route)
+                        val blue = routeBlue
+                        val green = routeGreen
+                        if (blue != null && green != null) {
+                            drawPath(blue, RouteBlue, style = route)
+                            drawPath(green, PhosphorActive.copy(alpha = 0.9f), style = route)
+                        }
                         drawn?.stopCenters?.forEach { pt ->
                             if (!seen(pt.x, pt.y)) return@forEach
                             drawCircle(
@@ -1148,7 +1207,12 @@ private class LiveGesture {
     val shift = PictureShift()
     var working: SitPathPlot.Viewport? = null
     var pending: SitPathPlot.Viewport? = null
-    var finger = false
+    /** Last map section asked for during this drag. Not a picture, and not drawn. */
+    var heldTiles: DoubleArray? = null
+    private val fingerDown = mutableStateOf(false)
+    var finger: Boolean
+        get() = fingerDown.value
+        set(value) { fingerDown.value = value }
     val padPx = mutableFloatStateOf(0f)
 }
 
@@ -1183,22 +1247,6 @@ private fun syncPictureShift(
     shift.show(k, origin.x, origin.y, cx, cy)
 }
 
-private fun shiftPastMargin(lay: SitPathPlot.Layout, shift: PictureShift): Boolean {
-    val w = lay.pictureRight - lay.pictureLeft
-    val h = lay.pictureBottom - lay.pictureTop
-    val limit = min(w, h) * 0.85f
-    if (limit <= 0f) return false
-    val cx = (lay.pictureLeft + lay.pictureRight) / 2f
-    val cy = (lay.pictureTop + lay.pictureBottom) / 2f
-    val moved = SitPathPlot.picturePoint(
-        cx, cy,
-        shift.originX, shift.originY, shift.centerX, shift.centerY,
-        shift.scale, 0f, cx, cy,
-    )
-    val zoom = abs(shift.scale - 1f) * hypot(w, h) * 0.5f
-    return hypot(moved.x - cx, moved.y - cy) + zoom > limit
-}
-
 private fun unturn(pan: Offset, turnDeg: Float): Offset {
     if (turnDeg == 0f || !turnDeg.isFinite()) return pan
     val rad = Math.toRadians(-turnDeg.toDouble())
@@ -1226,6 +1274,183 @@ private fun sourcePoint(
     pivotY,
 )
 
+private data class PathFrame(
+    val prepared: SitPathPlot.Prepared?,
+    val blue: Path?,
+    val green: Path?,
+    /** Viewport this picture was laid out for. Null is the fitted path. */
+    val laidFor: SitPathPlot.Viewport?,
+)
+
+/** Live map. The line is laid out on the spot when the view changes, including while a finger is down. */
+@Composable
+private fun livePathFrame(
+    model: SitPathPlot.Model,
+    boxSize: IntSize,
+    viewport: SitPathPlot.Viewport?,
+    appliedCourse: Double,
+    followHalfM: Float,
+    gesture: LiveGesture,
+    motionPad: Float,
+): PathFrame {
+    val ground = remember(model.samples, model.dots, model.frameSamples) {
+        SitPathPlot.ground(model)
+    }
+    val drawn = remember(
+        ground, boxSize, viewport, appliedCourse, followHalfM, model.minHalfSpanM,
+    ) {
+        if (boxSize.width < 8 || boxSize.height < 8) null
+        else SitPathPlot.prepare(
+            ground,
+            boxSize.width.toFloat(),
+            boxSize.height.toFloat(),
+            viewport = viewport,
+            followHalfM = followHalfM,
+            courseDeg = appliedCourse,
+            minHalfSpanM = model.minHalfSpanM,
+            trace = false,
+        )
+    }
+    val strokePad = max(motionPad, gesture.padPx.floatValue)
+    val routeBlue = remember { Path() }
+    val routeGreen = remember { Path() }
+    remember(drawn, strokePad) {
+        routeBlue.reset()
+        routeGreen.reset()
+        drawn?.stroke(PathDrive(routeBlue), PathDrive(routeGreen), strokePad)
+        strokePad
+    }
+    return PathFrame(drawn, routeBlue, routeGreen, if (drawn != null) viewport else null)
+}
+
+/**
+ * Reports → Path. The line stays the one already drawn until the finger lifts.
+ * A finger-down rebuild is what made a long sit hitch.
+ */
+@Composable
+private fun reportsPathFrame(
+    model: SitPathPlot.Model,
+    boxSize: IntSize,
+    viewport: SitPathPlot.Viewport?,
+    appliedCourse: Double,
+    followHalfM: Float,
+    gesture: LiveGesture,
+    motionPad: Float,
+): PathFrame {
+    val dragging = gesture.finger
+    val strokePad = max(motionPad, if (dragging) gesture.padPx.floatValue else 0f)
+    var picture by remember { mutableStateOf<StrokedPath?>(null) }
+    LaunchedEffect(
+        model.samples,
+        model.dots,
+        model.frameSamples,
+        model.minHalfSpanM,
+        boxSize,
+        viewport,
+        appliedCourse,
+        followHalfM,
+        strokePad,
+        dragging,
+    ) {
+        val samples = model.samples
+        val dots = model.dots
+        val frames = model.frameSamples
+        val minHalf = model.minHalfSpanM
+        val width = boxSize.width
+        val height = boxSize.height
+        val view = viewport
+        val course = appliedCourse
+        val follow = followHalfM
+        val pad = strokePad
+        if (width < 8 || height < 8) return@LaunchedEffect
+        val current = picture
+        if (dragging) {
+            if (current == null || current.pad == pad) return@LaunchedEffect
+            val paths = restroke(current.prepared, pad) ?: return@LaunchedEffect
+            if (!isActive || picture?.prepared !== current.prepared) return@LaunchedEffect
+            picture = current.copy(blue = paths.first, green = paths.second, pad = pad)
+            return@LaunchedEffect
+        }
+        if (current != null &&
+            current.sameLayout(samples, dots, frames, minHalf, width, height, view, course, follow)
+        ) {
+            if (current.pad == pad) return@LaunchedEffect
+            val paths = restroke(current.prepared, pad) ?: return@LaunchedEffect
+            if (!isActive || gesture.finger || picture?.prepared !== current.prepared) return@LaunchedEffect
+            picture = current.copy(blue = paths.first, green = paths.second, pad = pad)
+            return@LaunchedEffect
+        }
+        val prepared = try {
+            withContext(Dispatchers.Default) {
+                val ground = SitPathPlot.ground(
+                    SitPathPlot.Model(
+                        samples = samples,
+                        dots = dots,
+                        lengthM = 0.0,
+                        spanM = 0.0,
+                        title = "",
+                        frameSamples = frames,
+                        minHalfSpanM = minHalf,
+                    ),
+                )
+                SitPathPlot.prepare(
+                    ground,
+                    width.toFloat(),
+                    height.toFloat(),
+                    viewport = view,
+                    followHalfM = follow,
+                    courseDeg = course,
+                    minHalfSpanM = minHalf,
+                    trace = false,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return@LaunchedEffect
+        }
+        if (!isActive || gesture.finger) return@LaunchedEffect
+        if (prepared == null) {
+            picture = null
+            return@LaunchedEffect
+        }
+        val paths = restroke(prepared, pad) ?: return@LaunchedEffect
+        if (!isActive || gesture.finger) return@LaunchedEffect
+        picture = StrokedPath(
+            prepared = prepared,
+            blue = paths.first,
+            green = paths.second,
+            samples = samples,
+            dots = dots,
+            frames = frames,
+            minHalf = minHalf,
+            width = width,
+            height = height,
+            viewport = view,
+            course = course,
+            follow = follow,
+            pad = pad,
+        )
+    }
+    return PathFrame(picture?.prepared, picture?.blue, picture?.green, picture?.viewport)
+}
+
+private fun shiftPastMargin(lay: SitPathPlot.Layout, shift: PictureShift): Boolean {
+    val w = lay.pictureRight - lay.pictureLeft
+    val h = lay.pictureBottom - lay.pictureTop
+    val limit = min(w, h) * 0.85f
+    if (limit <= 0f) return false
+    val cx = (lay.pictureLeft + lay.pictureRight) / 2f
+    val cy = (lay.pictureTop + lay.pictureBottom) / 2f
+    val moved = SitPathPlot.picturePoint(
+        cx, cy,
+        shift.originX, shift.originY, shift.centerX, shift.centerY,
+        shift.scale, 0f, cx, cy,
+    )
+    val zoom = abs(shift.scale - 1f) * hypot(w, h) * 0.5f
+    return hypot(moved.x - cx, moved.y - cy) + zoom > limit
+}
+
 private fun publishWorking(
     gesture: LiveGesture,
     next: SitPathPlot.Viewport,
@@ -1247,6 +1472,7 @@ private fun armLiveCamera(
     onViewportRef: MutableState<((SitPathPlot.Viewport?) -> Unit)?>,
     courseRef: MutableState<Double>,
     motion: CourseMotion,
+    publish: Boolean,
 ) {
     val lay = layoutRef.value ?: return
     gesture.finger = true
@@ -1267,7 +1493,14 @@ private fun armLiveCamera(
         val pan = unturn(panAccum, turn)
         next = next.panScreen(pan.x, pan.y, lay.metersPerPx, course)
     }
-    publishWorking(gesture, next, onViewportRef)
+    if (publish) {
+        publishWorking(gesture, next, onViewportRef)
+    } else {
+        gesture.pending = null
+        gesture.working = next
+        val base = viewportRef.value ?: SitPathPlot.viewportOf(lay, course)
+        syncPictureShift(lay, base, next, gesture.shift)
+    }
 }
 
 private fun dragLiveCamera(
@@ -1280,6 +1513,7 @@ private fun dragLiveCamera(
     onViewportRef: MutableState<((SitPathPlot.Viewport?) -> Unit)?>,
     courseRef: MutableState<Double>,
     motion: CourseMotion,
+    publish: Boolean,
 ) {
     val lay = layoutRef.value ?: return
     if ((zoom == 1f || zoom <= 0f) && pan == Offset.Zero) return
@@ -1302,7 +1536,23 @@ private fun dragLiveCamera(
     }
     gesture.working = working
     syncPictureShift(lay, base, working, gesture.shift)
-    if (shiftPastMargin(lay, gesture.shift)) publishWorking(gesture, working, onViewportRef)
+    if (publish && shiftPastMargin(lay, gesture.shift)) publishWorking(gesture, working, onViewportRef)
+}
+
+private fun offerHeldTiles(
+    gesture: LiveGesture,
+    layoutRef: MutableState<SitPathPlot.Layout?>,
+    onHeldTilesRef: MutableState<((DoubleArray) -> Unit)?>,
+) {
+    val emit = onHeldTilesRef.value ?: return
+    val lay = layoutRef.value ?: return
+    val working = gesture.working ?: return
+    val window = SitPathPlot.heldTileWindow(
+        working, lay.plotLeft, lay.plotTop, lay.plotRight, lay.plotBottom,
+    ) ?: return
+    if (!SitPathPlot.tileWindowShifted(gesture.heldTiles, window)) return
+    gesture.heldTiles = window
+    emit(window)
 }
 
 private fun releaseLiveCamera(
@@ -1310,20 +1560,24 @@ private fun releaseLiveCamera(
     layoutRef: MutableState<SitPathPlot.Layout?>,
     viewportRef: MutableState<SitPathPlot.Viewport?>,
     onViewportRef: MutableState<((SitPathPlot.Viewport?) -> Unit)?>,
+    onPathFingerRef: MutableState<((Boolean) -> Unit)?>,
 ) {
     gesture.finger = false
     val working = gesture.working
     val lay = layoutRef.value
     val cx = if (lay == null) 0f else (lay.pictureLeft + lay.pictureRight) / 2f
     val cy = if (lay == null) 0f else (lay.pictureTop + lay.pictureBottom) / 2f
-    if (working == null || sameView(working, viewportRef.value)) {
+    val moved = working != null && !sameView(working, viewportRef.value)
+    if (!moved) {
         gesture.pending = null
         gesture.padPx.floatValue = 0f
         if (lay != null) gesture.shift.clear(cx, cy)
-        return
+    } else {
+        gesture.pending = working
+        onViewportRef.value?.invoke(working)
     }
-    gesture.pending = working
-    onViewportRef.value?.invoke(working)
+    gesture.heldTiles = null
+    onPathFingerRef.value?.invoke(false)
 }
 
 private data class MapCardBox(
@@ -1357,6 +1611,60 @@ private fun classGlyphPainters(): Map<SignatureClass?, Painter> {
 private fun discColor(dot: SitPathPlot.Dot, night: Boolean): Color {
     val raw = if (dot.accentArgb != 0) Color(dot.accentArgb) else UnmatchedDisc
     return raw.nightIf(night)
+}
+
+private data class StrokedPath(
+    val prepared: SitPathPlot.Prepared,
+    val blue: Path,
+    val green: Path,
+    val samples: List<GpsSample>,
+    val dots: List<SitPathPlot.Dot>,
+    val frames: List<GpsSample>,
+    val minHalf: Float,
+    val width: Int,
+    val height: Int,
+    val viewport: SitPathPlot.Viewport?,
+    val course: Double,
+    val follow: Float,
+    val pad: Float,
+) {
+    fun sameLayout(
+        samples: List<GpsSample>,
+        dots: List<SitPathPlot.Dot>,
+        frames: List<GpsSample>,
+        minHalf: Float,
+        width: Int,
+        height: Int,
+        viewport: SitPathPlot.Viewport?,
+        course: Double,
+        follow: Float,
+    ): Boolean {
+        if (this.width != width || this.height != height) return false
+        if (this.minHalf != minHalf || this.follow != follow) return false
+        if (!sameCourse(this.course, course)) return false
+        if (!sameView(this.viewport, viewport)) return false
+        if (this.samples !== samples && this.samples != samples) return false
+        if (this.dots !== dots && this.dots != dots) return false
+        if (this.frames !== frames && this.frames != frames) return false
+        return true
+    }
+}
+
+private fun sameCourse(a: Double, b: Double): Boolean = a == b || (a.isNaN() && b.isNaN())
+
+private suspend fun restroke(prepared: SitPathPlot.Prepared, pad: Float): Pair<Path, Path>? {
+    return try {
+        withContext(Dispatchers.Default) {
+            val blue = Path()
+            val green = Path()
+            prepared.stroke(PathDrive(blue), PathDrive(green), pad)
+            blue to green
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 }
 
 private class PathDrive(val path: Path) : SitPathPlot.DriveSink {

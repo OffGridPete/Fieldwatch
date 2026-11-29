@@ -440,6 +440,21 @@ class GeoTrackTest {
         assertTrue(capped.size <= 6)
     }
 
+    @Test
+    fun distanceTextUsesWholeMetersUntilOneKilometer() {
+        assertEquals("0 m", Geo.distanceText(0.0))
+        assertEquals("999 m", Geo.distanceText(999.0))
+        assertEquals("999 m", Geo.distanceText(999.4))
+        assertEquals("999 m", Geo.distanceText(999.6))
+        assertEquals("1.0 km", Geo.distanceText(1000.0))
+        assertEquals("1.2 km", Geo.distanceText(1234.0))
+        assertEquals("10.0 km", Geo.distanceText(9996.0))
+        assertEquals("37.4 km", Geo.distanceText(37449.0))
+        assertEquals("370.0 km", Geo.distanceText(370000.0))
+        assertEquals("370.4 km", Geo.distanceText(370412.0))
+        assertEquals("0 m", Geo.distanceText(Double.NaN))
+    }
+
     private fun northOf(lat: Double, lon: Double, meters: Double): Pair<Double, Double> =
         offset(lat, lon, meters, 0.0)
 

@@ -116,31 +116,44 @@ object SitPathPlot {
          * South, north, west, east of the four screen corners, grown a little.
          * A turned map puts those corners outside the path's north-up box.
          */
-        fun tileWindow(): DoubleArray? {
+        fun tileWindow(): DoubleArray? = windowOf(
+            unproject(plotLeft, plotTop),
+            unproject(plotRight, plotTop),
+            unproject(plotLeft, plotBottom),
+            unproject(plotRight, plotBottom),
+        )
+
+        /**
+         * South, north, west, east of the plot while the picture is slid or pinched.
+         * [turnDeg] is the clockwise turn the canvas uses. An unmoved picture matches [tileWindow].
+         */
+        fun shiftedTileWindow(
+            originX: Float,
+            originY: Float,
+            centerX: Float,
+            centerY: Float,
+            scale: Float,
+            turnDeg: Float,
+        ): DoubleArray? {
+            val pivotX = (pictureLeft + pictureRight) / 2f
+            val pivotY = (pictureTop + pictureBottom) / 2f
             val corners = arrayOf(
-                unproject(plotLeft, plotTop),
-                unproject(plotRight, plotTop),
-                unproject(plotLeft, plotBottom),
-                unproject(plotRight, plotBottom),
+                plotLeft to plotTop,
+                plotRight to plotTop,
+                plotLeft to plotBottom,
+                plotRight to plotBottom,
             )
-            var south = Double.POSITIVE_INFINITY
-            var north = Double.NEGATIVE_INFINITY
-            var west = Double.POSITIVE_INFINITY
-            var east = Double.NEGATIVE_INFINITY
-            for ((lat, lon) in corners) {
-                if (!lat.isFinite() || !lon.isFinite()) return null
-                if (lat < south) south = lat
-                if (lat > north) north = lat
-                if (lon < west) west = lon
-                if (lon > east) east = lon
+            val geo = ArrayList<Pair<Double, Double>>(corners.size)
+            for ((x, y) in corners) {
+                val src = pictureSource(
+                    x, y, originX, originY, centerX, centerY, scale, turnDeg, pivotX, pivotY,
+                )
+                geo.add(unproject(src.x, src.y))
             }
-            if (north <= south || east <= west) return null
-            val midLat = (south + north) / 2.0
-            val midLon = (west + east) / 2.0
-            val halfLat = (north - south) / 2.0 * TILE_WINDOW_PAD
-            val halfLon = (east - west) / 2.0 * TILE_WINDOW_PAD
-            return doubleArrayOf(midLat - halfLat, midLat + halfLat, midLon - halfLon, midLon + halfLon)
+            return windowOf(geo[0], geo[1], geo[2], geo[3])
         }
+
+        private fun windowOf(vararg corners: Pair<Double, Double>): DoubleArray? = paddedWindow(*corners)
 
         /** True when this pixel sits on the geographic window. */
         fun onPicture(x: Float, y: Float): Boolean =
@@ -245,9 +258,124 @@ object SitPathPlot {
         }
     }
 
+    /**
+     * Screen point for a held view, using the same fit as [prepare].
+     * Reports → Path draws map sections with this while the finger is down,
+     * so a new section is on the screen instead of out in the slid picture.
+     */
+    fun heldProject(
+        view: Viewport,
+        plotLeft: Float,
+        plotTop: Float,
+        plotRight: Float,
+        plotBottom: Float,
+        courseDeg: Double = Double.NaN,
+    ): ((Double, Double) -> Pt)? {
+        val fit = heldFit(view, plotLeft, plotTop, plotRight, plotBottom, courseDeg) ?: return null
+        return { lat, lon -> fit.project(lat, lon) }
+    }
+
+    /** South, north, west, east of that held view, grown the same way as [Layout.tileWindow]. */
+    fun heldTileWindow(
+        view: Viewport,
+        plotLeft: Float,
+        plotTop: Float,
+        plotRight: Float,
+        plotBottom: Float,
+        courseDeg: Double = Double.NaN,
+    ): DoubleArray? {
+        val fit = heldFit(view, plotLeft, plotTop, plotRight, plotBottom, courseDeg) ?: return null
+        return paddedWindow(
+            fit.unproject(plotLeft, plotTop),
+            fit.unproject(plotRight, plotTop),
+            fit.unproject(plotLeft, plotBottom),
+            fit.unproject(plotRight, plotBottom),
+        )
+    }
+
+    private fun heldFit(
+        view: Viewport,
+        plotLeft: Float,
+        plotTop: Float,
+        plotRight: Float,
+        plotBottom: Float,
+        courseDeg: Double,
+    ): Fit? {
+        val held = view.clamped()
+        val innerW = plotRight - plotLeft
+        val innerH = plotBottom - plotTop
+        if (innerW <= 1f || innerH <= 1f) return null
+        val lat0 = held.centerLat
+        val lon0 = held.centerLon
+        val spin = Spin(
+            cos0 = cos(Math.toRadians(lat0)).coerceAtLeast(0.2),
+            cosT = cos(if (courseDeg.isFinite()) Math.toRadians(courseDeg) else 0.0),
+            sinT = sin(if (courseDeg.isFinite()) Math.toRadians(courseDeg) else 0.0),
+            dx0 = 0.0,
+            dy0 = 0.0,
+            latC = lat0,
+            lonC = lon0,
+            lat0 = lat0,
+            lon0 = lon0,
+        )
+        val minX = -held.halfEastM
+        val maxX = held.halfEastM
+        val minY = -held.halfNorthM
+        val maxY = held.halfNorthM
+        val spanX = (maxX - minX).coerceAtLeast(8f)
+        val spanY = (maxY - minY).coerceAtLeast(8f)
+        val scale = min(innerW / spanX, innerH / spanY)
+        val usedW = spanX * scale
+        val usedH = spanY * scale
+        val ox = plotLeft + (innerW - usedW) / 2f
+        val oy = plotTop + (innerH - usedH) / 2f
+        return Fit(spin, minX, maxY, scale, ox, oy)
+    }
+
+    private fun paddedWindow(vararg corners: Pair<Double, Double>): DoubleArray? {
+        var south = Double.POSITIVE_INFINITY
+        var north = Double.NEGATIVE_INFINITY
+        var west = Double.POSITIVE_INFINITY
+        var east = Double.NEGATIVE_INFINITY
+        for ((lat, lon) in corners) {
+            if (!lat.isFinite() || !lon.isFinite()) return null
+            if (lat < south) south = lat
+            if (lat > north) north = lat
+            if (lon < west) west = lon
+            if (lon > east) east = lon
+        }
+        if (north <= south || east <= west) return null
+        val midLat = (south + north) / 2.0
+        val midLon = (west + east) / 2.0
+        val halfLat = (north - south) / 2.0 * TILE_WINDOW_PAD
+        val halfLon = (east - west) / 2.0 * TILE_WINDOW_PAD
+        return doubleArrayOf(midLat - halfLat, midLat + halfLat, midLon - halfLon, midLon + halfLon)
+    }
+
     /** Stable key for a [Layout.tileWindow]. About one meter. */
     fun tileWindowKey(bounds: DoubleArray): String =
         bounds.joinToString(":") { Math.round(it * 100_000.0).toString() }
+
+    /**
+     * True when [next] has moved about a fifth of [prev], or its size has changed
+     * by about 15 percent. A finger drag uses this so a new map section is asked
+     * for only after the picture has actually moved.
+     */
+    fun tileWindowShifted(prev: DoubleArray?, next: DoubleArray): Boolean {
+        if (prev == null || prev.size < 4 || next.size < 4) return true
+        val prevLat = prev[1] - prev[0]
+        val prevLon = prev[3] - prev[2]
+        if (!(prevLat > 0.0) || !(prevLon > 0.0)) return true
+        val nextLat = next[1] - next[0]
+        val nextLon = next[3] - next[2]
+        if (!(nextLat > 0.0) || !(nextLon > 0.0)) return true
+        val latRatio = nextLat / prevLat
+        val lonRatio = nextLon / prevLon
+        if (latRatio < 0.85 || latRatio > 1.15 || lonRatio < 0.85 || lonRatio > 1.15) return true
+        val dLat = abs((next[0] + next[1]) - (prev[0] + prev[1])) / 2.0
+        val dLon = abs((next[2] + next[3]) - (prev[2] + prev[3])) / 2.0
+        return dLat > prevLat * 0.20 || dLon > prevLon * 0.20
+    }
 
     private const val TILE_WINDOW_PAD = 1.12
 

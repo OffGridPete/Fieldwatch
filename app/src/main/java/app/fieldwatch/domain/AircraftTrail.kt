@@ -695,8 +695,7 @@ object AircraftTrail {
         return if (first == last) first else "$first–$last"
     }
 
-    private fun fmtDist(m: Double): String =
-        if (m >= 1000) "${"%.1f".format(java.util.Locale.US, m / 1000)} km" else "${m.toInt()} m"
+    private fun fmtDist(m: Double): String = Geo.distanceText(m)
 
     data class Source(
         val uasId: String,

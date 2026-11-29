@@ -1247,6 +1247,117 @@ class SitPathPlotTest {
     }
 
     @Test
+    fun aSlidPictureAsksForTheGroundOnScreen() {
+        val model = SitPathPlot.Model(
+            samples = listOf(
+                GpsSample(1L, 36.0, -115.0),
+                GpsSample(2L, 36.01, -115.0),
+            ),
+            dots = emptyList(),
+            lengthM = 1_100.0,
+            spanM = 1_100.0,
+            title = "north",
+        )
+        val lay = SitPathPlot.layout(model, 400f, 700f)!!
+        val fitted = lay.tileWindow()
+        assertNotNull(fitted)
+        val still = lay.shiftedTileWindow(12f, 40f, 12f, 40f, 1f, 0f)
+        assertNotNull(still)
+        assertEquals(fitted!![0], still!![0], 1e-9)
+        assertEquals(fitted[1], still[1], 1e-9)
+        assertEquals(fitted[2], still[2], 1e-9)
+        assertEquals(fitted[3], still[3], 1e-9)
+        val midX = (lay.pictureLeft + lay.pictureRight) / 2f
+        val midY = (lay.pictureTop + lay.pictureBottom) / 2f
+        val closer = lay.shiftedTileWindow(midX, midY, midX, midY, 2f, 0f)
+        assertNotNull(closer)
+        assertTrue((closer!![1] - closer[0]) < (fitted[1] - fitted[0]) * 0.75)
+        val slid = lay.shiftedTileWindow(80f, 0f, 0f, 0f, 1f, 0f)
+        assertNotNull(slid)
+        val fittedMid = (fitted[2] + fitted[3]) / 2.0
+        val slidMid = (slid!![2] + slid[3]) / 2.0
+        assertTrue(kotlin.math.abs(slidMid - fittedMid) > 1e-6)
+    }
+
+    @Test
+    fun aHeldViewProjectsLikeTheLaidOutMap() {
+        val model = SitPathPlot.Model(
+            samples = listOf(
+                GpsSample(1L, 36.0, -115.0),
+                GpsSample(2L, 36.02, -115.01),
+            ),
+            dots = emptyList(),
+            lengthM = 2_000.0,
+            spanM = 2_000.0,
+            title = "held",
+        )
+        val view = SitPathPlot.Viewport(36.01, -115.005, 800f, 600f)
+        val lay = SitPathPlot.layout(model, 400f, 700f, viewport = view)!!
+        val project = SitPathPlot.heldProject(
+            view, lay.plotLeft, lay.plotTop, lay.plotRight, lay.plotBottom,
+        )
+        assertNotNull(project)
+        val point = project!!(36.012, -115.004)
+        val laid = lay.project(36.012, -115.004)
+        assertEquals(laid.x, point.x, 0.05f)
+        assertEquals(laid.y, point.y, 0.05f)
+        val window = SitPathPlot.heldTileWindow(
+            view, lay.plotLeft, lay.plotTop, lay.plotRight, lay.plotBottom,
+        )
+        val laidWindow = lay.tileWindow()
+        assertNotNull(window)
+        assertNotNull(laidWindow)
+        assertEquals(laidWindow!![0], window!![0], 1e-6)
+        assertEquals(laidWindow[1], window[1], 1e-6)
+        assertEquals(laidWindow[2], window[2], 1e-6)
+        assertEquals(laidWindow[3], window[3], 1e-6)
+    }
+
+    @Test
+    fun aSlidPathLandsOnTheHeldMap() {
+        val model = SitPathPlot.Model(
+            samples = listOf(
+                GpsSample(1L, 36.0, -115.0),
+                GpsSample(2L, 36.02, -115.01),
+            ),
+            dots = emptyList(),
+            lengthM = 2_000.0,
+            spanM = 2_000.0,
+            title = "slide",
+        )
+        val fitted = SitPathPlot.layout(model, 400f, 700f)!!
+        val base = SitPathPlot.viewportOf(fitted)
+        val working = base.zoomAbout(2f, 36.008, -115.004)
+        val project = SitPathPlot.heldProject(
+            working, fitted.plotLeft, fitted.plotTop, fitted.plotRight, fitted.plotBottom,
+        )
+        assertNotNull(project)
+        val k = if (working.halfEastM > 0f) base.halfEastM / working.halfEastM else 1f
+        val origin = fitted.project(working.centerLat, working.centerLon)
+        val cx = (fitted.pictureLeft + fitted.pictureRight) / 2f
+        val cy = (fitted.pictureTop + fitted.pictureBottom) / 2f
+        val laid = fitted.project(36.008, -115.004)
+        val slid = SitPathPlot.picturePoint(
+            laid.x, laid.y, origin.x, origin.y, cx, cy, k, 0f, cx, cy,
+        )
+        val direct = project!!(36.008, -115.004)
+        assertEquals(slid.x, direct.x, 1.5f)
+        assertEquals(slid.y, direct.y, 1.5f)
+    }
+
+    @Test
+    fun aSmallNudgeDoesNotAskForTilesAgain() {
+        val window = doubleArrayOf(36.0, 36.02, -115.02, -115.0)
+        assertTrue(SitPathPlot.tileWindowShifted(null, window))
+        val nudge = doubleArrayOf(36.0001, 36.0201, -115.02, -115.0)
+        assertFalse(SitPathPlot.tileWindowShifted(window, nudge))
+        val moved = doubleArrayOf(36.006, 36.026, -115.02, -115.0)
+        assertTrue(SitPathPlot.tileWindowShifted(window, moved))
+        val zoomed = doubleArrayOf(36.004, 36.016, -115.016, -115.004)
+        assertTrue(SitPathPlot.tileWindowShifted(window, zoomed))
+    }
+
+    @Test
     fun aHeldViewKeepsDirectionOfTravelUp() {
         val model = SitPathPlot.Model(
             samples = listOf(GpsSample(1L, 36.0, -115.0)),

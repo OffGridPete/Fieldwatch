@@ -431,11 +431,21 @@ object Geo {
         }
     }
 
-    fun distanceText(meters: Double): String =
+    /**
+     * Whole meters below 1 km. One decimal kilometer at 1 km and above.
+     * The switch uses the raw value, so 999.6 m stays 999 m.
+     */
+    fun distanceText(meters: Double): String {
+        val (number, kilometers) = distanceNumber(meters)
+        return if (kilometers) "$number km" else "$number m"
+    }
+
+    /** The number, and true when [distanceText] uses kilometers. */
+    fun distanceNumber(meters: Double): Pair<String, Boolean> =
         if (meters >= 1000.0) {
-            "%.1f km".format(Locale.US, meters / 1000.0)
+            "%.1f".format(Locale.US, meters / 1000.0) to true
         } else {
-            "${meters.toInt()} m"
+            "${meters.toInt()}" to false
         }
 
     private fun rangeParts(

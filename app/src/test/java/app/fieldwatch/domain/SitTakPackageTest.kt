@@ -105,6 +105,60 @@ class SitTakPackageTest {
     }
 
     @Test
+    fun aClassPickDropsOtherRadiosAndKeepsThePath() {
+        val homeFleet = Fleet(id = "fleet-ring", name = "Ring", kind = SignatureClass.HOME)
+        val home = ExportPick(fleetIds = setOf(homeFleet.id))
+        val packed = SitTakPackage.pack(
+            listOf(drone()),
+            LogExportRadios.BOTH,
+            path,
+            emptyList(),
+            listOf(droneFleet, homeFleet),
+            emptyList(),
+            now,
+            tag = "AB23",
+            callsign = "",
+            pick = home,
+        )!!
+        val files = unzip(SitTakPackage.zip(packed, "pkg-home", "Drive", now))
+        val cot = files.filterKeys { it.endsWith(".cot") }.values.joinToString("\n")
+        assertTrue(cot.contains("FIELDWATCH-PATH"))
+        assertFalse(cot.contains("TESTUAS1"))
+        assertTrue(files.containsKey("pkg-home/tracks.kml"))
+        assertNull(
+            SitTakPackage.pack(
+                listOf(drone()),
+                LogExportRadios.BOTH,
+                emptyList(),
+                emptyList(),
+                listOf(droneFleet, homeFleet),
+                emptyList(),
+                now,
+                tag = "AB23",
+                callsign = "",
+                pick = home,
+            ),
+        )
+        val kept = SitTakPackage.pack(
+            listOf(drone()),
+            LogExportRadios.BOTH,
+            emptyList(),
+            emptyList(),
+            listOf(droneFleet, homeFleet),
+            emptyList(),
+            now,
+            tag = "AB23",
+            callsign = "",
+            pick = ExportPick(fleetIds = setOf(droneFleet.id)),
+        )!!
+        val droneCot = unzip(SitTakPackage.zip(kept, "pkg-drone", "Drive", now))
+            .filterKeys { it.endsWith(".cot") }
+            .values
+            .joinToString("\n")
+        assertTrue(droneCot.contains("TESTUAS1"))
+    }
+
+    @Test
     fun nothingToMapReturnsNull() {
         val ble = drone().copy(
             payloadLat = null,

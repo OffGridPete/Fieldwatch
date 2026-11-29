@@ -62,6 +62,7 @@ import app.fieldwatch.domain.Geo
 import app.fieldwatch.domain.GeoExport
 import app.fieldwatch.domain.GpsSample
 import app.fieldwatch.domain.livePathOnScreen
+import app.fieldwatch.domain.ExportPick
 import app.fieldwatch.domain.LogExportKind
 import app.fieldwatch.domain.LogExportRadios
 import app.fieldwatch.domain.ScanRadioFacts
@@ -314,6 +315,20 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     val sitExportKind: StateFlow<LogExportKind> = _sitExportKind
     private val _sitExportRadios = MutableStateFlow(LogExportRadios.BOTH)
     val sitExportRadios: StateFlow<LogExportRadios> = _sitExportRadios
+    private val _logExportPick = MutableStateFlow(
+        ExportPick.fromSaved(
+            app.config.config.value.logExportClass,
+            app.config.config.value.logExportFleet,
+        ),
+    )
+    val logExportPick: StateFlow<ExportPick> = _logExportPick
+    private val _sitExportPick = MutableStateFlow(
+        ExportPick.fromSaved(
+            app.config.config.value.sitExportClass,
+            app.config.config.value.sitExportFleet,
+        ),
+    )
+    val sitExportPick: StateFlow<ExportPick> = _sitExportPick
     private val _sitPath = MutableStateFlow<SitPathPlot.Model?>(null)
     val sitPath: StateFlow<SitPathPlot.Model?> = _sitPath
     private val _pathTiles = MutableStateFlow<List<PathTiles.Tile>>(emptyList())
@@ -338,12 +353,19 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     private val pathFlight = MapFlight()
     /** A finger is holding Reports → Path. The fitted tile load must not replace that picture. */
     @Volatile private var sitPathHeld = false
+    /** Finger is down on Reports → Path. The fitted tile load waits until it lifts. */
+    @Volatile private var sitPathDragging = false
+    @Volatile private var sitPathTicket = 0
+    @Volatile private var sitGeometryStamp = ""
+    @Volatile private var sitMapStamp = ""
     private var livePrefetchJob: Job? = null
     private var livePrefetchKey: String? = null
     private var livePrefetchCourse = Double.NaN
     private var huntPrefetchJob: Job? = null
     private var huntPrefetchKey: String? = null
     private var huntPrefetchCourse = Double.NaN
+    private var pathPrefetchJob: Job? = null
+    private var pathPrefetchKey: String? = null
     private val _pathAircraftTiles = MutableStateFlow<List<List<PathTiles.Tile>>>(emptyList())
     val pathAircraftTiles: StateFlow<List<List<PathTiles.Tile>>> = _pathAircraftTiles
     @Volatile private var pathRadios: List<Sighting> = emptyList()
@@ -622,6 +644,21 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     fun stopGnssCalibration() = app.gnss.stopCalibration()
 
     val gnssRecordings = app.gnssRaw.recordings
+
+    val trackerPassBytes = app.trackerPass.bytes
+
+    fun shareTrackerPass() {
+        val file = app.trackerPass.shareFile() ?: return
+        val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            clipData = ClipData.newRawUri("separated", uri)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, LanguageText.text("tracker.trace"))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        _export.value = ExportUi(share = intent, shareTitle = LanguageText.text("tracker.trace"))
+    }
 
     fun shareGnssRecording(name: String) {
         val file = app.gnssRaw.file(name) ?: return
@@ -1599,17 +1636,30 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
 
     /**
      * Drop a screen load and anything waiting behind it. Does not recycle bitmaps.
-     * [prefetch] false leaves the live and hunt look-ahead alone. Reports → Path uses that.
+     * [prefetch] false leaves the look-ahead alone. [forPath] is Reports → Path,
+     * so a drag there does not cancel a hunt look-ahead.
      */
-    private fun cancelFlight(flight: MapFlight, live: Boolean, prefetch: Boolean = true) {
+    private fun cancelFlight(
+        flight: MapFlight,
+        live: Boolean,
+        prefetch: Boolean = true,
+        forPath: Boolean = false,
+    ) {
         flight.pending = null
         flight.from = null
         flight.held = false
         flight.job?.cancel()
         flight.job = null
         flight.key = null
-        if (prefetch) {
-            if (live) stopLivePrefetch() else stopHuntPrefetch()
+        if (prefetch) stopSlot(live, forPath)
+    }
+
+    /** Live, hunt, and the sit path each keep their own next-screen save. */
+    private fun stopSlot(live: Boolean, forPath: Boolean) {
+        when {
+            forPath -> stopPathPrefetch()
+            live -> stopLivePrefetch()
+            else -> stopHuntPrefetch()
         }
     }
 
@@ -1631,15 +1681,16 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         overlays: Set<MapOverlay>,
         held: Boolean,
         prefetch: Boolean = true,
+        forPath: Boolean = false,
     ) {
         if (!online) {
-            cancelFlight(flight, live, prefetch)
+            cancelFlight(flight, live, prefetch, forPath)
             tiles.value = emptyList()
             zoomIn.value = false
             return
         }
         if (missingMapKey(basemap)) {
-            cancelFlight(flight, live, prefetch)
+            cancelFlight(flight, live, prefetch, forPath)
             flight.key = "missing:${basemap.name}:${app.mapKeys.revision.value}"
             tiles.value = emptyList()
             zoomIn.value = false
@@ -1649,7 +1700,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val coverage = PathTiles.coverageKey(south, north, west, east, basemap)
         val key = tileRequestKey(basemap, overlays, "v:$coverage")
         if (coverage == "zoom") {
-            cancelFlight(flight, live, prefetch)
+            cancelFlight(flight, live, prefetch, forPath)
             flight.key = key
             tiles.value = emptyList()
             zoomIn.value = true
@@ -1659,25 +1710,24 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val ticket = AreaTicket(south, north, west, east, basemap, overlays, key, held)
         if (key == flight.key) {
             flight.pending = null
-            flight.held = held
-            if (prefetch && held && flight.job?.isActive != true) {
+            // A sit-path load already running can still save the next screen after the finger lifts.
+            if (!(forPath && flight.held && !held)) flight.held = held
+            if (prefetch && flight.held && flight.job?.isActive != true) {
                 val to = doubleArrayOf(south, north, west, east)
                 val pan = MapLookAhead.panCourse(flight.from, to)
                 if (pan != null) {
                     flight.from = to
-                    prefetchPan(live, ticket, pan)
+                    prefetchPan(live, ticket, pan, forPath)
                 }
             }
             return
         }
         if (flight.job?.isActive == true) {
             flight.pending = ticket
-            if (prefetch) {
-                if (live) stopLivePrefetch() else stopHuntPrefetch()
-            }
+            if (prefetch) stopSlot(live, forPath)
             return
         }
-        beginArea(flight, tiles, zoomIn, live, ticket, prefetch)
+        beginArea(flight, tiles, zoomIn, live, ticket, prefetch, forPath)
     }
 
     private fun beginArea(
@@ -1687,10 +1737,9 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         live: Boolean,
         ticket: AreaTicket,
         prefetch: Boolean = true,
+        forPath: Boolean = false,
     ) {
-        if (prefetch) {
-            if (live) stopLivePrefetch() else stopHuntPrefetch()
-        }
+        if (prefetch) stopSlot(live, forPath)
         flight.key = ticket.key
         flight.held = ticket.held
         flight.job = viewModelScope.launch(Dispatchers.Default) {
@@ -1740,10 +1789,10 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 }
                 flight.from = to
                 if (next != null) {
-                    beginArea(flight, tiles, zoomIn, live, next, prefetch)
+                    beginArea(flight, tiles, zoomIn, live, next, prefetch, forPath)
                     return@withContext
                 }
-                if (prefetch && pan != null) prefetchPan(live, ticket, pan)
+                if (prefetch && pan != null) prefetchPan(live, ticket, pan, forPath)
             }
         }
     }
@@ -1814,22 +1863,37 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     /** Save one screen along a finger drag. This does not move the travel-ahead course. */
-    private fun prefetchPan(live: Boolean, ticket: AreaTicket, courseDeg: Double) {
+    private fun prefetchPan(live: Boolean, ticket: AreaTicket, courseDeg: Double, forPath: Boolean = false) {
         val box = MapLookAhead.boxes(
             ticket.south, ticket.north, ticket.west, ticket.east, courseDeg, 0.0,
         ).firstOrNull() ?: return
         val coverage = PathTiles.coverageKey(box[0], box[1], box[2], box[3], ticket.basemap)
         if (coverage == "zoom" || coverage == "off") return
         val key = tileRequestKey(ticket.basemap, ticket.overlays, "pan:$coverage")
-        val currentKey = if (live) livePrefetchKey else huntPrefetchKey
-        val currentJob = if (live) livePrefetchJob else huntPrefetchJob
+        val currentKey = when {
+            forPath -> pathPrefetchKey
+            live -> livePrefetchKey
+            else -> huntPrefetchKey
+        }
+        val currentJob = when {
+            forPath -> pathPrefetchJob
+            live -> livePrefetchJob
+            else -> huntPrefetchJob
+        }
         if (key == currentKey && currentJob?.isActive == true) return
-        if (live) {
-            livePrefetchKey = key
-            livePrefetchJob?.cancel()
-        } else {
-            huntPrefetchKey = key
-            huntPrefetchJob?.cancel()
+        when {
+            forPath -> {
+                pathPrefetchKey = key
+                pathPrefetchJob?.cancel()
+            }
+            live -> {
+                livePrefetchKey = key
+                livePrefetchJob?.cancel()
+            }
+            else -> {
+                huntPrefetchKey = key
+                huntPrefetchJob?.cancel()
+            }
         }
         val job = viewModelScope.launch(Dispatchers.Default) {
             try {
@@ -1849,7 +1913,11 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             } catch (_: Exception) {
             }
         }
-        if (live) livePrefetchJob = job else huntPrefetchJob = job
+        when {
+            forPath -> pathPrefetchJob = job
+            live -> livePrefetchJob = job
+            else -> huntPrefetchJob = job
+        }
     }
 
     /** Save the next screen along the course. A held view does not call this. */
@@ -1910,6 +1978,12 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         huntPrefetchJob?.cancel()
         huntPrefetchJob = null
         huntPrefetchKey = null
+    }
+
+    private fun stopPathPrefetch() {
+        pathPrefetchJob?.cancel()
+        pathPrefetchJob = null
+        pathPrefetchKey = null
     }
 
     private fun prefetchFollow(
@@ -3879,6 +3953,26 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         _sitExportRadios.value = radios
     }
 
+    fun setLogExportPick(pick: ExportPick) {
+        val fleets = app.config.fleets
+        val next = pick.resolved(fleets)
+        if (_logExportPick.value.resolved(fleets).fleetIds == next.fleetIds) return
+        _logExportPick.value = next
+        viewModelScope.launch {
+            app.config.update { it.copy(logExportClass = "", logExportFleet = next.savedField()) }
+        }
+    }
+
+    fun setSitExportPick(pick: ExportPick) {
+        val fleets = app.config.fleets
+        val next = pick.resolved(fleets)
+        if (_sitExportPick.value.resolved(fleets).fleetIds == next.fleetIds) return
+        _sitExportPick.value = next
+        viewModelScope.launch {
+            app.config.update { it.copy(sitExportClass = "", sitExportFleet = next.savedField()) }
+        }
+    }
+
     private suspend fun pathTilesForFigure(figure: SitPathPlot.Figure?): List<PathTiles.Tile> {
         if (figure == null || !figure.drawable) return emptyList()
         val phone = figure.tracks.filter { !it.aircraft }.flatMap { it.samples }
@@ -3898,7 +3992,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         return batch.tiles
     }
 
-    /** Pinch or drag on Reports → Path. Letting go reloads the whole-path picture. */
+    /** Pinch or drag on Reports → Path. Letting go of a fitted picture reloads that picture. */
     fun noteSitPathHold(held: Boolean) {
         val was = sitPathHeld
         sitPathHeld = held
@@ -3909,54 +4003,82 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             pathFlight.job?.cancel()
             pathFlight.job = null
             pathFlight.key = null
-            refreshSitPath()
+            stopPathPrefetch()
+            refreshSitPath(forceTiles = true)
         }
     }
 
-    /** Tiles for the part of Reports → Path the finger is looking at. */
+    /** True while a finger is moving Reports → Path. The fitted picture waits. */
+    fun noteSitPathDrag(dragging: Boolean) {
+        sitPathDragging = dragging
+    }
+
+    /**
+     * Tiles for the part of Reports → Path the finger is looking at.
+     * [dragging] loads that ground, and one screen ahead, before the finger lifts.
+     */
     fun refreshSitPathWindow(
         south: Double,
         north: Double,
         west: Double,
         east: Double,
+        dragging: Boolean = false,
     ) {
-        if (!sitPathHeld) return
+        if (!sitPathHeld && !dragging && !sitPathDragging) return
         val settings = app.config.settings
         refreshArea(
             pathFlight, _pathTiles, _pathZoomIn, live = false,
             south, north, west, east,
             settings.onlineLookup, settings.mapBasemap, settings.mapOverlays,
-            held = false,
-            prefetch = false,
+            held = dragging,
+            prefetch = dragging,
+            forPath = true,
         )
     }
 
-    fun refreshSitPath() {
+    fun refreshSitPath(forceTiles: Boolean = false) {
+        val ticket = ++sitPathTicket
         viewModelScope.launch(Dispatchers.Default) {
-            val model = try {
-                buildSitPath()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                return@launch
+            val geometry = geometryStamp()
+            val map = mapStamp()
+            val sameGeometry = sitGeometryStamp.isNotEmpty() && geometry == sitGeometryStamp
+            val sameMap = sitMapStamp.isNotEmpty() && map == sitMapStamp
+            if (sameGeometry && sameMap && !forceTiles) return@launch
+            if (ticket != sitPathTicket) return@launch
+            val heldModel = _sitPath.value
+            val model = if (sameGeometry && heldModel != null) {
+                heldModel
+            } else {
+                val built = try {
+                    buildSitPath()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return@launch
+                }
+                if (ticket != sitPathTicket) return@launch
+                sitGeometryStamp = geometry
+                _sitPath.value = built
+                built
             }
-            _sitPath.value = model
             try {
                 val settings = app.config.settings
                 if (!settings.onlineLookup) {
                     _pathTiles.value = emptyList()
                     _pathAircraftTiles.value = emptyList()
                     _pathZoomIn.value = false
+                    if (ticket == sitPathTicket) sitMapStamp = map
                     return@launch
                 }
+                var tilesOk = true
                 val phone = Geo.despikePath(model.samples).let { if (it.size >= 2) it else model.samples }
                 val walk = phone + model.craft.flatMap { it.samples }
                 if (walk.isEmpty()) {
-                    if (!sitPathHeld) {
+                    if (!sitPathHeld && !sitPathDragging) {
                         _pathTiles.value = emptyList()
                         _pathZoomIn.value = false
                     }
-                } else if (!sitPathHeld) {
+                } else if (!sitPathHeld && !sitPathDragging) {
                     val batch = runCatching {
                         PathTiles.load(
                             app, walk,
@@ -3967,8 +4089,12 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                         )
                     }.getOrDefault(PathTiles.Batch(problem = if (settings.mapBasemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE))
                     noteMapTiles(settings.mapBasemap, batch.problem)
-                    _pathZoomIn.value = batch.zoomIn
-                    _pathTiles.value = if (batch.zoomIn) emptyList() else batch.tiles
+                    if (batch.problem == MapKeyProblem.FAILED) tilesOk = false
+                    // A finger can take the map while this picture is still loading.
+                    if (!sitPathHeld && !sitPathDragging) {
+                        _pathZoomIn.value = batch.zoomIn
+                        _pathTiles.value = if (batch.zoomIn) emptyList() else batch.tiles
+                    }
                 }
                 _pathAircraftTiles.value = model.aircraftCards.map { card ->
                     val samples = card.craft.flatMap { it.samples }
@@ -3985,15 +4111,46 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                             )
                         }.getOrDefault(PathTiles.Batch(problem = if (settings.mapBasemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE))
                         noteMapTiles(settings.mapBasemap, batch.problem)
+                        if (batch.problem == MapKeyProblem.FAILED) tilesOk = false
                         batch.tiles
                     }
                 }
+                if (tilesOk && ticket == sitPathTicket) sitMapStamp = map
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // The path is already on screen. Map pictures can wait.
             }
         }
+    }
+
+    /** Path, radios, watchlist, and catalog. A louder hear does not change it. */
+    private fun geometryStamp(): String {
+        var watch = 1
+        for (row in app.config.watchlist) {
+            watch = 31 * watch + (row.deviceKey?.hashCode() ?: 0)
+            watch = 31 * watch + (row.fleetId?.hashCode() ?: 0)
+            watch = 31 * watch + row.label.hashCode()
+            watch = 31 * watch + row.alert.hashCode()
+            watch = 31 * watch + row.observerNotes.hashCode()
+            watch = 31 * watch + row.mine.hashCode()
+        }
+        var fleets = app.config.config.value.version
+        for (fleet in app.config.fleets) {
+            fleets = 31 * fleets + fleet.id.hashCode()
+            fleets = 31 * fleets + fleet.name.hashCode()
+            fleets = 31 * fleets + fleet.kind.hashCode()
+            fleets = 31 * fleets + fleet.colorIndex
+            fleets = 31 * fleets + fleet.enabled.hashCode()
+            fleets = 31 * fleets + fleet.attentionNote.hashCode()
+        }
+        return app.sits.pictureStamp() + ":" + app.config.settings.tagLocation + ":" + watch + ":" + fleets
+    }
+
+    private fun mapStamp(): String {
+        val settings = app.config.settings
+        val key = keyFor(settings.mapBasemap)?.hashCode() ?: 0
+        return "${settings.onlineLookup}|${settings.mapBasemap}|${settings.mapOverlays.hashCode()}|$key"
     }
 
     private fun buildSitPath(): SitPathPlot.Model {
@@ -4124,11 +4281,12 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     fun suggestedExportName(): String {
         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
             .format(java.util.Date())
+        val slug = exportPickSlug(_logExportPick.value)
         return when (val kind = _logExportKind.value) {
-            LogExportKind.LOG_CSV -> app.logs.suggestedExportName(asJsonl = false)
-            LogExportKind.LOG_JSONL -> app.logs.suggestedExportName(asJsonl = true)
+            LogExportKind.LOG_CSV -> app.logs.suggestedExportName(asJsonl = false, pickSlug = slug)
+            LogExportKind.LOG_JSONL -> app.logs.suggestedExportName(asJsonl = true, pickSlug = slug)
             LogExportKind.GPX, LogExportKind.KML, LogExportKind.WIGLE ->
-                GeoExport.suggestedName(GeoExport.formatOf(kind)!!, stamp)
+                GeoExport.suggestedName(GeoExport.formatOf(kind)!!, stamp, slug)
             LogExportKind.GEOJSON, LogExportKind.ATAK ->
                 error(LanguageText.text("ui.format.sit.export"))
         }
@@ -4565,7 +4723,12 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     fun suggestedSitExportName(): String {
         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
             .format(java.util.Date())
-        return SitExport.suggestedName(_sitExportKind.value, sitExportWindow().name, stamp)
+        return SitExport.suggestedName(
+            _sitExportKind.value,
+            sitExportWindow().name,
+            stamp,
+            exportPickSlug(_sitExportPick.value),
+        )
     }
 
     fun sitExportMime(kind: LogExportKind = _sitExportKind.value): String = SitExport.mime(kind)
@@ -4634,7 +4797,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
             .format(java.util.Date())
         val dir = File(app.cacheDir, "export").apply { mkdirs() }
-        val file = File(dir, SitExport.suggestedName(kind, win.name, stamp))
+        val file = File(dir, SitExport.suggestedName(kind, win.name, stamp, exportPickSlug(_sitExportPick.value)))
         withContext(Dispatchers.IO) {
             file.writeBytes(bytes)
             app.getExternalFilesDir(null)?.let { ext ->
@@ -4651,19 +4814,23 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val radios = _sitExportRadios.value
         val now = System.currentTimeMillis()
         publishExport(0.4f, LanguageText.text("ui.writing.what", mapOf("what" to kind.label())))
+        val fleets = app.config.fleets
+        val pick = _sitExportPick.value
+        val rows = SitExport.rows(win.devices, radios, pick, fleets)
         val packed = withContext(Dispatchers.Default) {
             SitTakPackage.pack(
                 win.devices,
                 radios,
                 win.path,
                 win.gnss,
-                app.config.fleets,
+                fleets,
                 app.config.watchlist,
                 now,
                 tag = app.config.takInstallTag,
                 callsign = app.config.settings.takCallsign,
+                pick = pick,
             )
-        } ?: error(SitExport.emptyHint(kind, radios))
+        } ?: error(sitExportEmpty(kind, radios, pick, fleets, rows.isEmpty()))
         return withContext(Dispatchers.Default) {
             SitTakPackage.zip(packed, java.util.UUID.randomUUID().toString(), win.name, now)
         }
@@ -4677,10 +4844,11 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val notes = RadioBookmarks.notes(app.config.watchlist)
         val mine = RadioBookmarks.mineKeys(app.config.watchlist)
         val fleets = app.config.fleets
+        val pick = _sitExportPick.value
         val extra = win.devices.filter { it.attentionNotes(fleets).isNotEmpty() }.map { it.key }.toSet()
-        val rows = SitExport.rows(win.devices, radios)
+        val rows = SitExport.rows(win.devices, radios, pick, fleets)
         if (kind == LogExportKind.LOG_CSV || kind == LogExportKind.LOG_JSONL) {
-            if (rows.isEmpty()) error(SitExport.emptyHint(kind, radios))
+            if (rows.isEmpty()) error(sitExportEmpty(kind, radios, pick, fleets, rowsEmpty = true))
             publishExport(
                 0.4f,
                 LanguageText.text(
@@ -4690,14 +4858,14 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             )
             return withContext(Dispatchers.Default) {
                 if (kind == LogExportKind.LOG_CSV) {
-                    SitExport.csv(win.devices, radios, custom, notes, extra, fleets, mine)
+                    SitExport.csv(win.devices, radios, custom, notes, extra, fleets, mine, pick)
                 } else {
-                    SitExport.jsonl(win.devices, radios, custom, notes, extra, fleets, mine)
+                    SitExport.jsonl(win.devices, radios, custom, notes, extra, fleets, mine, pick)
                 }
             }
         }
-        val pins = SitExport.mapRadios(win.devices, radios)
-        if (pins.isEmpty()) error(SitExport.emptyHint(kind, radios))
+        val pins = SitExport.mapRadios(win.devices, radios, pick, fleets)
+        if (pins.isEmpty()) error(sitExportEmpty(kind, radios, pick, fleets, rows.isEmpty()))
         val fmt = GeoExport.formatOf(kind) ?: error(LanguageText.text("ui.pick.map.format"))
         val info = listOf(
             "model=${android.os.Build.MODEL}",
@@ -4717,6 +4885,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 customNames = custom,
                 observerNotes = notes,
                 track = win.path,
+                listName = exportListName(pick, win.name),
                 onProgress = { done, total ->
                     if (total <= 0) return@render
                     if (done == total || done % 250 == 0) {
@@ -4746,12 +4915,27 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             runExport(LanguageText.text("ui.logging.paused.preparing.file")) {
                 val kind = _logExportKind.value
                 val radios = _logExportRadios.value
+                val pick = _logExportPick.value
                 val file = when (kind) {
-                    LogExportKind.LOG_CSV ->
-                        app.logs.exportBundle(asJsonl = false, radios = radios, onProgress = ::reportCopy)
-                    LogExportKind.LOG_JSONL ->
-                        app.logs.exportBundle(asJsonl = true, radios = radios, onProgress = ::reportCopy)
-                    LogExportKind.GPX, LogExportKind.KML, LogExportKind.WIGLE -> writeMapExport(kind, radios)
+                    LogExportKind.LOG_CSV -> {
+                        val keys = logKeptKeys(radios, pick)
+                        app.logs.exportBundle(
+                            asJsonl = false,
+                            radios = radios,
+                            onProgress = logWriteProgress(keys != null),
+                            keys = keys,
+                        )
+                    }
+                    LogExportKind.LOG_JSONL -> {
+                        val keys = logKeptKeys(radios, pick)
+                        app.logs.exportBundle(
+                            asJsonl = true,
+                            radios = radios,
+                            onProgress = logWriteProgress(keys != null),
+                            keys = keys,
+                        )
+                    }
+                    LogExportKind.GPX, LogExportKind.KML, LogExportKind.WIGLE -> writeMapExport(kind, radios, pick)
                     LogExportKind.GEOJSON, LogExportKind.ATAK -> error(LanguageText.text("ui.format.sit.export"))
                 }
                 app.getExternalFilesDir(null)?.let { ext ->
@@ -4777,17 +4961,32 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             runExport(LanguageText.text("ui.logging.paused.saving.location")) {
                 val kind = _logExportKind.value
                 val radios = _logExportRadios.value
+                val pick = _logExportPick.value
                 when (kind) {
-                    LogExportKind.LOG_CSV ->
+                    LogExportKind.LOG_CSV -> {
+                        val keys = logKeptKeys(radios, pick)
                         app.logs.exportToUri(
-                            app.contentResolver, uri, asJsonl = false, radios = radios, onProgress = ::reportCopy,
+                            app.contentResolver,
+                            uri,
+                            asJsonl = false,
+                            radios = radios,
+                            onProgress = logWriteProgress(keys != null),
+                            keys = keys,
                         )
-                    LogExportKind.LOG_JSONL ->
+                    }
+                    LogExportKind.LOG_JSONL -> {
+                        val keys = logKeptKeys(radios, pick)
                         app.logs.exportToUri(
-                            app.contentResolver, uri, asJsonl = true, radios = radios, onProgress = ::reportCopy,
+                            app.contentResolver,
+                            uri,
+                            asJsonl = true,
+                            radios = radios,
+                            onProgress = logWriteProgress(keys != null),
+                            keys = keys,
                         )
+                    }
                     LogExportKind.GPX, LogExportKind.KML, LogExportKind.WIGLE -> {
-                        val text = mapExportText(kind, radios)
+                        val text = mapExportText(kind, radios, pick)
                         withContext(Dispatchers.IO) {
                             app.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
                                 ?: error(LanguageText.text("ui.could.not.open.location"))
@@ -4810,13 +5009,17 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         LogExportKind.GEOJSON, LogExportKind.ATAK -> error(LanguageText.text("ui.format.sit.export"))
     }
 
-    private suspend fun writeMapExport(kind: LogExportKind, radios: LogExportRadios): File {
-        val text = mapExportText(kind, radios)
+    private suspend fun writeMapExport(
+        kind: LogExportKind,
+        radios: LogExportRadios,
+        pick: ExportPick,
+    ): File {
+        val text = mapExportText(kind, radios, pick)
         val fmt = GeoExport.formatOf(kind) ?: error(LanguageText.text("ui.pick.map.format"))
         val dir = File(app.cacheDir, "export").apply { mkdirs() }
         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
             .format(java.util.Date())
-        val file = File(dir, GeoExport.suggestedName(fmt, stamp))
+        val file = File(dir, GeoExport.suggestedName(fmt, stamp, exportPickSlug(pick)))
         withContext(Dispatchers.IO) {
             file.writeText(text)
             app.getExternalFilesDir(null)?.let { ext ->
@@ -4826,22 +5029,18 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         return file
     }
 
-    private suspend fun mapExportText(kind: LogExportKind, radios: LogExportRadios): String {
+    private suspend fun mapExportText(
+        kind: LogExportKind,
+        radios: LogExportRadios,
+        pick: ExportPick,
+    ): String {
         val fmt = GeoExport.formatOf(kind) ?: error(LanguageText.text("ui.pick.map.format"))
-        publishExport(0.02f, LanguageText.text("ui.reading.log.2"))
-        val pins = app.logs.readRadios { copied, total ->
-            val pct = 0.05f + 0.40f * copied.toFloat() / total.toFloat().coerceAtLeast(1f)
-            publishExport(
-                pct,
-                LanguageText.text(
-                    "ui.reading.kb",
-                    mapOf(
-                        "done" to (copied / 1024).toString(),
-                        "total" to (total / 1024).toString(),
-                    ),
-                ),
-            )
-        }.filter { it.hasPosition && radios.matches(it.kind) }
+        val heard = readLogRadios()
+        val fleets = app.config.fleets
+        val resolved = pick.resolved(fleets)
+        val kept = keptLogRadios(heard, radios, resolved, fleets)
+        if (!resolved.isAll() && kept.isEmpty()) error(exportNoneNamed(resolved, fleets))
+        val pins = kept.filter { it.hasPosition }
         if (pins.isEmpty()) {
             val which = when (radios) {
                 LogExportRadios.BOTH -> "ui.no.gps.tagged.radios"
@@ -4869,6 +5068,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             GeoExport.render(
                 fmt, pins, emptyMap(), BuildConfig.VERSION_NAME, info,
                 customNames = RadioBookmarks.labels(app.config.watchlist),
+                listName = exportListName(pick, "Fieldwatch"),
                 onProgress = { done, total ->
                     if (total <= 0) return@render
                     if (done == total || done % 250 == 0) {
@@ -4890,6 +5090,97 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 },
             )
         }
+    }
+
+    private fun exportPickSlug(pick: ExportPick): String {
+        val fleets = app.config.fleets
+        val resolved = pick.resolved(fleets)
+        return if (resolved.isAll()) "" else resolved.slug(fleets)
+    }
+
+    private fun exportListName(pick: ExportPick, fallback: String): String {
+        val fleets = app.config.fleets
+        val resolved = pick.resolved(fleets)
+        if (resolved.isAll()) return fallback
+        return resolved.label(fleets).ifBlank { fallback }
+    }
+
+    private fun exportNoneNamed(pick: ExportPick, fleets: List<Fleet>): String {
+        val name = pick.resolved(fleets).label(fleets).ifBlank {
+            LanguageText.text("export.signatures.all")
+        }
+        return LanguageText.text("export.none.named", mapOf("name" to name))
+    }
+
+    private fun sitExportEmpty(
+        kind: LogExportKind,
+        radios: LogExportRadios,
+        pick: ExportPick,
+        fleets: List<Fleet>,
+        rowsEmpty: Boolean,
+    ): String {
+        val resolved = pick.resolved(fleets)
+        return if (!resolved.isAll() && rowsEmpty) exportNoneNamed(resolved, fleets) else SitExport.emptyHint(kind, radios)
+    }
+
+    /** Null is All signatures. An empty set is refused before this returns. */
+    private suspend fun logKeptKeys(radios: LogExportRadios, pick: ExportPick): Set<String>? {
+        val fleets = app.config.fleets
+        val resolved = pick.resolved(fleets)
+        if (resolved.isAll()) return null
+        val kept = keptLogRadios(readLogRadios(), radios, resolved, fleets)
+        if (kept.isEmpty()) error(exportNoneNamed(resolved, fleets))
+        return kept.map { it.key }.toSet()
+    }
+
+    private suspend fun readLogRadios(): List<LogRadio> {
+        publishExport(0.02f, LanguageText.text("ui.reading.log.2"))
+        return app.logs.readRadios { copied, total ->
+            val pct = 0.05f + 0.40f * copied.toFloat() / total.toFloat().coerceAtLeast(1f)
+            publishExport(
+                pct,
+                LanguageText.text(
+                    "ui.reading.kb",
+                    mapOf(
+                        "done" to (copied / 1024).toString(),
+                        "total" to (total / 1024).toString(),
+                    ),
+                ),
+            )
+        }
+    }
+
+    private suspend fun keptLogRadios(
+        heard: List<LogRadio>,
+        radios: LogExportRadios,
+        pick: ExportPick,
+        fleets: List<Fleet>,
+    ): List<LogRadio> {
+        val resolved = pick.resolved(fleets)
+        if (resolved.isAll()) return heard.filter { radios.matches(it.kind) }
+        val byId = fleets.associateBy { it.id }
+        val now = heard.maxOfOrNull { it.lastSeen } ?: System.currentTimeMillis()
+        val hits = withContext(Dispatchers.Default) {
+            signatures.match(heard.map { it.toSighting() }, fleets, now)
+        }
+        return heard.filter { radio ->
+            radios.matches(radio.kind) && resolved.keeps(hits[radio.key].orEmpty(), byId)
+        }
+    }
+
+    private fun logWriteProgress(afterMatch: Boolean): suspend (Long, Long) -> Unit = { copied, total ->
+        val frac = (copied.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        val pct = if (afterMatch) 0.45f + 0.55f * frac else frac
+        publishExport(
+            pct,
+            LanguageText.text(
+                "ui.writing.kb",
+                mapOf(
+                    "done" to (copied / 1024).toString(),
+                    "total" to (total / 1024).toString(),
+                ),
+            ),
+        )
     }
 
     fun clearLogs() {

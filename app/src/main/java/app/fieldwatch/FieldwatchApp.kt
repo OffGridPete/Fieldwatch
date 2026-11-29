@@ -33,11 +33,14 @@ import app.fieldwatch.data.LogStore
 import app.fieldwatch.data.MapKeyStore
 import app.fieldwatch.data.PlaceStore
 import app.fieldwatch.data.SitStore
+import app.fieldwatch.data.TrackerPassFile
 import app.fieldwatch.data.TrustedNetworkStore
 import app.fieldwatch.domain.BatteryFloorLive
 import app.fieldwatch.domain.CellCopy
 import app.fieldwatch.domain.TrackerCopy
 import app.fieldwatch.domain.TrackerMonitor
+import app.fieldwatch.domain.SpeedHold
+import app.fieldwatch.domain.TrackerPassLine
 import app.fieldwatch.domain.TrackerWatch
 import java.util.concurrent.atomic.AtomicInteger
 import app.fieldwatch.domain.CellFix
@@ -796,6 +799,8 @@ class FieldwatchApp : Application() {
     private var speedMps: Double? = null
     @Volatile
     private var speedAt: Long = 0L
+    val speedHold = SpeedHold()
+    lateinit var trackerPass: TrackerPassFile
     private val pathLock = Any()
     private val operatorPath = ArrayList<GpsSample>(64)
     private val driveApex = Geo.DriveApex()
@@ -850,6 +855,7 @@ class FieldwatchApp : Application() {
         tak = TakPublisher(this)
         gnssProfile = GnssProfileStore(this)
         gnssRaw = GnssRawFiles(File(filesDir, "gnss-raw"))
+        trackerPass = TrackerPassFile(File(filesDir, "tracker-pass/${TrackerPassFile.NAME}"))
         gnss = GnssMonitor(this)
         language = LanguageStore(
             File(filesDir, "language.json"),
@@ -1212,8 +1218,11 @@ class FieldwatchApp : Application() {
         if (loc.hasSpeed() && loc.speed >= 0f && loc.speed.isFinite()) {
             val loose = loc.hasSpeedAccuracy() && loc.speedAccuracyMetersPerSecond > 4f
             if (!loose) {
-                speedMps = loc.speed.toDouble()
-                speedAt = System.currentTimeMillis()
+                val speed = loc.speed.toDouble()
+                val at = System.currentTimeMillis()
+                speedMps = speed
+                speedAt = at
+                speedHold.note(at, speed)
             }
         }
         if (gps) {
@@ -1364,6 +1373,33 @@ class FieldwatchApp : Application() {
             flockLatch.consider(lat, lon, travelDeg, floodSpeed(), nearby, groupM)
         }.getOrNull() ?: return
         alerter.flockNote(spokenAlert(hit.hit, hit.cameras))
+    }
+
+    /** One line per separated hear. Privacy mode leaves the place columns blank. */
+    fun noteTrackerPass(hits: List<TrackerWatch.SeparatedHit>, now: Long) {
+        if (!::trackerPass.isInitialized || hits.isEmpty()) return
+        if (!config.settings.trackerPassTrace) return
+        val hide = config.settings.demoMode
+        val speed = floodSpeed(now)
+        val deg = travelDeg
+        val fix = lastFix
+        val text = buildString {
+            for (hit in hits) {
+                append(
+                    TrackerPassLine.format(
+                        at = now,
+                        mac = hit.mac,
+                        rssi = hit.rssi,
+                        mps = speed,
+                        deg = deg,
+                        lat = fix?.first,
+                        lon = fix?.second,
+                        hidePlace = hide,
+                    ),
+                )
+            }
+        }
+        trackerPass.append(text)
     }
 
     /** GPS speed in m/s, or null when the latest fix has no usable speed. */

@@ -845,11 +845,8 @@ object DebriefReport {
 
     private fun List<GpsSample>.lengthM(): String {
         val m = Geo.pathLengthM(this)
-        return if (m >= 1000) {
-            LanguageText.text("pdf.km", mapOf("n" to "%.1f".format(Locale.US, m / 1000)))
-        } else {
-            LanguageText.text("pdf.m", mapOf("n" to "${m.toInt()}"))
-        }
+        val (number, kilometers) = Geo.distanceNumber(m)
+        return LanguageText.text(if (kilometers) "pdf.km" else "pdf.m", mapOf("n" to number))
     }
 
     /**
@@ -935,7 +932,7 @@ object DebriefReport {
                     val d = h.device
                     appendLine(
                         "- ${h.label}  ${d.reportName(customNames)}  ${d.mac}  RSSI ${d.rssi} dBm " +
-                            "(min ${d.rssiMin} / max ${d.rssiMax})  trail ${h.samples} fixes, span ${h.spanM.toInt()} m",
+                            "(min ${d.rssiMin} / max ${d.rssiMax})  trail ${h.samples} fixes, span ${fmtDist(h.spanM)}",
                     )
                     appendLine("  ${h.detail}")
                 }
@@ -1010,34 +1007,34 @@ object DebriefReport {
                         LanguageText.text(
                             "report.heard.loud",
                             mapOf(
-                                "trail" to "${trailLen.toInt()}",
-                                "path" to "${opLen.toInt()}",
+                                "trail" to fmtDist(trailLen),
+                                "path" to fmtDist(opLen),
                                 "rssi" to "${d.rssiMax}",
                             ),
                         ) + " " + withYouNote(kind, d)
                 span < MOVE_M * 0.6 ->
                     Verdict.STATIONARY to LanguageText.text(
                         "report.one.place",
-                        mapOf("span" to "${span.toInt()}", "moved" to "${opSpan.toInt()}"),
+                        mapOf("span" to fmtDist(span), "moved" to fmtDist(opSpan)),
                     )
                 presentAtStart && stillHere && d.rssiMax >= ON_BODY_MAX ->
                     Verdict.OWN_LIKELY to
                         LanguageText.text(
                             "report.moved.strong",
-                            mapOf("span" to "${span.toInt()}", "rssi" to "${d.rssi}"),
+                            mapOf("span" to fmtDist(span), "rssi" to "${d.rssi}"),
                         ) + " " + withYouNote(kind, d)
                 presentAtStart && stillHere ->
                     Verdict.MOVED_WITH_YOU to
                         LanguageText.text(
                             "report.moved.here",
-                            mapOf("span" to "${span.toInt()}", "fixes" to "${trail.size}"),
+                            mapOf("span" to fmtDist(span), "fixes" to "${trail.size}"),
                         ) + " " + withYouNote(kind, d)
                 !presentAtStart && span >= MOVE_M && trail.size >= 3 ->
                     possibleTail(trail, span, opLen, kind, d)
                 else ->
                     Verdict.STATIONARY to LanguageText.text(
                         "report.not.loud",
-                        mapOf("span" to "${span.toInt()}", "fixes" to "${trail.size}"),
+                        mapOf("span" to fmtDist(span), "fixes" to "${trail.size}"),
                     )
             }
             FollowHit(d, label, verdict, detail, span, trail.size)
@@ -1116,7 +1113,7 @@ object DebriefReport {
                 Verdict.STATIONARY to LanguageText.text(
                     "report.passby",
                     mapOf(
-                        "span" to "${span.toInt()}",
+                        "span" to fmtDist(span),
                         "loud" to "$loudN",
                         "total" to "${trail.size}",
                     ),
@@ -1125,8 +1122,8 @@ object DebriefReport {
                 Verdict.STATIONARY to LanguageText.text(
                     "report.arc",
                     mapOf(
-                        "heard" to "${trailLen.toInt()}",
-                        "path" to "${opLen.toInt()}",
+                        "heard" to fmtDist(trailLen),
+                        "path" to fmtDist(opLen),
                         "pct" to "$coverPct",
                     ),
                 )
@@ -1134,9 +1131,9 @@ object DebriefReport {
                 val stats = LanguageText.text(
                     "report.followed",
                     mapOf(
-                        "span" to "${span.toInt()}",
-                        "heard" to "${trailLen.toInt()}",
-                        "path" to "${opLen.toInt()}",
+                        "span" to fmtDist(span),
+                        "heard" to fmtDist(trailLen),
+                        "path" to fmtDist(opLen),
                         "pct" to "$coverPct",
                         "loud" to "$loudN",
                         "total" to "${trail.size}",
@@ -1878,8 +1875,7 @@ object DebriefReport {
         return fmt.format(Date(ms))
     }
 
-    private fun fmtDist(m: Double): String =
-        if (m >= 1000.0) String.format(Locale.US, "%.2f km", m / 1000.0) else "${m.toInt()} m"
+    private fun fmtDist(m: Double): String = Geo.distanceText(m)
 
     private fun fmtCoord(s: GpsSample): String =
         String.format(Locale.US, "%.5f, %.5f", s.lat, s.lon)

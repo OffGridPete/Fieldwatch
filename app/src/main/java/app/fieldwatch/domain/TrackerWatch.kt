@@ -13,6 +13,15 @@ object TrackerWatch {
     const val FOLLOW_PLACES = 3
     const val APART_M = 100.0
 
+    /**
+     * Starting values for a fast drive. A separated hear fills at most [CREDIT_MS]
+     * of the gap before it. The share and the recent hole get set from a drive.
+     */
+    const val CREDIT_MS = 60_000L
+    const val COVER_MIN_MS = 15 * 60_000L
+    const val RECENT_MS = 15 * 60_000L
+    const val RECENT_GAP_MS = 5 * 60_000L
+
     enum class Kind { FOLLOW, PLACES }
 
     data class Spot(val lat: Double, val lon: Double)
@@ -41,7 +50,30 @@ object TrackerWatch {
         val spots: List<Spot> = emptyList(),
         val seen: Boolean = false,
         val raised: Boolean = false,
+        /** Time credited from separated hears. A hear fills at most [CREDIT_MS]. */
+        val coveredMs: Long = 0,
+        /** When the last separated hear was credited. Independent of [lastHeard]. */
+        val lastCreditAt: Long = 0,
+        /** Separated hears collapsed into runs. Used for the recent hole. */
+        val runs: List<HearRun> = emptyList(),
     )
+
+    data class HearRun(val start: Long, val end: Long)
+
+    /**
+     * Extra gate on the separated popup. Off, or without a High performance scan
+     * and a fresh speed, leaves the usual 30 minutes and 3 places.
+     */
+    data class PassRule(
+        val on: Boolean = false,
+        val performance: Boolean = false,
+        val speedKnown: Boolean = false,
+        val highway: Boolean = false,
+    ) {
+        val active: Boolean get() = on && performance && speedKnown
+    }
+
+    data class SeparatedHit(val mac: String, val rssi: Int)
 
     data class Hear(
         val device: Sighting,
@@ -78,6 +110,7 @@ object TrackerWatch {
         lon: Double?,
         now: Long,
         enabled: Boolean,
+        pass: PassRule = PassRule(),
     ): FollowResult {
         if (!enabled) return FollowResult(emptyList(), emptyList())
         val open = episodes.filter { now - it.lastHeard <= GAP_MS }.associateBy { it.id }.toMutableMap()
@@ -93,6 +126,11 @@ object TrackerWatch {
                 Sep.NEAR -> open.remove(read.id)
                 Sep.SEPARATED -> {
                     val prev = open[read.id]
+                    val credit = if (prev == null) {
+                        0L
+                    } else {
+                        (now - prev.lastCreditAt).coerceAtLeast(0L).coerceAtMost(CREDIT_MS)
+                    }
                     open[read.id] = Episode(
                         id = read.id,
                         deviceKey = hear.device.key,
@@ -104,6 +142,9 @@ object TrackerWatch {
                         spots = addSpot(prev?.spots.orEmpty(), lat, lon),
                         seen = prev?.seen == true,
                         raised = prev?.raised == true,
+                        coveredMs = (prev?.coveredMs ?: 0L) + credit,
+                        lastCreditAt = now,
+                        runs = noteRun(prev?.runs.orEmpty(), now),
                     )
                 }
                 else -> {
@@ -121,10 +162,18 @@ object TrackerWatch {
             }
         }
         val ready = ArrayList<Notice>()
+        val strict = pass.active
         val next = open.values.map { episode ->
+            val spotsOk = if (strict && pass.highway) {
+                true
+            } else {
+                episode.spots.size >= FOLLOW_PLACES
+            }
+            val heardOk = !strict || timeCovered(episode, now)
             val due = !episode.seen && !episode.raised &&
                 now - episode.startedAt >= FOLLOW_MS &&
-                episode.spots.size >= FOLLOW_PLACES
+                spotsOk &&
+                heardOk
             if (!due) {
                 episode
             } else {
@@ -143,6 +192,19 @@ object TrackerWatch {
             }
         }
         return FollowResult(next, ready)
+    }
+
+    /** Separated reads in this batch. Mine stays out. Near-owner stays out. */
+    fun separatedHits(hears: List<Hear>, mine: Set<String>): List<SeparatedHit> {
+        val out = ArrayList<SeparatedHit>()
+        for (hear in hears) {
+            if (hear.device.kind != RadioKind.BLE) continue
+            if (hear.device.key in mine) continue
+            val read = read(hear) ?: continue
+            if (read.state != Sep.SEPARATED) continue
+            out += SeparatedHit(hear.device.mac, hear.device.rssi)
+        }
+        return out
     }
 
     /**
@@ -227,6 +289,40 @@ object TrackerWatch {
             return advertised
         }
         return hear.fleetNames.firstOrNull { it.isNotBlank() }.orEmpty()
+    }
+
+    private fun noteRun(runs: List<HearRun>, at: Long): List<HearRun> {
+        val cut = at - RECENT_MS
+        val kept = runs.filter { it.end >= cut }
+        val last = kept.lastOrNull()
+        return if (last != null && at >= last.end && at - last.end <= CREDIT_MS) {
+            kept.dropLast(1) + last.copy(end = at)
+        } else {
+            kept + HearRun(at, at)
+        }
+    }
+
+    /** Half the episode, and at least [COVER_MIN_MS], with no long hole near the end. */
+    private fun timeCovered(episode: Episode, now: Long): Boolean {
+        val span = episode.lastHeard - episode.startedAt
+        if (span <= 0L || episode.coveredMs < COVER_MIN_MS) return false
+        if (episode.coveredMs * 2 < span) return false
+        return recentGapOk(episode.runs, now, episode.startedAt)
+    }
+
+    private fun recentGapOk(runs: List<HearRun>, now: Long, startedAt: Long): Boolean {
+        val windowStart = maxOf(startedAt, now - RECENT_MS)
+        val ordered = runs
+            .filter { it.end >= windowStart && it.start <= now }
+            .sortedBy { it.start }
+        if (ordered.isEmpty()) return now - windowStart <= RECENT_GAP_MS
+        var cursor = windowStart
+        for (run in ordered) {
+            val start = if (run.start < windowStart) windowStart else run.start
+            if (start - cursor > RECENT_GAP_MS) return false
+            if (run.end > cursor) cursor = run.end
+        }
+        return now - cursor <= RECENT_GAP_MS
     }
 
     private fun addSpot(spots: List<Spot>, lat: Double?, lon: Double?): List<Spot> {

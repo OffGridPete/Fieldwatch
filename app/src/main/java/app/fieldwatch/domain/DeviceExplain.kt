@@ -347,7 +347,7 @@ object DeviceExplain {
                 n == "bose" ->
                     Hint("audio-personal", "Bose headphones or a speaker", matched(raw), 7)
                 n == "garmin" ->
-                    Hint("watch", "a Garmin watch or inReach", matched(raw), 7)
+                    Hint("watch", "a Garmin watch, inReach, or dezl", matched(raw), 7)
                 n == "amazon" ->
                     Hint("speaker", "an Echo, Fire, or other Amazon radio", matched(raw), 6)
                 n == "fitbit" ->
@@ -463,7 +463,7 @@ object DeviceExplain {
                 n == "askey" ->
                     Hint("ap", "an Askey ISP / 5G gateway", matched(raw), 6)
                 n == "calix" ->
-                    Hint("ap", "a Calix fiber gateway", matched(raw), 6)
+                    Hint("ap", "a Calix fiber gateway or GigaSpire", matched(raw), 6)
                 n == "nokia" ->
                     Hint("ap", "a Nokia Solutions and Networks gateway", matched(raw), 6)
                 n == "airties" ->
@@ -607,7 +607,7 @@ object DeviceExplain {
                 n == "rivian" ->
                     Hint("vehicle", "a Rivian vehicle, phone key, or sensor", matched(raw), 7)
                 n == "ford" ->
-                    Hint("vehicle", "a Ford or Lincoln vehicle or phone-as-key", matched(raw), 7)
+                    Hint("vehicle", "a Ford or Lincoln vehicle, phone-as-key, or SYNC hotspot", matched(raw), 7)
                 n == "honda" ->
                     Hint("vehicle", "a Honda or Acura vehicle or phone-as-key", matched(raw), 7)
                 n == "hyundai" ->
@@ -633,13 +633,13 @@ object DeviceExplain {
                 n == "hp" ->
                     Hint("printer", "an HP printer", matched(raw), 6)
                 n == "epson" ->
-                    Hint("printer", "an Epson EcoTank or WorkForce printer", matched(raw), 6)
+                    Hint("printer", "an Epson EcoTank, Expression, or WorkForce printer", matched(raw), 6)
                 n == "lg webos tv" ->
                     Hint("tv", "an LG webOS TV", matched(raw), 7)
                 n == "roku" ->
                     Hint("tv", "a Roku streaming stick or Roku TV (often a hidden Wi-Fi Direct remote AP)", matched(raw), 7)
                 n == "samsung appliance" ->
-                    Hint("iot", "a Samsung fridge, range, oven, or cooktop (setup AP)", matched(raw), 6)
+                    Hint("iot", "a Samsung fridge, range, oven, washer, dryer, or cooktop (setup AP)", matched(raw), 6)
                 n == "ecowater" ->
                     Hint("iot", "an EcoWater water softener (setup AP)", matched(raw), 6)
                 n == "nespresso" ->

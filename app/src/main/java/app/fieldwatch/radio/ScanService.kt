@@ -394,16 +394,22 @@ class ScanService : LifecycleService() {
             )
         }
         val fix = if (settings.tagLocation) app.lastFix else null
+        val mine = RadioBookmarks.mineKeys(app.config.watchlist)
+        if (settings.trackerPassTrace && hears.isNotEmpty()) {
+            val hits = TrackerWatch.separatedHits(hears, mine)
+            if (hits.isNotEmpty()) app.noteTrackerPass(hits, now)
+        }
         val before = app.tracker.notice.value?.id
         val raised = app.tracker.hear(
             hears = hears,
-            mine = RadioBookmarks.mineKeys(app.config.watchlist),
+            mine = mine,
             lat = fix?.first,
             lon = fix?.second,
             now = now,
             followOn = followOn,
             placesOn = placesOn,
             placeFresh = placeFresh,
+            pass = passRule(app, now),
         )
         val after = app.tracker.notice.value
         if (raised != null || (before != null && after?.id != before)) {
@@ -420,15 +426,17 @@ class ScanService : LifecycleService() {
         if (!followOn && showing == null) return
         val before = showing?.id
         val placesOn = settings.trackerPlaces && settings.placeWatch && settings.tagLocation
+        val now = System.currentTimeMillis()
         val raised = app.tracker.hear(
             hears = emptyList(),
             mine = RadioBookmarks.mineKeys(app.config.watchlist),
             lat = null,
             lon = null,
-            now = System.currentTimeMillis(),
+            now = now,
             followOn = followOn,
             placesOn = placesOn,
             placeFresh = emptyList(),
+            pass = passRule(app, now),
         )
         val after = app.tracker.notice.value
         if (raised != null || (before != null && after?.id != before)) {
@@ -603,6 +611,7 @@ class ScanService : LifecycleService() {
                 installTag = cfg.takInstallTag,
                 legacySelfRetired = cfg.takLegacySelfRetired,
                 swarmNote = { device -> app.remoteIdSwarm.memberLine(device.payloadUasId) },
+                onLive = app::wouldShowOnLive,
             )
             if (legacyRetired) {
                 app.config.update { cur ->
@@ -774,6 +783,16 @@ class ScanService : LifecycleService() {
             }
         }
         return decision
+    }
+
+    private fun passRule(app: FieldwatchApp, now: Long): TrackerWatch.PassRule {
+        val settings = app.config.settings
+        return TrackerWatch.PassRule(
+            on = settings.trackerPassBy,
+            performance = effectiveIntensity() == ScanIntensity.PERFORMANCE,
+            speedKnown = app.speedHold.known(now),
+            highway = app.speedHold.highway(now),
+        )
     }
 
     private fun effectiveIntensity(): ScanIntensity {

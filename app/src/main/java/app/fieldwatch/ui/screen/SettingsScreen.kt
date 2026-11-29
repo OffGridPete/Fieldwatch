@@ -1039,6 +1039,28 @@ fun SettingsScreen(
                     }
                     Note(LanguageText.text("tracker.follow.note"))
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(LanguageText.text("tracker.pass"), Modifier.weight(1f))
+                        FieldwatchSwitch(
+                            settings.trackerPassBy,
+                            { on -> vm.updateSettings { it.copy(trackerPassBy = on) } },
+                        )
+                    }
+                    Note(LanguageText.text("tracker.pass.note"))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(LanguageText.text("tracker.trace"), Modifier.weight(1f))
+                        FieldwatchSwitch(
+                            settings.trackerPassTrace,
+                            { on -> vm.updateSettings { it.copy(trackerPassTrace = on) } },
+                        )
+                    }
+                    Note(LanguageText.text("tracker.trace.note"))
+                    val passBytes by vm.trackerPassBytes.collectAsStateWithLifecycle()
+                    if (passBytes > 0L) {
+                        TextButton(onClick = { vm.shareTrackerPass() }) {
+                            Text(LanguageText.text("ui.share.label"))
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(LanguageText.text("tracker.places"), Modifier.weight(1f))
                         FieldwatchSwitch(
                             settings.trackerPlaces,
@@ -1688,7 +1710,7 @@ private fun SettingsTopicList(
         } else {
             LanguageText.text("ui.off.label")
         },
-        SettingsTopic.TRACKER to if (settings.trackerFollow || settings.trackerPlaces) {
+        SettingsTopic.TRACKER to if (settings.trackerFollow || settings.trackerPlaces || settings.trackerPassTrace) {
             LanguageText.text("ui.on.label")
         } else {
             LanguageText.text("ui.off.label")
@@ -1999,6 +2021,15 @@ private fun TakFeedSettings(
         ),
     )
     Note(LanguageText.text("ui.remote.id.aircraft.use"))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(LanguageText.text("ui.tak.live.list"), Modifier.weight(1f))
+        FieldwatchSwitch(
+            settings.takLiveList,
+            { on -> vm.updateSettings { it.copy(takLiveList = on) } },
+            enabled = !settings.demoMode,
+        )
+    }
+    Note(LanguageText.text("ui.tak.live.list.note"))
     }
     SectionCard(LanguageText.text("ui.how.long.spot.stays"), showTitle = false) {
     Text(LanguageText.text("ui.how.long.spot.stays"), style = MaterialTheme.typography.labelLarge)

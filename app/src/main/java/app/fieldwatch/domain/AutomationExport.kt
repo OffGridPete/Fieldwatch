@@ -25,7 +25,7 @@ object AutomationExport {
             ) ?: error(SitExport.emptyHint(kind, radios))
             return SitTakPackage.zip(packed, UUID.randomUUID().toString(), sitName, now)
         }
-        return sitText(kind, devices, path, fleets, watchlist, radios, versionName, deviceInfo)
+        return sitText(kind, devices, path, fleets, watchlist, radios, versionName, deviceInfo, sitName)
             .toByteArray(Charsets.UTF_8)
     }
 
@@ -50,6 +50,7 @@ object AutomationExport {
         radios: LogExportRadios,
         versionName: String,
         deviceInfo: String,
+        sitName: String,
     ): String {
         val custom = RadioBookmarks.labels(watchlist)
         val notes = RadioBookmarks.notes(watchlist)
@@ -72,6 +73,7 @@ object AutomationExport {
             customNames = custom,
             observerNotes = notes,
             track = path,
+            listName = sitName,
         )
     }
 }

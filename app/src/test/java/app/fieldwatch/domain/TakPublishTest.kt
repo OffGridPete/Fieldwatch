@@ -159,6 +159,99 @@ class TakPublishTest {
     }
 
     @Test
+    fun liveListDefaultsOff() {
+        assertFalse(AppSettings().takLiveList)
+    }
+
+    @Test
+    fun liveListOffStillSendsARadioTheListWouldHide() {
+        val cam = radio(fleetIds = setOf("fleet-axon"), lat = 37.5, lon = -122.2)
+        val settings = on.copy(takLiveList = false)
+        assertTrue(TakPublish.selected(cam, settings, fleets, emptyList(), onLive = false))
+        assertTrue(TakPublish.eligible(cam, settings, fleets, emptyList(), onLive = false))
+        val uid = CotEvent.uid(cam, tag)
+        val keep = TakPublish.keepUids(
+            listOf(cam),
+            settings,
+            fleets,
+            emptyList(),
+            emptyList(),
+            tag,
+            onLive = { false },
+        )
+        assertTrue(uid in keep)
+        assertEquals(1, TakPublish.markers(cam, settings, fleets, emptyList(), tag, onLive = false).size)
+    }
+
+    @Test
+    fun liveListOnDropsARadioTheListHidesFromSendAndKeep() {
+        val cam = radio(fleetIds = setOf("fleet-axon"), lat = 37.5, lon = -122.2)
+        val settings = on.copy(takLiveList = true)
+        assertFalse(TakPublish.selected(cam, settings, fleets, emptyList(), onLive = false))
+        assertFalse(TakPublish.eligible(cam, settings, fleets, emptyList(), onLive = false))
+        assertTrue(TakPublish.markers(cam, settings, fleets, emptyList(), tag, onLive = false).isEmpty())
+        val uid = CotEvent.uid(cam, tag)
+        val prev = listOf(TakSent(uid, cam.key, 1L, 37.5, -122.2))
+        val keep = TakPublish.keepUids(
+            listOf(cam),
+            settings,
+            fleets,
+            emptyList(),
+            prev,
+            tag,
+            onLive = { false },
+        )
+        assertFalse(uid in keep)
+    }
+
+    @Test
+    fun liveListOnStillSendsAMatchThatIsShowing() {
+        val cam = radio(fleetIds = setOf("fleet-axon"), lat = 37.5, lon = -122.2)
+        val settings = on.copy(takLiveList = true)
+        assertTrue(TakPublish.selected(cam, settings, fleets, emptyList(), onLive = true))
+        assertTrue(TakPublish.eligible(cam, settings, fleets, emptyList(), onLive = true))
+        val uid = CotEvent.uid(cam, tag)
+        val keep = TakPublish.keepUids(
+            listOf(cam),
+            settings,
+            fleets,
+            emptyList(),
+            emptyList(),
+            tag,
+            onLive = { true },
+        )
+        assertTrue(uid in keep)
+    }
+
+    @Test
+    fun liveListOnDoesNotSendARadioThatMissesWhatToSend() {
+        val beacon = radio(fleetIds = setOf("fleet-ruuvi"), lat = 1.0, lon = 2.0)
+        val settings = on.copy(takLiveList = true)
+        assertFalse(TakPublish.selected(beacon, settings, fleets, emptyList(), onLive = true))
+        assertFalse(TakPublish.eligible(beacon, settings, fleets, emptyList(), onLive = true))
+    }
+
+    @Test
+    fun liveListDoesNotDropThePhoneMarker() {
+        val cam = radio(fleetIds = setOf("fleet-axon"), lat = 37.5, lon = -122.2)
+        val settings = on.copy(takLiveList = true)
+        val self = "FIELDWATCH-SELF-AB23"
+        val keep = TakPublish.keepUids(
+            listOf(cam),
+            settings,
+            fleets,
+            emptyList(),
+            emptyList(),
+            tag,
+            selfUid = self,
+            selfOk = true,
+            onLive = { false },
+        )
+        assertTrue(self in keep)
+        assertFalse(CotEvent.uid(cam, tag) in keep)
+    }
+
+    @Test
     fun watchlistNamedRadioNeedsAlertOn() {
         val unmatched = radio(fleetIds = emptySet(), lat = 1.0, lon = 2.0)
         val quiet = WatchTarget(id = "n1", deviceKey = unmatched.key, label = "van", alert = false)

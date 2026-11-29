@@ -31,6 +31,15 @@ class SettingsExchangeTest {
     }
 
     @Test
+    fun aSavedSceneViewOpensAsByClass() {
+        val settings = SettingsExchange.json.decodeFromString(
+            AppSettings.serializer(),
+            """{"viewMode":"SCENE"}""",
+        )
+        assertEquals(ViewMode.BY_CLASS, settings.viewMode)
+    }
+
+    @Test
     fun upgradeShowsTheLiveTourOnce() {
         val saved = AppSettings(liveTourDone = true)
         val offered = saved.offerLiveTourOnce()
@@ -370,6 +379,7 @@ class SettingsExchangeTest {
         assertEquals(TakGnssSend.OFF, missing.takGnss)
         assertEquals(TakGnssHold.HOUR, missing.takGnssHold)
         assertEquals(TakGnssHold.HOUR, missing.takRadioHold)
+        assertFalse(missing.takLiveList)
         assertEquals(TakFloodSend.OFF, missing.takFlood)
         assertEquals("", missing.takCallsign)
         assertEquals(GnssAlertFloor.MEDIUM, missing.gnssAlertFloor)
@@ -379,6 +389,8 @@ class SettingsExchangeTest {
         assertFalse(missing.gnssRawLog)
         assertFalse(missing.trustedWatch)
         assertFalse(missing.trackerFollow)
+        assertFalse(missing.trackerPassBy)
+        assertFalse(missing.trackerPassTrace)
         assertFalse(missing.trackerPlaces)
         assertTrue(missing.trackerBeep)
         assertTrue(missing.trackerVoice)

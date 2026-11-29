@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,13 +76,18 @@ import app.fieldwatch.ui.RadioKindMark
 import app.fieldwatch.domain.LanguageText
 import app.fieldwatch.domain.MapCameraMarks
 import app.fieldwatch.domain.PathCameras
+import app.fieldwatch.domain.ExportPick
+import app.fieldwatch.domain.Fleet
 import app.fieldwatch.domain.LogExportKind
 import app.fieldwatch.domain.LogExportRadios
 import app.fieldwatch.domain.Sit
+import app.fieldwatch.domain.visibleOnPhone
+import app.fieldwatch.ui.ClassGlyphs
 import app.fieldwatch.domain.SitDiff
 import app.fieldwatch.domain.SitPathPlot
 import app.fieldwatch.ui.component.AircraftAmber
 import app.fieldwatch.ui.component.FieldwatchDropdownField
+import app.fieldwatch.ui.component.FieldwatchFilterChip
 import app.fieldwatch.ui.component.SitPathCanvas
 import app.fieldwatch.ui.component.rememberMapFooter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -118,18 +124,26 @@ fun ReportsScreen(
     var deleteSitId by remember { mutableStateOf<String?>(null) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var topicName by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportPicker by rememberSaveable { mutableStateOf<String?>(null) }
     val topic = topicName?.let { name ->
         ReportTopic.entries.firstOrNull { it.name == name }
     }
-    BackHandler(enabled = topic != null) { topicName = null }
+    fun closeTopic() {
+        if (exportPicker != null) exportPicker = null else topicName = null
+    }
+    BackHandler(enabled = topic != null) { closeTopic() }
     val scroll = rememberScrollState()
-    LaunchedEffect(topicName) { scroll.scrollTo(0) }
+    LaunchedEffect(topicName) {
+        scroll.scrollTo(0)
+        if (topicName == null) exportPicker = null
+    }
     val pathModel by vm.sitPath.collectAsStateWithLifecycle()
     val sitKey = "${state.sit.selectedId}:${state.sit.open?.id}"
     var pathViewport by remember(sitKey) { mutableStateOf<SitPathPlot.Viewport?>(null) }
     var pathTileWindow by remember(sitKey) { mutableStateOf<DoubleArray?>(null) }
     val pathTileWindowKey = pathTileWindow?.let { SitPathPlot.tileWindowKey(it) }.orEmpty()
     val pathHeld = pathViewport != null
+    val pathDragWindow = remember(sitKey) { arrayOfNulls<DoubleArray>(1) }
     val mapKeyRev by vm.mapKeyRevision.collectAsStateWithLifecycle()
     LaunchedEffect(state.sit.selectedId, state.sit.open?.id) {
         while (true) {
@@ -138,7 +152,10 @@ fun ReportsScreen(
         }
     }
     DisposableEffect(sitKey) {
-        onDispose { vm.noteSitPathHold(false) }
+        onDispose {
+            vm.noteSitPathDrag(false)
+            vm.noteSitPathHold(false)
+        }
     }
     LaunchedEffect(
         pathTileWindowKey,
@@ -154,15 +171,21 @@ fun ReportsScreen(
     }
     val sitKind by vm.sitExportKind.collectAsStateWithLifecycle()
     val logKind by vm.logExportKind.collectAsStateWithLifecycle()
+    val sitPick by vm.sitExportPick.collectAsStateWithLifecycle()
+    val logPick by vm.logExportPick.collectAsStateWithLifecycle()
     val candidates by vm.candidates.collectAsStateWithLifecycle()
     Scaffold(
         contentWindowInsets = NestedTabInsets,
         topBar = {
             NestedTopBar(
-                title = topic?.title() ?: LanguageText.text("tab.reports"),
+                title = when {
+                    exportPicker != null -> LanguageText.text("tab.signatures")
+                    topic != null -> topic.title()
+                    else -> LanguageText.text("tab.reports")
+                },
                 navigationIcon = {
                     if (topic != null) {
-                        IconButton(onClick = { topicName = null }) {
+                        IconButton(onClick = { closeTopic() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, LanguageText.text("chrome.back"))
                         }
                     }
@@ -387,7 +410,7 @@ fun ReportsScreen(
                                     append(
                                         if (fixes == 1) LanguageText.text("ui.1.advertised.fix") else "$fixes advertised fixes",
                                     )
-                                    if (card.lengthM >= 1.0) append(" · ${card.lengthM.toInt()} m")
+                                    if (card.lengthM >= 1.0) append(" · ${Geo.distanceText(card.lengthM)}")
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                             )
@@ -444,8 +467,17 @@ fun ReportsScreen(
                         val gnssN = model.gnss.size
                         Column(Modifier.fillMaxWidth()) {
                             Text(
+                                model.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp),
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
                                 buildString {
-                                    append("${model.title} · ${model.lengthM.toInt()} m path · ${model.spanM.toInt()} m span")
+                                    append("${Geo.distanceText(model.lengthM)} path · ${Geo.distanceText(model.spanM)} span")
                                     if (stopN > 0) {
                                         append(" · $stopN alert")
                                         if (stopN != 1) append("s")
@@ -455,7 +487,10 @@ fun ReportsScreen(
                                     }
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(horizontal = 12.dp),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp),
                             )
                             Spacer(Modifier.height(6.dp))
                             SitPathCanvas(
@@ -482,6 +517,20 @@ fun ReportsScreen(
                         onTileWindow = { next ->
                             if (SitPathPlot.tileWindowKey(next) != pathTileWindowKey) {
                                 pathTileWindow = next
+                            }
+                        },
+                        onHeldTiles = { next ->
+                            pathDragWindow[0] = next
+                            vm.refreshSitPathWindow(next[0], next[1], next[2], next[3], dragging = true)
+                        },
+                        onPathFinger = { down ->
+                            vm.noteSitPathDrag(down)
+                            if (!down) {
+                                val next = pathDragWindow[0]
+                                pathDragWindow[0] = null
+                                if (next != null && SitPathPlot.tileWindowKey(next) != pathTileWindowKey) {
+                                    pathTileWindow = next
+                                }
                             }
                         },
                         pictureHeight = pathMapHeight,
@@ -668,6 +717,16 @@ fun ReportsScreen(
             }
 
             if (topic == ReportTopic.EXPORT) {
+            if (exportPicker == "sit") {
+            SectionCard(LanguageText.text("tab.signatures"), showTitle = false) {
+                ExportSignaturePicker(
+                    fleets = state.fleets,
+                    pick = sitPick,
+                    enabled = !exporting,
+                    onSelect = vm::setSitExportPick,
+                )
+            }
+            } else {
             SectionCard(LanguageText.text("reports.sit.export"), showTitle = false) {
             val sitRadios by vm.sitExportRadios.collectAsStateWithLifecycle()
             ExportFormatBlock(
@@ -680,7 +739,10 @@ fun ReportsScreen(
                 onSave = onSaveSitToStorage,
                 kinds = LogExportKind.entries,
                 hint = LanguageText.text("ui.one.row.per.radio"),
+                pickLabel = exportPickLabel(sitPick, state.fleets),
+                onPick = { exportPicker = "sit" },
             )
+            }
             }
             }
 
@@ -751,6 +813,16 @@ fun ReportsScreen(
             }
 
             if (topic == ReportTopic.LOG) {
+            if (exportPicker == "log") {
+            SectionCard(LanguageText.text("tab.signatures"), showTitle = false) {
+                ExportSignaturePicker(
+                    fleets = state.fleets,
+                    pick = logPick,
+                    enabled = !exporting,
+                    onSelect = vm::setLogExportPick,
+                )
+            }
+            } else {
             SectionCard(LanguageText.text("ui.log.label"), showTitle = false) {
             Text(
                 LanguageText.text(
@@ -772,6 +844,8 @@ fun ReportsScreen(
                 onShare = vm::startExport,
                 onSave = onSaveToStorage,
                 hint = LanguageText.text("ui.one.detection.per.line"),
+                pickLabel = exportPickLabel(logPick, state.fleets),
+                onPick = { exportPicker = "log" },
             )
             FieldwatchActionButton(
                 onClick = { confirmClear = true },
@@ -797,6 +871,7 @@ fun ReportsScreen(
                         TextButton(onClick = { confirmClear = false }) { Text(LanguageText.text("language.cancel")) }
                     },
                 )
+            }
             }
             }
             }
@@ -1331,6 +1406,8 @@ private fun ExportFormatBlock(
     onShare: () -> Unit,
     onSave: () -> Unit,
     hint: String,
+    pickLabel: String,
+    onPick: () -> Unit,
     kinds: List<LogExportKind> = LogExportKind.entries.filter { !it.sitOnly },
 ) {
     var openFormat by remember { mutableStateOf(false) }
@@ -1376,6 +1453,34 @@ private fun ExportFormatBlock(
             }
         }
     }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !exporting, onClick = onPick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(LanguageText.text("tab.signatures"), style = MaterialTheme.typography.titleSmall)
+            Text(
+                pickLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Text(
+        LanguageText.text("export.signatures.note"),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     FieldwatchActionButton(
         onClick = onShare,
         enabled = !exporting,
@@ -1391,6 +1496,127 @@ private fun ExportFormatBlock(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+private fun exportPickLabel(pick: ExportPick, fleets: List<Fleet>): String {
+    val shown = pick.resolved(fleets)
+    if (shown.isAll()) return LanguageText.text("export.signatures.all")
+    return shown.label(fleets).ifBlank { LanguageText.text("export.signatures.all") }
+}
+
+@Composable
+private fun ExportSignaturePicker(
+    fleets: List<Fleet>,
+    pick: ExportPick,
+    enabled: Boolean,
+    onSelect: (ExportPick) -> Unit,
+) {
+    val visible = fleets.filter { it.visibleOnPhone() }
+    val shown = pick.resolved(fleets)
+    val groups = remember(visible) {
+        visible.groupBy { it.kind.folded() }
+            .toList()
+            .sortedBy { it.first.label().lowercase() }
+            .map { (kind, rows) -> kind to rows.sortedBy { it.name.lowercase() } }
+    }
+    var open by remember {
+        mutableStateOf(
+            groups.filter { (_, rows) -> rows.any { it.id in shown.fleetIds } }
+                .map { it.first.name }
+                .toSet(),
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            LanguageText.text("export.signatures.note"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FieldwatchFilterChip(
+            selected = shown.isAll(),
+            enabled = enabled,
+            onClick = { onSelect(ExportPick.ALL) },
+            label = { Text(LanguageText.text("export.signatures.all")) },
+        )
+        groups.forEach { (kind, rows) ->
+            val classId = kind.name
+            val expanded = classId in open
+            val picked = rows.count { it.id in shown.fleetIds }
+            val members = rows.map { it.id }.toSet()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(enabled = enabled) {
+                            open = if (expanded) open - classId else open + classId
+                        }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        ClassGlyphs.of(kind),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        kind.label(),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        buildString {
+                            append(if (expanded) "▾  " else "▸  ")
+                            if (picked > 0) append("$picked/")
+                            append(rows.size)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (picked > 0) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                FieldwatchSwitch(
+                    checked = picked == rows.size,
+                    onCheckedChange = { on ->
+                        if (on) open = open + classId
+                        onSelect(shown.withMembers(members, on))
+                    },
+                    enabled = enabled,
+                )
+            }
+            if (expanded) {
+                rows.forEach { fleet ->
+                    val on = fleet.id in shown.fleetIds
+                    Row(
+                        modifier = Modifier.padding(start = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            fleet.name,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        FieldwatchSwitch(
+                            on,
+                            { want -> onSelect(shown.withMembers(setOf(fleet.id), want)) },
+                            enabled = enabled,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun sitReportCaption(state: FieldwatchUi): String {

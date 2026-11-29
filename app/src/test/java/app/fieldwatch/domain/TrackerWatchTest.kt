@@ -183,6 +183,82 @@ class TrackerWatchTest {
     }
 
     @Test
+    fun aPassingTagStaysQuietWhenTheFastDriveRuleIsOn() {
+        val monitor = TrackerMonitor()
+        val rule = fastRule(highway = true)
+        assertNull(step(monitor, 0, P1, dult("00"), pass = rule))
+        assertNull(step(monitor, 15 * MINUTE, P2, dult("00"), pass = rule))
+        assertNull(step(monitor, 30 * MINUTE, P3, dult("00"), pass = rule))
+    }
+
+    @Test
+    fun aTagHeardTheWholeFastDriveWarnsWithoutThreePlaces() {
+        val monitor = TrackerMonitor()
+        val notice = drive(monitor, 30 * MINUTE, fastRule(highway = true))
+        assertEquals(TrackerWatch.Kind.FOLLOW, notice!!.kind)
+    }
+
+    @Test
+    fun aSlowerDriveStillNeedsThreePlaces() {
+        val monitor = TrackerMonitor()
+        assertNull(drive(monitor, 30 * MINUTE, fastRule(highway = false)))
+    }
+
+    @Test
+    fun missingSpeedOrASaverScanKeepsTheUsualWarning() {
+        val sparse = TrackerWatch.PassRule(on = true, performance = true, speedKnown = false, highway = false)
+        val monitor = TrackerMonitor()
+        assertNull(step(monitor, 0, P1, dult("00"), pass = sparse))
+        assertNull(step(monitor, 15 * MINUTE, P2, dult("00"), pass = sparse))
+        assertEquals(TrackerWatch.Kind.FOLLOW, step(monitor, 30 * MINUTE, P3, dult("00"), pass = sparse)!!.kind)
+        val saver = TrackerWatch.PassRule(on = true, performance = false, speedKnown = true, highway = true)
+        val other = TrackerMonitor()
+        assertNull(step(other, 0, P1, dult("00"), pass = saver))
+        assertNull(step(other, 15 * MINUTE, P2, dult("00"), pass = saver))
+        assertEquals(TrackerWatch.Kind.FOLLOW, step(other, 30 * MINUTE, P3, dult("00"), pass = saver)!!.kind)
+    }
+
+    @Test
+    fun aLongHoleAtTheEndHoldsTheWarningUntilTheTagStaysHeard() {
+        val monitor = TrackerMonitor()
+        val rule = fastRule(highway = true)
+        var shown: TrackerWatch.Notice? = null
+        var at = 0L
+        while (at <= 38 * MINUTE) {
+            val quiet = at > 20 * MINUTE && at < 28 * MINUTE
+            if (!quiet) {
+                val notice = step(monitor, at, P1, dult("00"), pass = rule)
+                if (at < 38 * MINUTE) assertNull(notice) else shown = notice
+            }
+            at += 30_000L
+        }
+        assertEquals(TrackerWatch.Kind.FOLLOW, shown!!.kind)
+    }
+
+    @Test
+    fun separatedTraceSkipsMineAndANearOwnerTag() {
+        val mine = setOf("BLE:$MAC")
+        val separated = TrackerWatch.separatedHits(
+            listOf(TrackerWatch.Hear(radio(MAC, "", emptySet(), emptyList()), dult("00"))),
+            emptySet(),
+        )
+        assertEquals(1, separated.size)
+        assertEquals(MAC, separated.single().mac)
+        assertTrue(
+            TrackerWatch.separatedHits(
+                listOf(TrackerWatch.Hear(radio(MAC, "", emptySet(), emptyList()), dult("00"))),
+                mine,
+            ).isEmpty(),
+        )
+        assertTrue(
+            TrackerWatch.separatedHits(
+                listOf(TrackerWatch.Hear(radio(MAC, "", emptySet(), emptyList()), dult("01"))),
+                emptySet(),
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun openingTheWarnedRadioCountsAsSeeingIt() {
         val monitor = TrackerMonitor()
         val notice = walk(monitor, dult("00"))!!
@@ -231,6 +307,7 @@ class TrackerWatchTest {
         fleetNames: List<String> = listOf("DULT tracker"),
         serviceUuids: List<String> = emptyList(),
         mine: Set<String> = emptySet(),
+        pass: TrackerWatch.PassRule = TrackerWatch.PassRule(),
     ): TrackerWatch.Notice? = monitor.hear(
         hears = listOf(
             TrackerWatch.Hear(
@@ -247,7 +324,30 @@ class TrackerWatchTest {
         followOn = true,
         placesOn = false,
         placeFresh = emptyList(),
+        pass = pass,
     )
+
+    private fun fastRule(highway: Boolean) = TrackerWatch.PassRule(
+        on = true,
+        performance = true,
+        speedKnown = true,
+        highway = highway,
+    )
+
+    /** Hears every 30 seconds at one place. A quiet stretch is left out. */
+    private fun drive(
+        monitor: TrackerMonitor,
+        until: Long,
+        rule: TrackerWatch.PassRule,
+    ): TrackerWatch.Notice? {
+        var notice: TrackerWatch.Notice? = null
+        var at = 0L
+        while (at <= until) {
+            notice = step(monitor, at, P1, dult("00"), pass = rule) ?: notice
+            at += 30_000L
+        }
+        return notice
+    }
 
     private fun placeRow(count: Int) = TrackerWatch.PlaceRow(
         id = "ble:$MAC",

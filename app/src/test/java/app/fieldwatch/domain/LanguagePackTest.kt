@@ -227,28 +227,28 @@ class LanguagePackTest {
         assertTrue(current.newKeys.contains("cell.master"))
         assertFalse(current.newKeys.contains("tab.pause"))
         val since138 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.38"))
-        assertEquals(253, since138.newSince)
+        assertEquals(264, since138.newSince)
         assertTrue(since138.newKeys.contains("update.now"))
         val since140 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.40"))
-        assertEquals(239, since140.newSince)
+        assertEquals(250, since140.newSince)
         assertTrue(since140.newKeys.contains("update.notes"))
         val since141 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.41"))
-        assertEquals(238, since141.newSince)
+        assertEquals(249, since141.newSince)
         assertTrue(since141.newKeys.contains("ui.signal.lost"))
         val since142 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.42"))
-        assertEquals(235, since142.newSince)
+        assertEquals(246, since142.newSince)
         assertTrue(since142.newKeys.contains("class.twoway"))
         assertTrue(since142.newKeys.contains("class.military"))
         assertTrue(since142.newKeys.contains("catalog.needs.app.title"))
         assertTrue(since142.newKeys.contains("ui.catalog.request"))
         val caughtUp = ok(pack("tab.live" to "Direct", writtenFor = "1.1.43"))
-        assertEquals(228, caughtUp.newSince)
+        assertEquals(239, caughtUp.newSince)
         val previous = ok(pack("tab.live" to "Direct", writtenFor = "1.1.44"))
-        assertEquals(120, previous.newSince)
+        assertEquals(131, previous.newSince)
         val shipped = ok(pack("tab.live" to "Direct", writtenFor = "1.2.0"))
-        assertEquals(57, shipped.newSince)
+        assertEquals(68, shipped.newSince)
         val thisRelease = ok(pack("tab.live" to "Direct", writtenFor = "1.2.1"))
-        assertEquals(57, thisRelease.newSince)
+        assertEquals(68, thisRelease.newSince)
         assertTrue(thisRelease.newKeys.contains("settings.layer.alert.group"))
         assertTrue(thisRelease.newKeys.contains("settings.layer.alert.group.note"))
         assertTrue(thisRelease.newKeys.contains("ui.mute.label"))
@@ -267,7 +267,20 @@ class LanguagePackTest {
         assertTrue(thisRelease.newKeys.contains("ui.rid.emergency.plain"))
         assertTrue(thisRelease.newKeys.contains("ui.battery.protection"))
         val released = ok(pack("tab.live" to "Direct", writtenFor = "1.2.2"))
-        assertEquals(0, released.newSince)
+        assertEquals(11, released.newSince)
+        assertTrue(released.newKeys.contains("ui.radio.muted"))
+        assertTrue(released.newKeys.contains("live.sit.keeping"))
+        assertTrue(released.newKeys.contains("tracker.pass"))
+        assertTrue(released.newKeys.contains("tracker.pass.note"))
+        assertTrue(released.newKeys.contains("tracker.trace"))
+        assertTrue(released.newKeys.contains("tracker.trace.note"))
+        assertTrue(released.newKeys.contains("ui.tak.live.list"))
+        assertTrue(released.newKeys.contains("ui.tak.live.list.note"))
+        assertTrue(released.newKeys.contains("export.signatures.all"))
+        assertTrue(released.newKeys.contains("export.signatures.note"))
+        assertTrue(released.newKeys.contains("export.none.named"))
+        val thisShip = ok(pack("tab.live" to "Direct", writtenFor = "1.2.3"))
+        assertEquals(0, thisShip.newSince)
         val missing = ok(pack("tab.live" to "Direct"))
         assertNull(missing.newSince)
         val odd = ok(pack("tab.live" to "Direct", writtenFor = "v1.1.21"))
@@ -620,7 +633,7 @@ class LanguagePackTest {
             val parsed = LanguagePack.parse(File(dir, "${bundled.tag}.json").readBytes())
             val preview = (parsed as LanguageParse.Ok).preview
             assertEquals(bundled.name, preview.language)
-            assertEquals("${bundled.tag} writtenFor", "1.2.2", preview.writtenFor)
+            assertEquals("${bundled.tag} writtenFor", "1.2.3", preview.writtenFor)
             assertTrue("${bundled.tag} display.live.path", preview.accepted.containsKey("display.live.path"))
             assertTrue("${bundled.tag} display.recenter", preview.accepted.containsKey("display.recenter"))
             assertTrue("${bundled.tag} map.north.up", preview.accepted.containsKey("map.north.up"))
@@ -712,6 +725,50 @@ class LanguagePackTest {
                 if (EnglishCopy.byKey.getValue(key).slot == LanguageSlot.CLASSCHIP) {
                     assertTrue("${bundled.tag} $key chip ${value.length}", value.length <= 18)
                 }
+            }
+        }
+    }
+
+    @Test
+    fun distanceSentencesKeepTheUnitInsideTheValue() {
+        val keys = listOf(
+            "report.heard.loud",
+            "report.one.place",
+            "report.moved.strong",
+            "report.moved.here",
+            "report.not.loud",
+            "report.passby",
+            "report.arc",
+            "report.followed",
+            "live.follow.path",
+        )
+        val distanceNames = setOf("trail", "path", "span", "moved", "heard", "n")
+        val bareUnit = Regex("""\{(?:trail|path|span|moved|heard|n)\} m(?![A-Za-z])""")
+        val doubled = listOf(
+            Regex("""km m(?![A-Za-z])"""),
+            Regex("""m km(?![A-Za-z])"""),
+            Regex("""m m(?![A-Za-z])"""),
+        )
+        fun check(tag: String, line: String, key: String) {
+            val names = EnglishCopy.placeholders.getValue(key)
+            assertFalse("$tag $key still has a bare unit", bareUnit.containsMatchIn(line))
+            for (sample in listOf("640 m", "370.4 km")) {
+                val values = names.associateWith { name -> if (name in distanceNames) sample else "3" }
+                val filled = LanguagePack.fill(line, values)
+                for (pattern in doubled) {
+                    assertFalse("$tag $key doubled: $filled", pattern.containsMatchIn(filled))
+                }
+            }
+        }
+        for (key in keys) check("en", EnglishCopy.text(key), key)
+        val dir = repoFile("src/main/assets/lang")
+        val shortKeys = listOf("report.path.short", "report.take.short", "report.gps.short", "live.path.short")
+        for (bundled in BundledLanguages.all) {
+            val parsed = LanguagePack.parse(File(dir, "${bundled.tag}.json").readBytes())
+            val accepted = (parsed as LanguageParse.Ok).preview.accepted
+            for (key in keys) check(bundled.tag, accepted.getValue(key), key)
+            for (short in shortKeys) {
+                assertTrue("${bundled.tag} $short", accepted.getValue(short).contains("} m"))
             }
         }
     }

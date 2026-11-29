@@ -301,11 +301,17 @@ data class SitFile(
     val droneNear: List<DroneNearMark> = emptyList(),
     /** Quiet cues that fired during this sit. Empty on a file saved before this list. */
     val quiet: List<QuietMark> = emptyList(),
+    /**
+     * Radios accepted during this sit, including ones dropped to stay at the cap.
+     * An older file leaves this at 0. The open sit then counts the radios it still has.
+     */
+    val heardCount: Int = 0,
 )
 
 data class SitUi(
     val open: SitSummary? = null,
     val radioCount: Int = 0,
+    val heardCount: Int = 0,
     val atCap: Boolean = false,
     val memoryTight: Boolean = false,
     val closed: List<SitSummary> = emptyList(),
@@ -372,6 +378,7 @@ class SitSession(
     battery: List<BatteryMark> = emptyList(),
     droneNear: List<DroneNearMark> = emptyList(),
     quiet: List<QuietMark> = emptyList(),
+    heard: Int = 0,
 ) {
     var summary: SitSummary = summary
         private set
@@ -416,6 +423,9 @@ class SitSession(
     val open: Boolean get() = summary.open
     val radioCount: Int get() = radios.size
     val atCap: Boolean get() = radios.size >= Sit.RADIO_CAP
+    /** Accepted radios this sit. Never below the number still kept. */
+    var heardCount: Int = max(heard, radios.size)
+        private set
     val operatorPath: List<GpsSample>
         get() {
             val n = path.size
@@ -439,6 +449,54 @@ class SitSession(
             return copy
         }
     val pathCount: Int get() = path.size
+
+    /**
+     * Enough to know the path picture would change. A louder hear does not.
+     * Read this under the sit lock.
+     */
+    internal fun pictureStamp(): String {
+        val n = path.size
+        val head = if (n > 0) path[0] else null
+        val tip = if (n > 0) path[n - 1] else null
+        val gnssTail = gnss.lastOrNull()
+        var gnssMix = gnss.size
+        for (mark in gnss) {
+            gnssMix = 31 * gnssMix + mark.at.hashCode()
+            gnssMix = 31 * gnssMix + mark.endedAt.hashCode()
+            gnssMix = 31 * gnssMix + mark.kind.hashCode()
+        }
+        var cameraMix = cameraShow.size
+        for (cam in cameraShow) cameraMix = 31 * cameraMix + cam.key.hashCode()
+        return buildString {
+            append(summary.id)
+            append('\u0000')
+            append(summary.name)
+            append('\u0000')
+            append(n)
+            append('\u0000')
+            append(head?.at ?: 0L)
+            append('\u0000')
+            append(head?.lat ?: 0.0)
+            append('\u0000')
+            append(head?.lon ?: 0.0)
+            append('\u0000')
+            append(tip?.at ?: 0L)
+            append('\u0000')
+            append(tip?.lat ?: 0.0)
+            append('\u0000')
+            append(tip?.lon ?: 0.0)
+            append('\u0000')
+            append(radios.size)
+            append('\u0000')
+            append(alertGen)
+            append('\u0000')
+            append(gnssMix)
+            append('\u0000')
+            append(gnssTail?.endedAt ?: 0L)
+            append('\u0000')
+            append(cameraMix)
+        }
+    }
 
     init {
         // The file stores the list the report was showing, tip included.
@@ -526,6 +584,7 @@ class SitSession(
             battery = battery.toList(),
             droneNear = droneNear.toList(),
             quiet = quiet.toList(),
+            heardCount = heardCount,
         )
     }
 
@@ -734,10 +793,11 @@ class SitSession(
         val pin = pinned(device, fleets, watchDeviceKeys, watchedFleetIds)
         val full = radios.size >= Sit.RADIO_CAP || tight
         if (full && !pin) {
-            evict(fleets, watchDeviceKeys, watchedFleetIds)
+            if (!tight) evict(fleets, watchDeviceKeys, watchedFleetIds, limit = Sit.RADIO_CAP - 1)
             if (radios.size >= Sit.RADIO_CAP || tight) return false
         }
         radios[device.key] = SitRadio.from(device, fleets)
+        heardCount++
         alertGen++
         dirty = true
         evict(fleets, watchDeviceKeys, watchedFleetIds)
@@ -800,19 +860,18 @@ class SitSession(
         fleets: List<Fleet>,
         watchDeviceKeys: Set<String>,
         watchedFleetIds: Set<String>,
+        limit: Int = Sit.RADIO_CAP,
     ) {
-        if (radios.size <= Sit.RADIO_CAP) return
+        if (radios.size <= limit) return
         val before = radios.size
         fun drop(predicate: (SitRadio) -> Boolean) {
-            if (radios.size <= Sit.RADIO_CAP) return
+            if (radios.size <= limit) return
             val victims = radios.values.filter(predicate).sortedBy { it.lastSeen }
-            val need = radios.size - Sit.RADIO_CAP
+            val need = radios.size - limit
             victims.take(need).forEach { radios.remove(it.key) }
         }
         drop { row ->
-            !pinnedRadio(row, watchDeviceKeys, watchedFleetIds) &&
-                row.kind == RadioKind.BLE &&
-                row.fleetIds.isEmpty()
+            !pinnedRadio(row, watchDeviceKeys, watchedFleetIds) && row.randomized
         }
         drop { row -> !pinnedRadio(row, watchDeviceKeys, watchedFleetIds) }
         if (radios.size != before) alertGen++

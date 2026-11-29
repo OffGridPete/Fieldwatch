@@ -453,9 +453,11 @@ object TakPublish {
         settings: AppSettings,
         fleets: List<Fleet>,
         watchlist: List<WatchTarget>,
+        onLive: Boolean = true,
     ): Boolean {
         if (!settings.takEnabled) return false
         if (settings.demoMode) return false
+        if (settings.takLiveList && !onLive) return false
         val extra = hasAttention(device, fleets)
         val payload = PayloadLocation.validCoord(device.payloadLat, device.payloadLon)
         val watched = onWatchlist(device, watchlist)
@@ -493,7 +495,8 @@ object TakPublish {
         settings: AppSettings,
         fleets: List<Fleet>,
         watchlist: List<WatchTarget>,
-    ): Boolean = selected(device, settings, fleets, watchlist) && pin(device, settings) != null
+        onLive: Boolean = true,
+    ): Boolean = selected(device, settings, fleets, watchlist, onLive) && pin(device, settings) != null
 
     fun advertisedPin(device: Sighting): Boolean =
         PayloadLocation.validCoord(device.payloadLat, device.payloadLon)
@@ -580,9 +583,10 @@ object TakPublish {
         fleets: List<Fleet>,
         watchlist: List<WatchTarget>,
         tag: String,
+        onLive: Boolean = true,
     ): List<TakMarker> {
         if (device.gone) return emptyList()
-        if (!selected(device, settings, fleets, watchlist)) return emptyList()
+        if (!selected(device, settings, fleets, watchlist, onLive)) return emptyList()
         val aircraft = pin(device, settings) ?: return emptyList()
         val advertised = advertisedPin(device)
         val out = ArrayList<TakMarker>(2)
@@ -616,6 +620,7 @@ object TakPublish {
      * UIDs that must stay on ATAK this tick. Includes every eligible marker, not only
      * the 24 we send — missing the cap is not gone. Selected radios with no pin this
      * tick (GPS blip) keep whatever we already sent for that device key.
+     * With Live list only on, a radio the list is hiding is not kept.
      */
     fun keepUids(
         devices: List<Sighting>,
@@ -626,14 +631,16 @@ object TakPublish {
         tag: String,
         selfUid: String? = null,
         selfOk: Boolean = false,
+        onLive: (Sighting) -> Boolean = { true },
     ): Set<String> {
         val byKey = previous.groupBy { it.deviceKey }
         val keep = LinkedHashSet<String>()
         if (selfOk && selfUid != null) keep += selfUid
         for (device in devices) {
             if (device.gone) continue
-            if (!selected(device, settings, fleets, watchlist)) continue
-            val next = markers(device, settings, fleets, watchlist, tag)
+            val shown = onLive(device)
+            if (!selected(device, settings, fleets, watchlist, shown)) continue
+            val next = markers(device, settings, fleets, watchlist, tag, shown)
             if (next.isNotEmpty()) {
                 next.forEach { keep += it.uid }
             } else if (settings.tagLocation) {

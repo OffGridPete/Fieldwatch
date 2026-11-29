@@ -54,7 +54,7 @@ internal object RadioKindSerializer : KSerializer<RadioKind> {
     }
 }
 
-@Serializable
+@Serializable(with = ViewModeSerializer::class)
 enum class ViewMode {
     RADAR, LIST, TIMELINE, HYBRID, BY_CLASS,
     ;
@@ -72,6 +72,21 @@ enum class ViewMode {
 
     /** Strength bar on Strength list, Hybrid, and By class. Radar and Timeline show strength another way. */
     fun usesRssiBars(): Boolean = this == LIST || this == HYBRID || this == BY_CLASS
+}
+
+/** A saved Scene choice opens as By class. Scene is no longer a view. */
+internal object ViewModeSerializer : KSerializer<ViewMode> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ViewMode", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: ViewMode) {
+        encoder.encodeString(value.name)
+    }
+
+    override fun deserialize(decoder: Decoder): ViewMode {
+        val raw = decoder.decodeString()
+        return ViewMode.entries.firstOrNull { it.name == raw } ?: ViewMode.BY_CLASS
+    }
 }
 
 @Serializable
@@ -1532,6 +1547,11 @@ data class AppSettings(
     val takWatchlist: Boolean = false,
     /** Every labeled signature. Noisy. Off by default. */
     val takAllSignatures: Boolean = false,
+    /**
+     * When on, a What to send match is sent only while that radio is on the live list.
+     * Off keeps the feed as it is. Missing JSON is off.
+     */
+    val takLiveList: Boolean = false,
     /** GNSS line on this phone's TAK marker, plus a pin or oval where the phone was. Off until chosen. */
     val takGnss: TakGnssSend = TakGnssSend.OFF,
     /** How long that GNSS mark stays on the map. Missing JSON is 1 hour. */
@@ -1635,6 +1655,13 @@ data class AppSettings(
     val cellShade: Boolean = false,
     /** Popup when a separated tag stays with this phone. Off until chosen. */
     val trackerFollow: Boolean = false,
+    /**
+     * On a fast drive, the separated warning waits until the tag was heard
+     * for most of the half hour. Off until chosen. A slower drive still needs 3 places.
+     */
+    val trackerPassBy: Boolean = false,
+    /** One line per separated hear, saved on this phone. Off until chosen. */
+    val trackerPassTrace: Boolean = false,
     /** Popup when a finder reaches two stops. Off until chosen. The place list stays. */
     val trackerPlaces: Boolean = false,
     /** Pip for a tracker warning. Independent of the watchlist beep. */
@@ -1772,6 +1799,23 @@ data class PersistedConfig(
      * Not part of a settings pack.
      */
     val sitExportKind: String = LogExportKind.LOG_CSV.name,
+    /**
+     * Older Log export class. Blank is unused.
+     * Not part of a settings pack. Signature ids in [logExportFleet] win.
+     */
+    val logExportClass: String = "",
+    /**
+     * Last Log export signatures, comma-separated fleet ids. Blank is All signatures.
+     * Not part of a settings pack.
+     */
+    val logExportFleet: String = "",
+    /** Older Sit export class. Blank is unused. Not part of a settings pack. */
+    val sitExportClass: String = "",
+    /**
+     * Last Sit export signatures, comma-separated fleet ids. Blank is All signatures.
+     * Not part of a settings pack.
+     */
+    val sitExportFleet: String = "",
 )
 
 data class RssiSample(

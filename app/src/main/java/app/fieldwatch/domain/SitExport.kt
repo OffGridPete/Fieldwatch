@@ -21,9 +21,10 @@ object SitExport {
         extraKeys: Set<String>,
         fleets: List<Fleet> = emptyList(),
         mineKeys: Set<String> = emptySet(),
+        pick: ExportPick = ExportPick.ALL,
     ): String = buildString {
         append(CSV_HEADER).append('\n')
-        rows(devices, radios).forEach { d ->
+        rows(devices, radios, pick, fleets).forEach { d ->
             val pin = hearPoint(d)
             append(
                 listOf(
@@ -61,8 +62,9 @@ object SitExport {
         extraKeys: Set<String>,
         fleets: List<Fleet> = emptyList(),
         mineKeys: Set<String> = emptySet(),
+        pick: ExportPick = ExportPick.ALL,
     ): String = buildString {
-        rows(devices, radios).forEach { d ->
+        rows(devices, radios, pick, fleets).forEach { d ->
             val pin = hearPoint(d)
             val obj = JSONObject()
             obj.put("kind", d.kind.name)
@@ -98,7 +100,9 @@ object SitExport {
     fun mapRadios(
         devices: List<Sighting>,
         radios: LogExportRadios,
-    ): List<LogRadio> = rows(devices, radios).mapNotNull { d ->
+        pick: ExportPick = ExportPick.ALL,
+        fleets: List<Fleet> = emptyList(),
+    ): List<LogRadio> = rows(devices, radios, pick, fleets).mapNotNull { d ->
         val pin = hearPoint(d) ?: return@mapNotNull null
         LogRadio(
             kind = d.kind,
@@ -122,9 +126,16 @@ object SitExport {
         )
     }
 
-    fun rows(devices: List<Sighting>, radios: LogExportRadios): List<Sighting> =
-        devices.filter { radios.matches(it.kind) }
+    fun rows(
+        devices: List<Sighting>,
+        radios: LogExportRadios,
+        pick: ExportPick = ExportPick.ALL,
+        fleets: List<Fleet> = emptyList(),
+    ): List<Sighting> {
+        val byId = fleets.associateBy { it.id }
+        return devices.filter { radios.matches(it.kind) && pick.keeps(it.fleetIds, byId) }
             .sortedWith(compareByDescending<Sighting> { Rssi.rank(it.rssi) }.thenBy { it.mac })
+    }
 
     fun hearPoint(d: Sighting): GpsSample? {
         val loudest = d.gpsTrail.maxByOrNull { sample ->
@@ -138,12 +149,19 @@ object SitExport {
         return null
     }
 
-    fun suggestedName(kind: LogExportKind, sitName: String, stamp: String): String {
+    fun suggestedName(
+        kind: LogExportKind,
+        sitName: String,
+        stamp: String,
+        pickSlug: String = "",
+    ): String {
         val slug = sitName.lowercase(Locale.US)
             .replace(Regex("[^a-z0-9]+"), "-")
             .trim('-')
             .take(24)
             .ifBlank { "sit" }
+        val pick = ExportPick.slugOf(pickSlug)
+        val body = if (pick.isBlank()) slug else "$slug-$pick"
         val prefix = if (kind == LogExportKind.WIGLE) "fieldwatch-sit-wigle" else "fieldwatch-sit"
         val ext = when (kind) {
             LogExportKind.LOG_CSV, LogExportKind.WIGLE -> "csv"
@@ -153,11 +171,12 @@ object SitExport {
             LogExportKind.GEOJSON -> "geojson"
             LogExportKind.ATAK -> "zip"
         }
-        return "$prefix-$slug-$stamp.$ext"
+        return "$prefix-$body-$stamp.$ext"
     }
 
     fun mime(kind: LogExportKind): String = when (kind) {
         LogExportKind.LOG_CSV, LogExportKind.WIGLE -> "text/csv"
+        // application/json makes the save dialog append .json, so name.jsonl becomes name.jsonl.json.
         LogExportKind.LOG_JSONL -> "application/x-ndjson"
         LogExportKind.GPX, LogExportKind.KML, LogExportKind.GEOJSON -> GeoExport.formatOf(kind)!!.mime
         LogExportKind.ATAK -> "application/zip"

@@ -3,9 +3,12 @@ package app.fieldwatch.data
 import android.content.Context
 import app.fieldwatch.domain.CsvCells
 import app.fieldwatch.domain.LanguageText
+import app.fieldwatch.domain.ExportPick
 import app.fieldwatch.domain.Fleet
 import app.fieldwatch.domain.LogExportRadios
+import app.fieldwatch.domain.LogExportKind
 import app.fieldwatch.domain.LogFormat
+import app.fieldwatch.domain.SitExport
 import app.fieldwatch.domain.LogRadio
 import app.fieldwatch.domain.LogReplay
 import app.fieldwatch.domain.MacUtil
@@ -124,17 +127,24 @@ class LogStore(context: Context) {
     fun exportExtension(asJsonl: Boolean = false): String = if (asJsonl) "jsonl" else "csv"
 
     fun exportMime(asJsonl: Boolean = false): String =
-        if (asJsonl) "application/json" else "text/csv"
+        SitExport.mime(if (asJsonl) LogExportKind.LOG_JSONL else LogExportKind.LOG_CSV)
 
-    fun suggestedExportName(asJsonl: Boolean = false): String {
+    fun suggestedExportName(asJsonl: Boolean = false, pickSlug: String = ""): String {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        return "fieldwatch-log-$stamp.${exportExtension(asJsonl)}"
+        val token = ExportPick.slugOf(pickSlug)
+        val mid = if (token.isBlank()) stamp else "$token-$stamp"
+        return "fieldwatch-log-$mid.${exportExtension(asJsonl)}"
     }
 
+    /**
+     * [keys] null keeps every radio the chip allows.
+     * A set keeps those KIND:MAC rows and drops the rest, including radios that matched nothing.
+     */
     suspend fun exportBundle(
         asJsonl: Boolean = false,
         radios: LogExportRadios = LogExportRadios.BOTH,
         onProgress: suspend (copied: Long, total: Long) -> Unit = { _, _ -> },
+        keys: Set<String>? = null,
     ): File =
         withLoggingPaused {
             mutex.withLock {
@@ -142,7 +152,7 @@ class LogStore(context: Context) {
                     flushWriter()
                     val out = File(dir, "fieldwatch-export-${System.currentTimeMillis()}.${exportExtension(asJsonl)}")
                     out.outputStream().buffered(64 * 1024).use { dest ->
-                        writeExport(dest, asJsonl, radios, onProgress)
+                        writeExport(dest, asJsonl, radios, onProgress, keys)
                     }
                     out
                 }
@@ -155,6 +165,7 @@ class LogStore(context: Context) {
         asJsonl: Boolean = false,
         radios: LogExportRadios = LogExportRadios.BOTH,
         onProgress: suspend (copied: Long, total: Long) -> Unit = { _, _ -> },
+        keys: Set<String>? = null,
     ) = withLoggingPaused {
         mutex.withLock {
             withContext(Dispatchers.IO) {
@@ -162,7 +173,7 @@ class LogStore(context: Context) {
                 val stream = resolver.openOutputStream(uri)
                     ?: error(LanguageText.text("ui.could.not.open.location"))
                 stream.buffered(64 * 1024).use { dest ->
-                    writeExport(dest, asJsonl, radios, onProgress)
+                    writeExport(dest, asJsonl, radios, onProgress, keys)
                 }
             }
         }
@@ -182,6 +193,7 @@ class LogStore(context: Context) {
         asJsonl: Boolean,
         radios: LogExportRadios,
         onProgress: suspend (copied: Long, total: Long) -> Unit,
+        keys: Set<String>?,
     ) {
         val parts = logParts()
         val total = parts.sumOf { it.length() }.coerceAtLeast(1L)
@@ -212,6 +224,10 @@ class LogStore(context: Context) {
                     }
                     val kind = LogReplay.lineKind(line, fromJson, header)
                     if (kind == null || !radios.matches(kind)) return@forEach
+                    if (keys != null) {
+                        val key = LogReplay.lineKey(line, fromJson, header)
+                        if (key == null || key !in keys) return@forEach
+                    }
                     val out = when {
                         asJsonl && fromJson -> line
                         asJsonl && !fromJson -> LogReplay.csvRowToJson(line, header) ?: return@forEach

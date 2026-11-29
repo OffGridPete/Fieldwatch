@@ -51,6 +51,8 @@ class GeoExportTest {
         assertTrue(xml.contains("lat=\"37.441900\""))
         assertTrue(xml.contains("lon=\"-122.143000\""))
         assertTrue(xml.contains("<name>CafeWiFi</name>"))
+        assertTrue(xml.contains("<metadata>\n    <name>Fieldwatch</name>\n  </metadata>"))
+        assertTrue(xml.indexOf("<metadata>") < xml.indexOf("<wpt "))
         assertTrue(xml.contains("Heard at this phone. Not a radio fix."))
         assertFalse(xml.contains("00:00:00:00:00:99"))
         assertEquals(2, xml.split("<wpt ").size - 1)
@@ -169,5 +171,133 @@ class GeoExportTest {
         )
         assertTrue(kml.contains("<LineString>"))
         assertTrue(kml.contains("-122.143500,37.442500"))
+    }
+
+    @Test
+    fun mapFilesDropCharactersAParserRejects() {
+        val dirty = cafe.copy(
+            name = "Ca\u0000fe\u0003WiFi\uD800\uFFFF",
+            vendor = "Ac\u0000me",
+        )
+        val note = mapOf(dirty.key to "lot\u0003 B")
+        val gpx = GeoExport.render(
+            GeoExport.Format.GPX, listOf(dirty), emptyMap(), "1.1.6", "",
+            observerNotes = note,
+            listName = "North\u0000 lot",
+        )
+        assertTrue(gpx.contains("<name>CafeWiFi</name>"))
+        assertTrue(gpx.contains("<name>North lot</name>"))
+        assertTrue(gpx.contains("Acme"))
+        assertTrue(gpx.contains("Observer: lot B"))
+        assertTrue(gpx.contains(dirty.mac))
+        assertFalse(gpx.contains("\u0000"))
+        assertFalse(gpx.contains("\u0003"))
+        assertFalse(gpx.contains("\uD800"))
+        assertFalse(gpx.contains("\uFFFF"))
+        val kml = GeoExport.render(
+            GeoExport.Format.KML, listOf(dirty), emptyMap(), "1.1.6", "",
+        )
+        assertTrue(kml.contains("<name>CafeWiFi</name>"))
+        assertFalse(kml.contains("\u0000"))
+        val json = GeoExport.render(
+            GeoExport.Format.GEOJSON, listOf(dirty), emptyMap(), "1.1.6", "",
+            observerNotes = note,
+        )
+        val name = JSONObject(json).getJSONArray("features").getJSONObject(0)
+            .getJSONObject("properties").getString("name")
+        assertEquals("CafeWiFi", name)
+        assertTrue(json.contains("Observer: lot B"))
+        assertFalse(json.contains("\\u0000"))
+        val csv = GeoExport.render(
+            GeoExport.Format.WIGLE, listOf(dirty), emptyMap(), "1.1.6", "",
+        )
+        assertTrue(csv.contains("Ca\u0000fe\u0003WiFi"))
+    }
+
+    @Test
+    fun aKeptCharacterAndAUniqueTitleStay() {
+        val named = cafe.copy(name = "Café & Co")
+        val gpx = GeoExport.render(
+            GeoExport.Format.GPX, listOf(named), emptyMap(), "1.1.6", "",
+        )
+        assertTrue(gpx.contains("<name>Café &amp; Co</name>"))
+        assertFalse(gpx.contains("EE01"))
+        val emoji = cafe.copy(name = "Cafe\uD83D\uDE00")
+        val kept = GeoExport.render(
+            GeoExport.Format.GPX, listOf(emoji), emptyMap(), "1.1.6", "",
+        )
+        assertTrue(kept.contains("<name>Cafe\uD83D\uDE00</name>"))
+    }
+
+    @Test
+    fun sharedTitlesGainTheEndOfTheAddress() {
+        val first = cafe.copy(mac = "AA:BB:CC:DD:EE:01", name = "CafeWiFi")
+        val second = cafe.copy(mac = "EE:FF:00:99:11:02", name = "CafeWiFi")
+        val third = cafe.copy(mac = "01:02:03:04:05:06", name = "Other")
+        val gpx = GeoExport.render(
+            GeoExport.Format.GPX, listOf(first, second, third), emptyMap(), "1.1.6", "",
+        )
+        assertTrue(gpx.contains("<name>CafeWiFi EE01</name>"))
+        assertTrue(gpx.contains("<name>CafeWiFi 1102</name>"))
+        assertTrue(gpx.contains("<name>Other</name>"))
+        assertTrue(gpx.contains("AA:BB:CC:DD:EE:01"))
+        assertTrue(gpx.contains("EE:FF:00:99:11:02"))
+        val kml = GeoExport.render(
+            GeoExport.Format.KML, listOf(first, second), emptyMap(), "1.1.6", "",
+        )
+        assertTrue(kml.contains("<name>CafeWiFi EE01</name>"))
+        assertTrue(kml.contains("<name>CafeWiFi 1102</name>"))
+        val json = GeoExport.render(
+            GeoExport.Format.GEOJSON, listOf(first, second), emptyMap(), "1.1.6", "",
+        )
+        assertTrue(json.contains("CafeWiFi EE01"))
+        assertTrue(json.contains("CafeWiFi 1102"))
+    }
+
+    @Test
+    fun aSharedTailUsesMoreOfTheAddress() {
+        val fourA = cafe.copy(mac = "AA:BB:CC:DD:11:22", name = "Same")
+        val fourB = cafe.copy(mac = "EE:FF:00:99:11:22", name = "Same")
+        val eight = GeoExport.render(
+            GeoExport.Format.GPX, listOf(fourA, fourB), emptyMap(), "1.1.6", "",
+        )
+        assertTrue(eight.contains("<name>Same CCDD1122</name>"))
+        assertTrue(eight.contains("<name>Same 00991122</name>"))
+        assertFalse(eight.contains("<name>Same 1122</name>"))
+        val fullA = cafe.copy(mac = "AA:BB:CC:DD:EE:FF", name = "Same")
+        val fullB = cafe.copy(mac = "11:22:CC:DD:EE:FF", name = "Same")
+        val gpx = GeoExport.render(
+            GeoExport.Format.GPX, listOf(fullA, fullB), emptyMap(), "1.1.6", "",
+        )
+        assertTrue(gpx.contains("<name>Same AABBCCDDEEFF</name>"))
+        assertTrue(gpx.contains("<name>Same 1122CCDDEEFF</name>"))
+        assertFalse(gpx.contains("<name>Same EEFF</name>"))
+        assertFalse(gpx.contains("<name>Same CCDDEEFF</name>"))
+    }
+
+    @Test
+    fun theSameAddressOnBothRadiosKeepsTheKind() {
+        val wifi = cafe.copy(mac = "AA:BB:CC:DD:EE:01", name = "Shared")
+        val ble = tag.copy(mac = "AA:BB:CC:DD:EE:01", name = "Shared")
+        val gpx = GeoExport.render(
+            GeoExport.Format.GPX, listOf(wifi, ble), emptyMap(), "1.1.6", "",
+        )
+        assertTrue(gpx.contains("<name>Shared AABBCCDDEE01 WIFI</name>"))
+        assertTrue(gpx.contains("<name>Shared AABBCCDDEE01 BLE</name>"))
+    }
+
+    @Test
+    fun aBlankNameUsesTheAddressAndHiddenNamesStayApart() {
+        val blank = cafe.copy(mac = "AA:BB:CC:DD:EE:20", name = "\u0000\u0003")
+        val hiddenA = cafe.copy(mac = "AA:BB:CC:DD:EE:21", name = "secret", hiddenSsid = true)
+        val hiddenB = cafe.copy(mac = "AA:BB:CC:DD:EE:22", name = "secret", hiddenSsid = true)
+        val gpx = GeoExport.render(
+            GeoExport.Format.GPX, listOf(blank, hiddenA, hiddenB), emptyMap(), "1.1.6", "",
+            listName = "\u0000",
+        )
+        assertTrue(gpx.contains("<name>AA:BB:CC:DD:EE:20</name>"))
+        assertTrue(gpx.contains("<name>&lt;hidden&gt; EE21</name>"))
+        assertTrue(gpx.contains("<name>&lt;hidden&gt; EE22</name>"))
+        assertTrue(gpx.contains("<name>Fieldwatch</name>"))
     }
 }

@@ -77,36 +77,43 @@ object GeoExport {
         customNames: Map<String, String> = emptyMap(),
         observerNotes: Map<String, String> = emptyMap(),
         track: List<GpsSample> = emptyList(),
+        listName: String = "Fieldwatch",
     ): String {
         val pins = radios.filter { it.hasPosition }.sortedBy { it.firstSeen }
+        val titles = pinTitles(pins, customNames)
         return when (format) {
-            Format.GPX -> gpx(pins, names, appVersion, onProgress, customNames, observerNotes, track)
-            Format.KML -> kml(pins, names, appVersion, onProgress, customNames, observerNotes, track)
-            Format.GEOJSON -> geoJson(pins, names, appVersion, onProgress, customNames, observerNotes, track)
+            Format.GPX -> gpx(pins, titles, names, appVersion, onProgress, observerNotes, track, listTitle(listName))
+            Format.KML -> kml(pins, titles, names, appVersion, onProgress, observerNotes, track)
+            Format.GEOJSON -> geoJson(pins, titles, names, appVersion, onProgress, observerNotes, track)
             Format.WIGLE -> wigleCsv(pins, appVersion, deviceInfo, onProgress)
         }
     }
 
-    fun suggestedName(format: Format, stamp: String): String =
-        "fieldwatch-map-$stamp.${format.extension}"
+    fun suggestedName(format: Format, stamp: String, pickSlug: String = ""): String {
+        val token = ExportPick.slugOf(pickSlug)
+        val mid = if (token.isBlank()) stamp else "$token-$stamp"
+        return "fieldwatch-map-$mid.${format.extension}"
+    }
 
     private fun gpx(
         radios: List<LogRadio>,
+        titles: List<String>,
         names: Map<String, List<String>>,
         appVersion: String,
         onProgress: (Int, Int) -> Unit,
-        customNames: Map<String, String>,
         observerNotes: Map<String, String>,
         track: List<GpsSample>,
+        listTitle: String,
     ): String = buildString {
         append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
         append("""<gpx version="1.1" creator="Fieldwatch ${xml(appVersion)}"""")
         append(""" xmlns="http://www.topografix.com/GPX/1/1">""").append('\n')
+        append("  <metadata>\n    <name>${xml(listTitle)}</name>\n  </metadata>\n")
         val n = radios.size
         radios.forEachIndexed { i, r ->
             append("""  <wpt lat="${coord(r.latitude!!)}" lon="${coord(r.longitude!!)}">""").append('\n')
             append("    <time>${iso(r.lastSeen)}</time>\n")
-            append("    <name>${xml(pinName(r, customNames))}</name>\n")
+            append("    <name>${xml(titles[i])}</name>\n")
             append("    <desc>${xml(pinDesc(r, names, observerNotes))}</desc>\n")
             append("    <type>${r.kind.name}</type>\n")
             append("  </wpt>\n")
@@ -127,10 +134,10 @@ object GeoExport {
 
     private fun kml(
         radios: List<LogRadio>,
+        titles: List<String>,
         names: Map<String, List<String>>,
         appVersion: String,
         onProgress: (Int, Int) -> Unit,
-        customNames: Map<String, String>,
         observerNotes: Map<String, String>,
         track: List<GpsSample>,
     ): String = buildString {
@@ -140,7 +147,7 @@ object GeoExport {
         val n = radios.size
         radios.forEachIndexed { i, r ->
             append("  <Placemark>\n")
-            append("    <name>${xml(pinName(r, customNames))}</name>\n")
+            append("    <name>${xml(titles[i])}</name>\n")
             append("    <description>${xml(pinDesc(r, names, observerNotes))}</description>\n")
             append("    <TimeStamp><when>${iso(r.lastSeen)}</when></TimeStamp>\n")
             append("    <Point><coordinates>${coord(r.longitude!!)},${coord(r.latitude!!)}</coordinates></Point>\n")
@@ -160,10 +167,10 @@ object GeoExport {
     /** Same hear-points and operator path as GPX and KML. Coordinates are lon, lat. */
     private fun geoJson(
         radios: List<LogRadio>,
+        titles: List<String>,
         names: Map<String, List<String>>,
         appVersion: String,
         onProgress: (Int, Int) -> Unit,
-        customNames: Map<String, String>,
         observerNotes: Map<String, String>,
         track: List<GpsSample>,
     ): String {
@@ -171,7 +178,7 @@ object GeoExport {
         val n = radios.size
         radios.forEachIndexed { i, r ->
             val props = JSONObject()
-            props.put("name", pinName(r, customNames))
+            props.put("name", titles[i])
             props.put("kind", r.kind.name)
             props.put("mac", r.mac)
             props.put("rssi", r.rssi)
@@ -244,14 +251,48 @@ object GeoExport {
         if (n == 0) onProgress(0, 0)
     }
 
+    private fun pinTitles(radios: List<LogRadio>, customNames: Map<String, String>): List<String> {
+        val base = radios.map { pinName(it, customNames) }
+        return radios.mapIndexed { index, radio ->
+            val title = base[index]
+            val peers = radios.filterIndexed { i, _ -> base[i] == title }
+            if (peers.size == 1) title else disambiguated(title, radio, peers)
+        }
+    }
+
+    /** Last 4 hex digits of the address. Last 8, then the whole address, when those still match. */
+    private fun disambiguated(title: String, radio: LogRadio, group: List<LogRadio>): String {
+        fun withTail(n: Int): String = "$title ${macTail(radio.mac, n)}"
+        val four = withTail(4)
+        if (group.count { "$title ${macTail(it.mac, 4)}" == four } == 1) return four
+        val eight = withTail(8)
+        if (group.count { "$title ${macTail(it.mac, 8)}" == eight } == 1) return eight
+        val full = withTail(12)
+        if (group.count { "$title ${macTail(it.mac, 12)}" == full } == 1) return full
+        return "$full ${radio.kind.name}"
+    }
+
+    private fun macTail(mac: String, n: Int): String {
+        val hex = mac.filter { it.isDigit() || it.uppercaseChar() in 'A'..'F' }.uppercase(Locale.US)
+        if (hex.isEmpty()) return "0".repeat(n.coerceAtMost(4))
+        return if (hex.length <= n) hex else hex.takeLast(n)
+    }
+
     private fun pinName(r: LogRadio, customNames: Map<String, String> = emptyMap()): String {
         val custom = customNames[r.key]?.trim()
-        if (!custom.isNullOrEmpty()) return custom
-        return when {
-            r.hiddenSsid -> "<hidden>"
-            r.name.isBlank() || r.name.equals(r.mac, ignoreCase = true) -> r.mac
-            else -> r.name
+        val raw = if (!custom.isNullOrEmpty()) {
+            custom
+        } else {
+            when {
+                r.hiddenSsid -> "<hidden>"
+                r.name.isBlank() || r.name.equals(r.mac, ignoreCase = true) -> r.mac
+                else -> r.name
+            }
         }
+        val cleaned = titleText(raw)
+        if (cleaned.isNotEmpty()) return cleaned
+        val mac = titleText(r.mac)
+        return mac.ifEmpty { r.kind.name }
     }
 
     private fun pinDesc(
@@ -261,16 +302,58 @@ object GeoExport {
     ): String =
         buildList {
             add("${r.kind.name} ${r.mac}")
-            r.vendor?.takeIf { it.isNotBlank() }?.let { add(it) }
-            names[r.key]?.takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
+            plain(r.vendor)?.let { add(it) }
+            names[r.key]
+                ?.mapNotNull { plain(it) }
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { add(it.joinToString(", ")) }
             add("${r.rssi} dBm")
             if (r.channel != 0) add("ch ${r.channel}")
-            observerNotes[r.key]?.trim()?.takeIf { it.isNotEmpty() }?.let { add("Observer: $it") }
+            plain(observerNotes[r.key])?.let { add("Observer: $it") }
             add("Heard at this phone. Not a radio fix.")
         }.joinToString(" · ")
 
+    private fun listTitle(name: String): String = titleText(name).ifEmpty { "Fieldwatch" }
+
+    private fun titleText(s: String): String =
+        MULTI_SPACE.replace(xmlText(s).replace('\t', ' ').replace('\n', ' ').replace('\r', ' '), " ").trim()
+
+    private fun plain(s: String?): String? = s?.let { xmlText(it).trim() }?.takeIf { it.isNotEmpty() }
+
+    /**
+     * XML 1.0 characters only. A null or other excluded character makes Expat
+     * reject the whole GPX or KML file.
+     */
+    private fun xmlText(s: String): String = buildString(s.length) {
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c.isHighSurrogate()) {
+                val next = s.getOrNull(i + 1)
+                if (next != null && next.isLowSurrogate()) {
+                    append(c)
+                    append(next)
+                    i += 2
+                } else {
+                    i++
+                }
+                continue
+            }
+            if (!c.isLowSurrogate() && isXmlChar(c)) append(c)
+            i++
+        }
+    }
+
+    private fun isXmlChar(c: Char): Boolean {
+        val cp = c.code
+        return cp == 0x9 || cp == 0xA || cp == 0xD ||
+            cp in 0x20..0x7E ||
+            cp in 0xA0..0xD7FF ||
+            cp in 0xE000..0xFFFD
+    }
+
     private fun xml(s: String): String = buildString(s.length) {
-        for (c in s) {
+        for (c in xmlText(s)) {
             when (c) {
                 '&' -> append("&amp;")
                 '<' -> append("&lt;")
@@ -281,6 +364,8 @@ object GeoExport {
             }
         }
     }
+
+    private val MULTI_SPACE = Regex(" {2,}")
 
     private fun csvRaw(s: String): String = s.filter { it != ',' && it != '\n' && it != '\r' }
 
