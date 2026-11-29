@@ -11,10 +11,10 @@ class NoticeTextTest {
         val file = listOf(File("dist/app-update.json"), File("../dist/app-update.json")).first { it.isFile }
         val note = AppUpdate.parse(file.readText())!!
         val parts = NoticeText.paragraphs(note.notes)
-        assertEquals(8, parts.size)
+        assertEquals(5, parts.size)
         assertEquals(note.notes, parts.joinToString("\n\n"))
-        assertTrue(parts[0].startsWith("Drone history"))
-        assertTrue(parts.last().startsWith("Small touches"))
+        assertTrue(parts[0].startsWith("Customizable Exports"))
+        assertTrue(parts.last().startsWith("A bigger catalog"))
     }
 
     @Test

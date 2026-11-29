@@ -26,17 +26,14 @@ class AppUpdateTest {
     @Test
     fun thePublishedNotesFileIsThisVersion() {
         val published = listOf(
-            "Drone history. See every Remote ID drone your phone heard in the last 14 days, and spot the ones that keep coming back. Each visit is mapped with its path, direction, altitude, speed, and the pilot's spot if it was within 2 km.",
-            "Drone emergency alerts. Get alerted when a nearby drone declares an emergency over Remote ID. Turn it on in Drone monitoring.",
-            "Mute a single radio. Silence one radio without silencing everything else that matches its signature.",
-            "Know when it leaves. A named radio can now alert you when it goes quiet.",
-            "Smarter camera alerts. Cameras within 200 m of each other share one voice alert, like \"Flock and red light cameras ahead.\" You'll still hear when a camera is facing your way.",
-            "Automation support. Other apps can now start or stop a scan or sit and save the newest sit or radio log.",
-            "More devices named. Toy camera drones, iTAG trackers, VIOFO dashcams, the Porkchop Wi-Fi tool, Tuya/SmartLife, UniFi and Midea setup networks, and Motive fleet trackers.",
-            "Small touches. Settings shows your scan intensity and battery protection status, and exports remember your last format.",
+            "Customizable Exports. You can export just the signatures or classes you pick from a sit or the log. Your saved data stays complete. GPX, KML and GeoJSON files no longer break map apps, and pins that would share a name get the end of the address so you can tell them apart.",
+            "TAK, only what you're looking at. Limit what gets sent to TAK using the same filter that drives the live list.",
+            "Better Tracker Tags false alert detection. Tracker monitoring can now do a better job ignoring a separated tag from vehicles near you on the highway. With a High performance scan on a fast drive, it only warns if the tag was heard for most of 30 minutes. This setting is off until you turn it on. There's also a new option to save a line every time a separated tag is heard, and that file stays on your phone.",
+            "Long sits stay readable. A sit stores 6,000 of the most important radios in addition to showing the total number of radios heard. When it fills up, it drops random-address radios first. It keeps anything you've bookmarked, watched, marked for extra attention or sent a position for. Paths, spans and Follow distances of 1 km or more now show in kilometers with one decimal, and shorter ones show in meters. Performance also got a boost.",
+            "A bigger catalog. It now has 446 signatures, up from 364. That covers more cameras, vehicles and work gear, home and building gear, audio, wearables and retail beacons. New rows stay quiet until you bookmark them, and your own signatures and bookmarks carry over.",
         ).joinToString("\n\n")
         val file = listOf(File("dist/app-update.json"), File("../dist/app-update.json")).first { it.isFile }
-        assertEquals(AppUpdateNote(57, "1.2.2", published), AppUpdate.parse(file.readText()))
+        assertEquals(AppUpdateNote(58, "1.2.3", published), AppUpdate.parse(file.readText()))
     }
 
     @Test
