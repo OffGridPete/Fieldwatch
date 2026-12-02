@@ -26,6 +26,8 @@ class AppUpdateTest {
     @Test
     fun thePublishedNotesFileIsThisVersion() {
         val published = listOf(
+            "Alerts no longer take over Android Auto. The beep plays as a system sound, and a spoken announcement plays as navigation guidance. The music ducks and then comes back.",
+            "Added previously in 1.2.4",
             "Japanese is now a standard language, used automatically on phones set to Japanese.",
             "Alerts can now say a Wi-Fi radio's advertised name (a hidden network says \"hidden\"), with new switches under Signature watchlist alerts.",
             "Find My tags show an owner status on the row: Owner seen recently, Owner not seen in the current key window, or Often near owner. You can hide the near ones or the away ones under Keep or hide.",
@@ -36,7 +38,7 @@ class AppUpdateTest {
             "The catalog grew to 460 signatures, up from 446, including a truck logging device, a fleet tracker, a scooter, a pedestrian button, hearing aids, a connected mirror, and speakers.",
         ).joinToString("\n\n")
         val file = listOf(File("dist/app-update.json"), File("../dist/app-update.json")).first { it.isFile }
-        assertEquals(AppUpdateNote(59, "1.2.4", published), AppUpdate.parse(file.readText()))
+        assertEquals(AppUpdateNote(60, "1.2.5", published), AppUpdate.parse(file.readText()))
     }
 
     @Test

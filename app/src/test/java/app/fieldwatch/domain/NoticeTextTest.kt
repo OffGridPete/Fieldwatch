@@ -11,9 +11,9 @@ class NoticeTextTest {
         val file = listOf(File("dist/app-update.json"), File("../dist/app-update.json")).first { it.isFile }
         val note = AppUpdate.parse(file.readText())!!
         val parts = NoticeText.paragraphs(note.notes)
-        assertEquals(8, parts.size)
+        assertEquals(10, parts.size)
         assertEquals(note.notes, parts.joinToString("\n\n"))
-        assertTrue(parts[0].startsWith("Japanese"))
+        assertTrue(parts[0].startsWith("Alerts no longer"))
         assertTrue(parts.last().startsWith("The catalog grew"))
     }
 
