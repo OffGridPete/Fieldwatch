@@ -291,6 +291,8 @@ class LanguagePackTest {
         assertTrue(thisShip.newKeys.contains("collection.section"))
         val next = ok(pack("tab.live" to "Direct", writtenFor = "1.2.4"))
         assertEquals(0, next.newSince)
+        val ship125 = ok(pack("tab.live" to "Direct", writtenFor = "1.2.5"))
+        assertEquals(0, ship125.newSince)
         val missing = ok(pack("tab.live" to "Direct"))
         assertNull(missing.newSince)
         val odd = ok(pack("tab.live" to "Direct", writtenFor = "v1.1.21"))
@@ -650,7 +652,7 @@ class LanguagePackTest {
             val parsed = LanguagePack.parse(File(dir, "${bundled.tag}.json").readBytes())
             val preview = (parsed as LanguageParse.Ok).preview
             assertEquals(bundled.name, preview.language)
-            assertEquals("${bundled.tag} writtenFor", "1.2.4", preview.writtenFor)
+            assertEquals("${bundled.tag} writtenFor", "1.2.5", preview.writtenFor)
             assertTrue("${bundled.tag} display.live.path", preview.accepted.containsKey("display.live.path"))
             assertTrue("${bundled.tag} display.recenter", preview.accepted.containsKey("display.recenter"))
             assertTrue("${bundled.tag} map.north.up", preview.accepted.containsKey("map.north.up"))

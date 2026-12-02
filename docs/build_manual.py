@@ -479,7 +479,7 @@ def draw_cover(c, doc):
         y -= 16
     c.setFillColor(MUTED)
     c.setFont("Helvetica", 9)
-    c.drawString(48, 108, "Version 1.2.4")
+    c.drawString(48, 108, "Version 1.2.5")
     c.drawString(48, 94, "2 December 2026")
     c.drawString(48, 80, "Package  app.fieldwatch   ·   Android 10+ (API 29)   ·   Target API 35")
     c.setStrokeColor(colors.HexColor("#2A3340"))
@@ -521,7 +521,7 @@ def draw_body(c, doc):
     c.line(48, 40, PAGE_W - 48, 40)
     c.setFillColor(MUTED)
     c.setFont("Helvetica", 8)
-    label = "v1.2.4  ·  Off Grid Pete LLC"
+    label = "v1.2.5  ·  Off Grid Pete LLC"
     c.drawString(48, 28, label)
     # Fixed x values ran the Instagram mark into "LLC".
     ig_s, x_s = 5.2, 5.0
@@ -7990,8 +7990,8 @@ def story():
                 ["X", "@OGridPete"],
                 ["Document", "User Manual and Technical Documentation"],
                 ["Application ID", "app.fieldwatch"],
-                ["Software version", "1.2.4 (versionCode 59), field build of 2 December 2026"],
-                ["Document version", "1.2.4"],
+                ["Software version", "1.2.5 (versionCode 60), field build of 2 December 2026"],
+                ["Document version", "1.2.5"],
                 ["Document date", "2 December 2026"],
                 ["License", "MIT License (see LICENSE); third-party: NOTICE"],
                 ["Platform", "Android 10+ (minSdk 29), targetSdk 35"],
@@ -8002,7 +8002,7 @@ def story():
         Spacer(1, 10),
         P("E. About this document", "h2"),
         P(
-            "This manual describes the field build named in Document control. That build is labeled 1.2.4. "
+            "This manual describes the field build named in Document control. That build is labeled 1.2.5. "
             "The document version and date are in Document control. "
             "The software is licensed under the MIT License (LICENSE; also on the Notice page). Third-party notices: NOTICE."
         ),

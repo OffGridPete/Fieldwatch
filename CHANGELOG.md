@@ -4,6 +4,10 @@ Newest first. This is Fieldwatch (`app.fieldwatch`). Each build below is what Se
 
 Fieldwatch continues the Spectre 1.2.14 field build under a new name, application id, and the MIT License. It does not replace Spectre on a phone.
 
+## 1.2.5 — 2 December 2026
+
+- An alert no longer plays as media. The beep, the Hunt click, and the quiet pip play as a system sound. A spoken announcement plays as navigation guidance. Android Auto ducks the current audio instead of taking it over.
+
 ## 1.2.4 — 2 December 2026
 
 - Catalog 141 adds Pacific Track. It matches a Bluetooth name of PT30_ plus four characters. It does not beep.

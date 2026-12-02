@@ -676,7 +676,7 @@ class Alerter(private val context: Context) {
             writeSine(pcm, pipSamples + gapSamples, pipSamples, sampleRate, FREQ_HZ)
 
             val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             val format = AudioFormat.Builder()
@@ -701,7 +701,7 @@ class Alerter(private val context: Context) {
                 if (token == beepToken) finishBeep()
                 return@runCatching
             }
-            // TTS engines run in another process. Holding media focus here ducks
+            // TTS engines run in another process. Holding audio focus here ducks
             // or silences them, so skip focus when a phrase will follow the pip.
             if (holdFocus) {
                 val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
@@ -771,7 +771,7 @@ class Alerter(private val context: Context) {
             val pcm = ShortArray(n)
             writeSine(pcm, 0, n, sampleRate, HUNT_FREQ_HZ)
             val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             val format = AudioFormat.Builder()
@@ -879,7 +879,7 @@ class Alerter(private val context: Context) {
             ttsReady = true
             engine.setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build(),
             )
@@ -1016,7 +1016,7 @@ class Alerter(private val context: Context) {
             val pcm = ShortArray(n)
             writeSine(pcm, 0, n, sampleRate, QUIET_FREQ_HZ)
             val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             val format = AudioFormat.Builder()
