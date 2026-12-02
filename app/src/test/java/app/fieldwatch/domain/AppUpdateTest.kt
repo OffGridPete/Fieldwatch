@@ -26,14 +26,17 @@ class AppUpdateTest {
     @Test
     fun thePublishedNotesFileIsThisVersion() {
         val published = listOf(
-            "Customizable Exports. You can export just the signatures or classes you pick from a sit or the log. Your saved data stays complete. GPX, KML and GeoJSON files no longer break map apps, and pins that would share a name get the end of the address so you can tell them apart.",
-            "TAK, only what you're looking at. Limit what gets sent to TAK using the same filter that drives the live list.",
-            "Better Tracker Tags false alert detection. Tracker monitoring can now do a better job ignoring a separated tag from vehicles near you on the highway. With a High performance scan on a fast drive, it only warns if the tag was heard for most of 30 minutes. This setting is off until you turn it on. There's also a new option to save a line every time a separated tag is heard, and that file stays on your phone.",
-            "Long sits stay readable. A sit stores 6,000 of the most important radios in addition to showing the total number of radios heard. When it fills up, it drops random-address radios first. It keeps anything you've bookmarked, watched, marked for extra attention or sent a position for. Paths, spans and Follow distances of 1 km or more now show in kilometers with one decimal, and shorter ones show in meters. Performance also got a boost.",
-            "A bigger catalog. It now has 446 signatures, up from 364. That covers more cameras, vehicles and work gear, home and building gear, audio, wearables and retail beacons. New rows stay quiet until you bookmark them, and your own signatures and bookmarks carry over.",
+            "Japanese is now a standard language, used automatically on phones set to Japanese.",
+            "Alerts can now say a Wi-Fi radio's advertised name (a hidden network says \"hidden\"), with new switches under Signature watchlist alerts.",
+            "Find My tags show an owner status on the row: Owner seen recently, Owner not seen in the current key window, or Often near owner. You can hide the near ones or the away ones under Keep or hide.",
+            "Maps scroll smoother. USGS Imagery Topo is gone because USGS retired it, and phones that used it switch to USGS Imagery.",
+            "A cell connection warning can now send its hit to TAK when TAK is on and Privacy mode is off. The mark shows where this phone was.",
+            "Bluetooth radios show more detail: advertising set, legacy or extended, complete or cut short, plus PHY, connectable, transmit power, and periodic interval in the log.",
+            "A sit now shows the gaps when Bluetooth, Wi-Fi, or GPS wasn't collecting.",
+            "The catalog grew to 460 signatures, up from 446, including a truck logging device, a fleet tracker, a scooter, a pedestrian button, hearing aids, a connected mirror, and speakers.",
         ).joinToString("\n\n")
         val file = listOf(File("dist/app-update.json"), File("../dist/app-update.json")).first { it.isFile }
-        assertEquals(AppUpdateNote(58, "1.2.3", published), AppUpdate.parse(file.readText()))
+        assertEquals(AppUpdateNote(59, "1.2.4", published), AppUpdate.parse(file.readText()))
     }
 
     @Test
