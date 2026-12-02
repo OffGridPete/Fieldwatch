@@ -67,12 +67,13 @@ object Automation {
             "geojson" -> LogExportKind.GEOJSON
             "wigle" -> LogExportKind.WIGLE
             "atak" -> LogExportKind.ATAK
+            "collection" -> LogExportKind.COLLECTION
             else -> null
         }
     }
 
     fun allowsLog(kind: LogExportKind): Boolean =
-        kind != LogExportKind.GEOJSON && kind != LogExportKind.ATAK
+        kind != LogExportKind.GEOJSON && kind != LogExportKind.ATAK && kind != LogExportKind.COLLECTION
 
     fun radios(raw: String?): LogExportRadios = when (raw?.trim()?.lowercase(Locale.US)) {
         "wifi", "wi-fi" -> LogExportRadios.WIFI

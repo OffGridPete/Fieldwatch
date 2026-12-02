@@ -1,5 +1,7 @@
 package app.fieldwatch.radio
 
+import android.bluetooth.le.ScanResult
+import app.fieldwatch.domain.RadioFacts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -13,6 +15,14 @@ class BleAdParserTest {
 
     private fun nameField(type: Int, s: String): ByteArray =
         byteArrayOf((s.length + 1).toByte(), type.toByte()) + s.toByteArray(Charsets.UTF_8)
+
+    @Test
+    fun unusedPhyStaysDistinctFromANamedPhy() {
+        assertEquals(RadioFacts.PHY_UNUSED, BleAdParser.phyName(ScanResult.PHY_UNUSED))
+        assertEquals("LE 1M", BleAdParser.phyName(1))
+        assertEquals("LE 2M", BleAdParser.phyName(2))
+        assertEquals("LE Coded", BleAdParser.phyName(3))
+    }
 
     @Test
     fun nullAndEmptyGiveEmptyParsed() {

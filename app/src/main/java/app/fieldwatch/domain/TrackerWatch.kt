@@ -363,7 +363,11 @@ object TrackerWatch {
         return null
     }
 
-    /** Long form with the recent-owner bit clear. A phone, a short form, or a maintained tag stays out. */
+    /**
+     * Same lengths as the live chip. Any length except the short form uses the
+     * recent-owner bit. Set stops the clock. Clear starts it. The short form
+     * stops the clock and does not start it. A phone stays out.
+     */
     private fun findMy(device: Sighting, packet: RadioFacts): Sep? {
         if (applePhone(device, packet)) return null
         var near = false
@@ -373,10 +377,12 @@ object TrackerWatch {
             val bytes = hexBytes(rec.dataHex) ?: continue
             for (tlv in appleTlvs(bytes)) {
                 if (tlv.type != 0x12) continue
+                val data = tlv.data
+                if (data.isEmpty()) continue
                 when {
-                    tlv.data.size == 0x02 -> near = true
-                    tlv.data.size == 0x19 && tlv.data[0].toInt() and 0x04 != 0 -> near = true
-                    tlv.data.size == 0x19 -> separated = true
+                    data.size == 0x02 -> near = true
+                    data[0].toInt() and 0x04 != 0 -> near = true
+                    else -> separated = true
                 }
             }
         }

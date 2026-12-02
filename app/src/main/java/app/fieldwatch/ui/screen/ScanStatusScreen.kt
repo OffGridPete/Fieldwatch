@@ -72,6 +72,7 @@ fun ScanStatusScreen(
     val battery by app.batteryFloor.collectAsStateWithLifecycle()
     val gnssProfile by app.gnssProfile.profile.collectAsStateWithLifecycle()
     val nearLine = DroneNear.diag(state.settings.droneNearM, app.gpsAccFix(now), now)
+    val history = app.collectionHistory()?.copyText(now).orEmpty()
     val report = ScanStatus.report(
         radio = state.scanRadio,
         phone = scanPhoneFacts(context, state, now),
@@ -136,10 +137,14 @@ fun ScanStatusScreen(
                     )
                 }
             }
+            if (history.isNotBlank()) {
+                Text(history, style = MaterialTheme.typography.bodyMedium)
+            }
             FieldwatchActionButton(
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText(LanguageText.text("ui.fieldwatch.diagnostics"), report.text))
+                    val pasted = if (history.isBlank()) report.text else report.text + "\n\n" + history
+                    clipboard.setPrimaryClip(ClipData.newPlainText(LanguageText.text("ui.fieldwatch.diagnostics"), pasted))
                     copied = true
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -189,6 +194,8 @@ internal fun scanPhoneFacts(context: Context, state: FieldwatchUi, now: Long): S
         showOnly = filter.namedOnly || filter.namedOnlyImplied(),
         movingWithYou = filter.movingWithYou,
         seenAtPlaces = filter.seenAtPlaces,
+        hideNearOwner = filter.hideNearOwner,
+        hideAwayOwner = filter.hideAwayOwner,
         showWifi = filter.showWifi,
         showBle = filter.showBle,
         nameFilter = filter.nameQuery.isNotBlank(),

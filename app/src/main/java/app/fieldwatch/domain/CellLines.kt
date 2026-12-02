@@ -84,6 +84,7 @@ internal object CellLines {
         en("cell.forget.ask", "Forget this place and the cells learned there?", LanguageSlot.BODY),
         en("cell.remove", "Remove this cell", LanguageSlot.CONTROL),
         en("cell.learn", "Learn this cell", LanguageSlot.CONTROL),
+        en("ui.cell.send.tak", "Send to TAK", LanguageSlot.CONTROL),
         en("cell.sentence.new", "This phone connected to a cell it has not used in this location.", LanguageSlot.BODY),
         en("cell.sentence.2g", "This phone switched to a 2G connection in this location.", LanguageSlot.BODY),
         en("cell.sentence.3g", "This phone switched to a 3G connection in this location.", LanguageSlot.BODY),

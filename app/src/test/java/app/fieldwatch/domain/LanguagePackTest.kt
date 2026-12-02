@@ -227,28 +227,28 @@ class LanguagePackTest {
         assertTrue(current.newKeys.contains("cell.master"))
         assertFalse(current.newKeys.contains("tab.pause"))
         val since138 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.38"))
-        assertEquals(264, since138.newSince)
+        assertEquals(311, since138.newSince)
         assertTrue(since138.newKeys.contains("update.now"))
         val since140 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.40"))
-        assertEquals(250, since140.newSince)
+        assertEquals(297, since140.newSince)
         assertTrue(since140.newKeys.contains("update.notes"))
         val since141 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.41"))
-        assertEquals(249, since141.newSince)
+        assertEquals(296, since141.newSince)
         assertTrue(since141.newKeys.contains("ui.signal.lost"))
         val since142 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.42"))
-        assertEquals(246, since142.newSince)
+        assertEquals(293, since142.newSince)
         assertTrue(since142.newKeys.contains("class.twoway"))
         assertTrue(since142.newKeys.contains("class.military"))
         assertTrue(since142.newKeys.contains("catalog.needs.app.title"))
         assertTrue(since142.newKeys.contains("ui.catalog.request"))
         val caughtUp = ok(pack("tab.live" to "Direct", writtenFor = "1.1.43"))
-        assertEquals(239, caughtUp.newSince)
+        assertEquals(286, caughtUp.newSince)
         val previous = ok(pack("tab.live" to "Direct", writtenFor = "1.1.44"))
-        assertEquals(131, previous.newSince)
+        assertEquals(178, previous.newSince)
         val shipped = ok(pack("tab.live" to "Direct", writtenFor = "1.2.0"))
-        assertEquals(68, shipped.newSince)
+        assertEquals(115, shipped.newSince)
         val thisRelease = ok(pack("tab.live" to "Direct", writtenFor = "1.2.1"))
-        assertEquals(68, thisRelease.newSince)
+        assertEquals(115, thisRelease.newSince)
         assertTrue(thisRelease.newKeys.contains("settings.layer.alert.group"))
         assertTrue(thisRelease.newKeys.contains("settings.layer.alert.group.note"))
         assertTrue(thisRelease.newKeys.contains("ui.mute.label"))
@@ -267,7 +267,7 @@ class LanguagePackTest {
         assertTrue(thisRelease.newKeys.contains("ui.rid.emergency.plain"))
         assertTrue(thisRelease.newKeys.contains("ui.battery.protection"))
         val released = ok(pack("tab.live" to "Direct", writtenFor = "1.2.2"))
-        assertEquals(11, released.newSince)
+        assertEquals(58, released.newSince)
         assertTrue(released.newKeys.contains("ui.radio.muted"))
         assertTrue(released.newKeys.contains("live.sit.keeping"))
         assertTrue(released.newKeys.contains("tracker.pass"))
@@ -279,8 +279,18 @@ class LanguagePackTest {
         assertTrue(released.newKeys.contains("export.signatures.all"))
         assertTrue(released.newKeys.contains("export.signatures.note"))
         assertTrue(released.newKeys.contains("export.none.named"))
+        assertTrue(released.newKeys.contains("speech.hidden"))
+        assertTrue(released.newKeys.contains("voice.wifi.name"))
+        assertTrue(released.newKeys.contains("voice.wifi.name.note"))
+        assertTrue(released.newKeys.contains("voice.wifi.hidden"))
+        assertTrue(released.newKeys.contains("voice.wifi.hidden.note"))
         val thisShip = ok(pack("tab.live" to "Direct", writtenFor = "1.2.3"))
-        assertEquals(0, thisShip.newSince)
+        assertEquals(47, thisShip.newSince)
+        assertTrue(thisShip.newKeys.contains("speech.hidden"))
+        assertTrue(thisShip.newKeys.contains("ui.cell.send.tak"))
+        assertTrue(thisShip.newKeys.contains("collection.section"))
+        val next = ok(pack("tab.live" to "Direct", writtenFor = "1.2.4"))
+        assertEquals(0, next.newSince)
         val missing = ok(pack("tab.live" to "Direct"))
         assertNull(missing.newSince)
         val odd = ok(pack("tab.live" to "Direct", writtenFor = "v1.1.21"))
@@ -433,9 +443,9 @@ class LanguagePackTest {
         assertEquals("fr", back.activeTag)
         assertEquals("Direct", back.overlay.getValue("tab.live"))
         val other = LanguageStore(tempFile(), assets())
-        other.load(Locale.JAPAN)
-        other.confirm(ok(pack("tab.live" to "Importé")), Locale.JAPAN)
-        val english = other.remove(Locale.JAPAN)
+        other.load(Locale.forLanguageTag("lb"))
+        other.confirm(ok(pack("tab.live" to "Importé")), Locale.forLanguageTag("lb"))
+        val english = other.remove(Locale.forLanguageTag("lb"))
         assertEquals("English", english.activeName)
         assertTrue(english.overlay.isEmpty())
         assertEquals(LanguageSnapshot.CHOICE_FOLLOW, english.choice)
@@ -530,8 +540,8 @@ class LanguagePackTest {
         LanguageText.apply(mapOf("speech.finder" to "balises", "voice.signature" to "changed"))
         assertEquals("balises", SignatureClass.FINDER.speechLabel())
         assertEquals("balises", testWatchPhrase(AlertVoiceWhat.CLASS))
-        assertEquals("Find My (AirTag or other Apple)", testWatchPhrase(AlertVoiceWhat.SIGNATURE))
-        assertTrue(testWatchPhrase(AlertVoiceWhat.BOTH).contains("Find My (AirTag or other Apple)"))
+        assertEquals("AirTag Find My", testWatchPhrase(AlertVoiceWhat.SIGNATURE))
+        assertTrue(testWatchPhrase(AlertVoiceWhat.BOTH).contains("AirTag Find My"))
         assertEquals("Kitchen cam", speakableWatchName("Kitchen cam"))
         val device = sighting("radio-1", "Kitchen cam")
         val named = WatchTarget(id = "w", deviceKey = device.key, label = "Kitchen cam")
@@ -586,7 +596,8 @@ class LanguagePackTest {
         assertEquals("hr", LanguagePack.bundledTag(Locale.forLanguageTag("cnr")))
         assertEquals("hr", LanguagePack.bundledTag(Locale.forLanguageTag("sr-ME")))
         assertNull(LanguagePack.bundledTag(Locale.forLanguageTag("sr-RS")))
-        assertNull(LanguagePack.bundledTag(Locale.JAPAN))
+        assertEquals("ja", LanguagePack.bundledTag(Locale.JAPAN))
+        assertEquals("ja", LanguagePack.bundledTag(Locale.forLanguageTag("ja-JP")))
         assertEquals("nb", LanguagePack.bundledTag(Locale.forLanguageTag("nb-NO")))
         assertEquals("nb", LanguagePack.bundledTag(Locale.forLanguageTag("nn-NO")))
         assertEquals("nb", LanguagePack.bundledTag(Locale.forLanguageTag("no")))
@@ -600,11 +611,17 @@ class LanguagePackTest {
         LanguageText.apply(french.overlay)
         assertEquals("Filters", LanguageText.text("tab.filters"))
         val japan = LanguageStore(tempFile(), assets()).load(Locale.JAPAN)
-        assertTrue(japan.showDoor)
-        assertEquals("English", japan.activeName)
+        assertEquals("ja", japan.activeTag)
+        assertEquals("Japanese", japan.activeName)
+        assertEquals("Direct", japan.overlay.getValue("tab.live"))
+        assertTrue(japan.showAi)
+        assertFalse(japan.showDoor)
+        val otherPhone = LanguageStore(tempFile(), assets()).load(Locale.forLanguageTag("lb"))
+        assertTrue(otherPhone.showDoor)
+        assertEquals("English", otherPhone.activeName)
         val dismissed = LanguageStore(tempFile(), assets())
-        dismissed.load(Locale.JAPAN)
-        assertFalse(dismissed.dismissDoor(Locale.JAPAN).showDoor)
+        dismissed.load(Locale.forLanguageTag("lb"))
+        assertFalse(dismissed.dismissDoor(Locale.forLanguageTag("lb")).showDoor)
     }
 
     @Test
@@ -614,7 +631,7 @@ class LanguagePackTest {
             listOf(
                 "Albanian", "Bulgarian", "Croatian", "Czech", "Danish", "Dutch", "English",
                 "Estonian", "Finnish", "French", "German", "Greek", "Hungarian", "Icelandic",
-                "Italian", "Latvian", "Lithuanian", "Macedonian", "Norwegian", "Polish",
+                "Italian", "Japanese", "Latvian", "Lithuanian", "Macedonian", "Norwegian", "Polish",
                 "Portuguese", "Romanian", "Slovak", "Slovenian", "Spanish", "Swedish", "Turkish",
             ),
             menu,
@@ -633,7 +650,7 @@ class LanguagePackTest {
             val parsed = LanguagePack.parse(File(dir, "${bundled.tag}.json").readBytes())
             val preview = (parsed as LanguageParse.Ok).preview
             assertEquals(bundled.name, preview.language)
-            assertEquals("${bundled.tag} writtenFor", "1.2.3", preview.writtenFor)
+            assertEquals("${bundled.tag} writtenFor", "1.2.4", preview.writtenFor)
             assertTrue("${bundled.tag} display.live.path", preview.accepted.containsKey("display.live.path"))
             assertTrue("${bundled.tag} display.recenter", preview.accepted.containsKey("display.recenter"))
             assertTrue("${bundled.tag} map.north.up", preview.accepted.containsKey("map.north.up"))
@@ -926,7 +943,7 @@ class LanguagePackTest {
     }
 
     private fun assets(): LanguageAssets = LanguageAssets { tag ->
-        if (tag == "fr") bundled("fr") else null
+        if (tag == "fr" || tag == "ja") bundled(tag) else null
     }
 
     private fun bundled(tag: String): ByteArray = """

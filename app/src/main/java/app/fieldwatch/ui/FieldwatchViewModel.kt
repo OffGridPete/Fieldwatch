@@ -50,6 +50,8 @@ import app.fieldwatch.domain.DebriefDoc
 import app.fieldwatch.domain.DebriefPlaces
 import app.fieldwatch.domain.TrackerWatch
 import app.fieldwatch.domain.DebriefPrompt
+import app.fieldwatch.domain.CollectionHealth
+import app.fieldwatch.domain.CollectionSpan
 import app.fieldwatch.domain.DebriefReport
 import app.fieldwatch.domain.DefaultCatalog
 import app.fieldwatch.domain.DISCLAIMER_REV
@@ -91,6 +93,7 @@ import app.fieldwatch.domain.Sighting
 import app.fieldwatch.domain.SignatureCandidate
 import app.fieldwatch.domain.SignatureCandidates
 import app.fieldwatch.domain.SignatureFamilyHint
+import app.fieldwatch.domain.CandidateExport
 import app.fieldwatch.domain.CandidateReport
 
 import app.fieldwatch.domain.CatalogNeedsNewerApp
@@ -124,6 +127,7 @@ import app.fieldwatch.domain.WatchTarget
 import app.fieldwatch.domain.DebriefWindow
 import app.fieldwatch.domain.ShareFailure
 import app.fieldwatch.domain.Sit
+import app.fieldwatch.domain.SitDebrief
 import app.fieldwatch.domain.SitDiff
 import app.fieldwatch.domain.SitDiffPrompt
 import app.fieldwatch.domain.SitPathPlot
@@ -132,6 +136,7 @@ import app.fieldwatch.radio.RadioPermissions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -151,6 +156,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import java.io.File
+import java.util.LinkedHashMap
 import java.util.UUID
 
 data class CandidatesUi(
@@ -366,6 +372,13 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     private var huntPrefetchCourse = Double.NaN
     private var pathPrefetchJob: Job? = null
     private var pathPrefetchKey: String? = null
+    /** Next course save. It waits until the one already running finishes. */
+    private var liveAhead: AheadSave? = null
+    private var huntAhead: AheadSave? = null
+    @Volatile private var livePrefetchGen = 0
+    @Volatile private var huntPrefetchGen = 0
+    /** Neighbors of the fitted Reports path. A finger drag cancels this. */
+    private var pathFitMargin: Job? = null
     private val _pathAircraftTiles = MutableStateFlow<List<List<PathTiles.Tile>>>(emptyList())
     val pathAircraftTiles: StateFlow<List<List<PathTiles.Tile>>> = _pathAircraftTiles
     @Volatile private var pathRadios: List<Sighting> = emptyList()
@@ -447,6 +460,18 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     fun dismissGnss() {
         app.gnss.dismiss()
         app.announceCell()
+    }
+
+    /** Send this cell warning to TAK. The popup stays up. */
+    fun sendCellToTak(episodeId: Long) {
+        val settings = app.config.settings
+        val book = app.cells.bookFlow.value
+        val episode = book.episodes.find { it.id == episodeId } ?: return
+        val place = book.places.find { it.id == episode.placeId } ?: return
+        val tag = app.config.config.value.takInstallTag
+        viewModelScope.launch(Dispatchers.IO) {
+            app.tak.sendCellNow(settings, episode, place.lat, place.lon, tag)
+        }
     }
 
     val trustedNotice = app.trusted.notice
@@ -1478,6 +1503,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                     basemap = basemap,
                     mapKey = keyFor(basemap),
                     overlays = overlays,
+                    margin = true,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -1512,7 +1538,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     /**
      * Tiles for a south, north, west, east window. Each picture is shown as it arrives.
      * Tiles that still meet the window, plus one screen around it, stay so a scroll back
-     * is not black. [held] asks for the next screen along the finger once this load ends.
+     * is not black. The tiles that touch this picture start with it and do not hold up
+     * the next screen. [held] draws the ground under the finger while this picture is still loading.
      */
     fun refreshLivePathArea(
         south: Double,
@@ -1571,6 +1598,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                     basemap = basemap,
                     mapKey = keyFor(basemap),
                     overlays = overlays,
+                    margin = true,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -1617,11 +1645,26 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
 
     private class MapFlight {
         var job: Job? = null
+        /** Tiles that touch the picture. Not part of [job], so the next screen can start. */
+        var margin: Job? = null
+        /** The window [margin] is fetching. A scroll that stays on those tiles leaves it running. */
+        var ring: AreaTicket? = null
+        /** The window on screen now. When [margin] finishes, its neighbors are next. */
+        var shown: AreaTicket? = null
         var key: String? = null
         var pending: AreaTicket? = null
         var from: DoubleArray? = null
         var held: Boolean = false
     }
+
+    /** One screen ahead of a following map. Saved, then drawn when that ground is asked for. */
+    private data class AheadSave(
+        val key: String,
+        val boxes: List<DoubleArray>,
+        val basemap: MapBasemap,
+        val overlays: Set<MapOverlay>,
+        val mapKey: String?,
+    )
 
     private data class AreaTicket(
         val south: Double,
@@ -1648,6 +1691,10 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         flight.pending = null
         flight.from = null
         flight.held = false
+        flight.shown = null
+        flight.ring = null
+        flight.margin?.cancel()
+        flight.margin = null
         flight.job?.cancel()
         flight.job = null
         flight.key = null
@@ -1708,6 +1755,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         }
         if (key.endsWith(":off")) return
         val ticket = AreaTicket(south, north, west, east, basemap, overlays, key, held)
+        // Pictures already shown at this zoom, including the sections around it, come back now.
+        restoreSeenTiles(tiles, ticket)
         if (key == flight.key) {
             flight.pending = null
             // A sit-path load already running can still save the next screen after the finger lifts.
@@ -1722,10 +1771,25 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             }
             return
         }
-        if (flight.job?.isActive == true) {
+        if (flight.job?.isActive == true && flight.key?.contains(":v:") == true) {
+            // The picture already loading keeps going. Draw the ground under the finger now.
+            // Neighbors of the picture on screen keep loading. They are the next scroll.
             flight.pending = ticket
-            if (prefetch) stopSlot(live, forPath)
+            flight.shown = ticket
+            ensureRing(flight, tiles, ticket)
+            if (prefetch && held) {
+                paintBounds(
+                    live, forPath,
+                    south, north, west, east,
+                    basemap, overlays,
+                    unionWindow(ticket, flight.from),
+                )
+            }
             return
+        }
+        if (flight.job?.isActive == true) {
+            flight.job?.cancel()
+            flight.job = null
         }
         beginArea(flight, tiles, zoomIn, live, ticket, prefetch, forPath)
     }
@@ -1739,9 +1803,11 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         prefetch: Boolean = true,
         forPath: Boolean = false,
     ) {
-        if (prefetch) stopSlot(live, forPath)
+        // Neighbors start with this picture. A ring that already touches it keeps going.
         flight.key = ticket.key
         flight.held = ticket.held
+        flight.shown = ticket
+        ensureRing(flight, tiles, ticket)
         flight.job = viewModelScope.launch(Dispatchers.Default) {
             val batch = try {
                 PathTiles.loadBounds(
@@ -1754,6 +1820,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                     basemap = ticket.basemap,
                     mapKey = keyFor(ticket.basemap),
                     overlays = ticket.overlays,
+                    margin = false,
                     onTile = { tile ->
                         withContext(Dispatchers.Main.immediate) {
                             if (flight.key != ticket.key) return@withContext
@@ -1795,6 +1862,89 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 if (prefetch && pan != null) prefetchPan(live, ticket, pan, forPath)
             }
         }
+    }
+
+    /**
+     * Tiles that touch [ticket]. They start with the picture and keep drawing if the
+     * finger scrolls into them. A jump past that ring replaces this load.
+     */
+    private fun ensureRing(
+        flight: MapFlight,
+        tiles: MutableStateFlow<List<PathTiles.Tile>>,
+        ticket: AreaTicket,
+    ) {
+        val running = flight.ring
+        if (flight.margin?.isActive == true && running != null &&
+            running.basemap == ticket.basemap &&
+            running.overlays == ticket.overlays &&
+            PathTiles.neighborhoodCovers(
+                running.south, running.north, running.west, running.east,
+                ticket.south, ticket.north, ticket.west, ticket.east,
+                ticket.basemap,
+            )
+        ) {
+            return
+        }
+        flight.margin?.cancel()
+        flight.ring = ticket
+        flight.margin = viewModelScope.launch(Dispatchers.Default) {
+            paintTouching(flight, tiles, ticket)
+        }
+    }
+
+    /** Tiles that touch [ticket], drawn into the picture already on screen. */
+    private suspend fun paintTouching(
+        flight: MapFlight,
+        tiles: MutableStateFlow<List<PathTiles.Tile>>,
+        ticket: AreaTicket,
+    ) {
+        val mine = coroutineContext[Job]
+        val ring = try {
+            PathTiles.loadTouching(
+                app,
+                south = ticket.south,
+                north = ticket.north,
+                west = ticket.west,
+                east = ticket.east,
+                onlineLookup = true,
+                basemap = ticket.basemap,
+                mapKey = keyFor(ticket.basemap),
+                overlays = ticket.overlays,
+                onTile = { tile ->
+                    withContext(Dispatchers.Main.immediate) {
+                        if (flight.margin != mine) return@withContext
+                        tiles.value = mergeShown(tiles.value, ticket, listOf(tile))
+                    }
+                },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        if (flight.margin != mine) return
+        withContext(Dispatchers.Main.immediate) {
+            if (flight.margin != mine) return@withContext
+            if (ring.tiles.isNotEmpty()) {
+                tiles.value = mergeShown(tiles.value, ticket, ring.tiles)
+            }
+            val latest = flight.shown
+            if (latest == null || latest.key == ticket.key) return@withContext
+            flight.margin = null
+            flight.ring = null
+            ensureRing(flight, tiles, latest)
+        }
+    }
+
+    /** [extra] stays in the keep pad, so painting a neighbor does not drop the picture on screen. */
+    private fun unionWindow(anchor: AreaTicket, extra: DoubleArray?): AreaTicket {
+        if (extra == null || extra.size < 4) return anchor
+        return anchor.copy(
+            south = minOf(anchor.south, extra[0]),
+            north = maxOf(anchor.north, extra[1]),
+            west = minOf(anchor.west, extra[2]),
+            east = maxOf(anchor.east, extra[3]),
+        )
     }
 
     /**
@@ -1849,7 +1999,51 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             }
         }
         kept += incoming
+        rememberTiles(kept)
         return kept
+    }
+
+    /**
+     * Sections the map has already drawn. Leaving a zoom drops them from the picture
+     * so two zooms do not stack. They stay here, and the zoom puts them back.
+     */
+    private val seenTiles = object : LinkedHashMap<String, PathTiles.Tile>(160, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PathTiles.Tile>?): Boolean {
+            return size > 120
+        }
+    }
+
+    private fun rememberTiles(list: List<PathTiles.Tile>) {
+        for (tile in list) {
+            val overlays = MapOverlay.key(tile.overlays)
+            seenTiles["${tile.basemap.name}:$overlays:${tile.west}:${tile.south}:${tile.east}:${tile.north}"] = tile
+        }
+    }
+
+    /** Put this zoom's picture, and one view around it, back on screen before the network. */
+    private fun restoreSeenTiles(
+        tiles: MutableStateFlow<List<PathTiles.Tile>>,
+        ticket: AreaTicket,
+    ) {
+        if (seenTiles.isEmpty()) return
+        val span = PathTiles.longitudeSpan(
+            ticket.south, ticket.north, ticket.west, ticket.east, ticket.basemap,
+        ) ?: return
+        val overlays = MapOverlay.key(ticket.overlays)
+        val around = ArrayList<PathTiles.Tile>()
+        for (tile in seenTiles.values) {
+            if (tile.basemap != ticket.basemap || MapOverlay.key(tile.overlays) != overlays) continue
+            if (PathTiles.inShownNeighborhood(
+                    tile.west, tile.east, tile.south, tile.north,
+                    ticket.south, ticket.north, ticket.west, ticket.east,
+                    span,
+                )
+            ) {
+                around += tile
+            }
+        }
+        if (around.isEmpty()) return
+        tiles.value = mergeShown(tiles.value, ticket, around)
     }
 
     /** [outer] contains [inner], edges included. */
@@ -1862,14 +2056,38 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         return a.north == b.north && a.south == b.south && a.west == b.west && a.east == b.east
     }
 
-    /** Save one screen along a finger drag. This does not move the travel-ahead course. */
+    /** Draw one screen along a finger drag. This does not move the travel-ahead course. */
     private fun prefetchPan(live: Boolean, ticket: AreaTicket, courseDeg: Double, forPath: Boolean = false) {
         val box = MapLookAhead.boxes(
             ticket.south, ticket.north, ticket.west, ticket.east, courseDeg, 0.0,
         ).firstOrNull() ?: return
-        val coverage = PathTiles.coverageKey(box[0], box[1], box[2], box[3], ticket.basemap)
+        paintBounds(
+            live, forPath,
+            box[0], box[1], box[2], box[3],
+            ticket.basemap, ticket.overlays,
+            unionWindow(ticket, box),
+        )
+    }
+
+    /**
+     * Draw [south]/[north]/[west]/[east] into the map already on screen.
+     * [keep] is wide enough that this does not drop that picture.
+     * A newer request replaces this one. Tiles already drawn stay.
+     */
+    private fun paintBounds(
+        live: Boolean,
+        forPath: Boolean,
+        south: Double,
+        north: Double,
+        west: Double,
+        east: Double,
+        basemap: MapBasemap,
+        overlays: Set<MapOverlay>,
+        keep: AreaTicket,
+    ) {
+        val coverage = PathTiles.coverageKey(south, north, west, east, basemap)
         if (coverage == "zoom" || coverage == "off") return
-        val key = tileRequestKey(ticket.basemap, ticket.overlays, "pan:$coverage")
+        val key = tileRequestKey(basemap, overlays, "pan:$coverage")
         val currentKey = when {
             forPath -> pathPrefetchKey
             live -> livePrefetchKey
@@ -1887,26 +2105,43 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 pathPrefetchJob?.cancel()
             }
             live -> {
+                liveAhead = null
+                livePrefetchGen++
                 livePrefetchKey = key
                 livePrefetchJob?.cancel()
             }
             else -> {
+                huntAhead = null
+                huntPrefetchGen++
                 huntPrefetchKey = key
                 huntPrefetchJob?.cancel()
             }
         }
+        val tiles = shownTiles(live, forPath)
         val job = viewModelScope.launch(Dispatchers.Default) {
             try {
-                PathTiles.prefetch(
+                PathTiles.loadBounds(
                     app,
-                    south = box[0],
-                    north = box[1],
-                    west = box[2],
-                    east = box[3],
+                    south = south,
+                    north = north,
+                    west = west,
+                    east = east,
                     onlineLookup = true,
-                    basemap = ticket.basemap,
-                    mapKey = keyFor(ticket.basemap),
-                    overlays = ticket.overlays,
+                    basemap = basemap,
+                    mapKey = keyFor(basemap),
+                    overlays = overlays,
+                    margin = false,
+                    onTile = { tile ->
+                        withContext(Dispatchers.Main.immediate) {
+                            val still = when {
+                                forPath -> pathPrefetchKey == key
+                                live -> livePrefetchKey == key
+                                else -> huntPrefetchKey == key
+                            }
+                            if (!still) return@withContext
+                            tiles.value = mergeShown(tiles.value, keep, listOf(tile))
+                        }
+                    },
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -1918,6 +2153,12 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             live -> livePrefetchJob = job
             else -> huntPrefetchJob = job
         }
+    }
+
+    private fun shownTiles(live: Boolean, forPath: Boolean): MutableStateFlow<List<PathTiles.Tile>> = when {
+        forPath -> _pathTiles
+        live -> _livePathTiles
+        else -> _huntTiles
     }
 
     /** Save the next screen along the course. A held view does not call this. */
@@ -1969,12 +2210,16 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun stopLivePrefetch() {
+        liveAhead = null
+        livePrefetchGen++
         livePrefetchJob?.cancel()
         livePrefetchJob = null
         livePrefetchKey = null
     }
 
     fun stopHuntPrefetch() {
+        huntAhead = null
+        huntPrefetchGen++
         huntPrefetchJob?.cancel()
         huntPrefetchJob = null
         huntPrefetchKey = null
@@ -2017,16 +2262,38 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         }.let { tileRequestKey(basemap, overlays, "ahead:$it") }
         val current = if (live) livePrefetchKey else huntPrefetchKey
         if (key == current) return
-        if (live) {
-            livePrefetchKey = key
-            livePrefetchJob?.cancel()
+        val save = AheadSave(key, boxes, basemap, overlays, keyFor(basemap))
+        val running = if (live) livePrefetchJob else huntPrefetchJob
+        if (running?.isActive == true) {
+            // Finish the screen already being saved. It is the one this view is about to enter.
+            if (live) {
+                liveAhead = save
+                livePrefetchKey = key
+            } else {
+                huntAhead = save
+                huntPrefetchKey = key
+            }
+            return
+        }
+        startAhead(live, save)
+    }
+
+    /** Save [save]. A queued newer course starts when this one finishes. */
+    private fun startAhead(live: Boolean, save: AheadSave) {
+        val gen = if (live) {
+            if (liveAhead?.key == save.key) liveAhead = null
+            livePrefetchKey = save.key
+            livePrefetchGen
         } else {
-            huntPrefetchKey = key
-            huntPrefetchJob?.cancel()
+            if (huntAhead?.key == save.key) huntAhead = null
+            huntPrefetchKey = save.key
+            huntPrefetchGen
         }
         val job = viewModelScope.launch(Dispatchers.Default) {
-            for (box in boxes) {
+            for (box in save.boxes) {
                 if (!isActive) return@launch
+                val genNow = if (live) livePrefetchGen else huntPrefetchGen
+                if (genNow != gen) return@launch
                 try {
                     PathTiles.prefetch(
                         app,
@@ -2035,14 +2302,25 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                         west = box[2],
                         east = box[3],
                         onlineLookup = true,
-                        basemap = basemap,
-                        mapKey = keyFor(basemap),
-                        overlays = overlays,
+                        basemap = save.basemap,
+                        mapKey = save.mapKey,
+                        overlays = save.overlays,
                     )
-                } catch (e: kotlinx.coroutines.CancellationException) {
+                } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                 }
+            }
+        }
+        job.invokeOnCompletion { cause ->
+            if (cause != null) return@invokeOnCompletion
+            viewModelScope.launch(Dispatchers.Main.immediate) {
+                val genNow = if (live) livePrefetchGen else huntPrefetchGen
+                if (genNow != gen) return@launch
+                val next = if (live) liveAhead else huntAhead
+                val keyNow = if (live) livePrefetchKey else huntPrefetchKey
+                if (next == null || keyNow != next.key) return@launch
+                startAhead(live, next)
             }
         }
         if (live) livePrefetchJob = job else huntPrefetchJob = job
@@ -2593,6 +2871,105 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             }
         }
     }
+
+    /** Family id for the open save dialog. Null means the whole list. */
+    private var candidateSaveId: String? = null
+    private var candidateSaveReady: Boolean = false
+
+    fun suggestedSignatureCandidateName(id: String?): String {
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+            .format(java.util.Date())
+        val stem = if (id == null) "fieldwatch-signature-candidates" else "fieldwatch-signature-candidate"
+        return "$stem-$stamp.json"
+    }
+
+    fun shareSignatureCandidates(id: String?) {
+        val report = candidateReportFor(id) ?: return
+        viewModelScope.launch {
+            runCatching {
+                val json = signatureCandidateJson(report, id)
+                val dir = File(app.cacheDir, "export").apply { mkdirs() }
+                val file = File(dir, suggestedSignatureCandidateName(id))
+                withContext(Dispatchers.IO) { file.writeText(json) }
+                val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+                val subject = LanguageText.text("candidates.export.subject")
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "application/octet-stream"
+                    clipData = ClipData.newRawUri(subject, uri)
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, subject)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }.onSuccess { intent ->
+                _export.value = ExportUi(
+                    share = intent,
+                    shareTitle = LanguageText.text("candidates.export.subject"),
+                )
+            }.onFailure { err ->
+                _export.value = ExportUi(
+                    error = err.message ?: LanguageText.text("ui.could.not.export"),
+                    errorTitle = LanguageText.text("ui.could.not.export"),
+                )
+            }
+        }
+    }
+
+    /** Call before the system save dialog. [id] null is the whole list. */
+    fun armSignatureCandidateSave(id: String?) {
+        candidateSaveId = id
+        candidateSaveReady = true
+    }
+
+    fun saveSignatureCandidatesToUri(uri: Uri) {
+        if (!candidateSaveReady) return
+        val id = candidateSaveId
+        candidateSaveReady = false
+        val report = candidateReportFor(id)
+        if (report == null) {
+            _export.value = ExportUi(
+                error = LanguageText.text("ui.could.not.export"),
+                errorTitle = LanguageText.text("ui.could.not.export"),
+            )
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val json = signatureCandidateJson(report, id)
+                withContext(Dispatchers.IO) {
+                    app.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error(LanguageText.text("ui.could.not.write.location"))
+                }
+            }.onSuccess {
+                _export.value = ExportUi(
+                    noticeTitle = LanguageText.text("ui.saved.label"),
+                    noticeMessage = LanguageText.text("ui.file.was.written.folder"),
+                )
+            }.onFailure { err ->
+                _export.value = ExportUi(
+                    error = err.message ?: LanguageText.text("ui.could.not.export"),
+                    errorTitle = LanguageText.text("ui.could.not.export"),
+                )
+            }
+        }
+    }
+
+    private fun candidateReportFor(id: String?): CandidateReport? {
+        val report = _candidates.value.report ?: return null
+        if (report.families.isEmpty()) return null
+        if (id != null && report.families.none { it.id == id }) return null
+        return report
+    }
+
+    private suspend fun signatureCandidateJson(report: CandidateReport, id: String?): String =
+        withContext(Dispatchers.Default) {
+            CandidateExport.json(
+                report = report,
+                onlyId = id,
+                appVersion = BuildConfig.VERSION_NAME,
+                exportedAt = java.time.Instant.now().toString(),
+            )
+        }
 
     private suspend fun publishCandidates(progress: Float, message: String) {
         withContext(Dispatchers.Main.immediate) {
@@ -4000,6 +4377,10 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             pathFlight.pending = null
             pathFlight.from = null
             pathFlight.held = false
+            pathFlight.margin?.cancel()
+            pathFlight.margin = null
+            pathFlight.ring = null
+            pathFlight.shown = null
             pathFlight.job?.cancel()
             pathFlight.job = null
             pathFlight.key = null
@@ -4011,11 +4392,16 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     /** True while a finger is moving Reports → Path. The fitted picture waits. */
     fun noteSitPathDrag(dragging: Boolean) {
         sitPathDragging = dragging
+        if (dragging) {
+            pathFitMargin?.cancel()
+            pathFitMargin = null
+        }
     }
 
     /**
      * Tiles for the part of Reports → Path the finger is looking at.
-     * [dragging] loads that ground, and one screen ahead, before the finger lifts.
+     * Neighbors follow the picture and do not hold up the next section.
+     * [dragging] draws the ground under the finger before this picture finishes.
      */
     fun refreshSitPathWindow(
         south: Double,
@@ -4044,6 +4430,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             val sameGeometry = sitGeometryStamp.isNotEmpty() && geometry == sitGeometryStamp
             val sameMap = sitMapStamp.isNotEmpty() && map == sitMapStamp
             if (sameGeometry && sameMap && !forceTiles) return@launch
+            pathFitMargin?.cancel()
+            pathFitMargin = null
             if (ticket != sitPathTicket) return@launch
             val heldModel = _sitPath.value
             val model = if (sameGeometry && heldModel != null) {
@@ -4086,6 +4474,15 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                             basemap = settings.mapBasemap,
                             mapKey = keyFor(settings.mapBasemap),
                             overlays = settings.mapOverlays,
+                            margin = false,
+                            onTile = { tile ->
+                                withContext(Dispatchers.Main.immediate) {
+                                    if (ticket != sitPathTicket || sitPathHeld || sitPathDragging) return@withContext
+                                    if (_pathTiles.value.none { sameGround(it, tile) }) {
+                                        _pathTiles.value = _pathTiles.value + tile
+                                    }
+                                }
+                            },
                         )
                     }.getOrDefault(PathTiles.Batch(problem = if (settings.mapBasemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE))
                     noteMapTiles(settings.mapBasemap, batch.problem)
@@ -4094,6 +4491,40 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                     if (!sitPathHeld && !sitPathDragging) {
                         _pathZoomIn.value = batch.zoomIn
                         _pathTiles.value = if (batch.zoomIn) emptyList() else batch.tiles
+                        if (!batch.zoomIn && batch.tiles.isNotEmpty()) {
+                            val box = PathTiles.expandToPlot(
+                                walk.minOf { it.lat },
+                                walk.maxOf { it.lat },
+                                walk.minOf { it.lon },
+                                walk.maxOf { it.lon },
+                            )
+                            val mapKey = keyFor(settings.mapBasemap)
+                            pathFitMargin = viewModelScope.launch(Dispatchers.Default) {
+                                runCatching {
+                                    PathTiles.loadTouching(
+                                        app,
+                                        south = box[0],
+                                        north = box[1],
+                                        west = box[2],
+                                        east = box[3],
+                                        onlineLookup = settings.onlineLookup,
+                                        basemap = settings.mapBasemap,
+                                        mapKey = mapKey,
+                                        overlays = settings.mapOverlays,
+                                        onTile = { tile ->
+                                            withContext(Dispatchers.Main.immediate) {
+                                                if (ticket != sitPathTicket || sitPathHeld || sitPathDragging) {
+                                                    return@withContext
+                                                }
+                                                if (_pathTiles.value.none { sameGround(it, tile) }) {
+                                                    _pathTiles.value = _pathTiles.value + tile
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 _pathAircraftTiles.value = model.aircraftCards.map { card ->
@@ -4287,7 +4718,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             LogExportKind.LOG_JSONL -> app.logs.suggestedExportName(asJsonl = true, pickSlug = slug)
             LogExportKind.GPX, LogExportKind.KML, LogExportKind.WIGLE ->
                 GeoExport.suggestedName(GeoExport.formatOf(kind)!!, stamp, slug)
-            LogExportKind.GEOJSON, LogExportKind.ATAK ->
+            LogExportKind.GEOJSON, LogExportKind.ATAK, LogExportKind.COLLECTION ->
                 error(LanguageText.text("ui.format.sit.export"))
         }
     }
@@ -4297,7 +4728,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         LogExportKind.LOG_JSONL -> app.logs.exportMime(asJsonl = true)
         LogExportKind.GPX, LogExportKind.KML, LogExportKind.WIGLE ->
             GeoExport.formatOf(kind)!!.mime
-        LogExportKind.GEOJSON, LogExportKind.ATAK ->
+        LogExportKind.GEOJSON, LogExportKind.ATAK, LogExportKind.COLLECTION ->
             error(LanguageText.text("ui.format.sit.export"))
     }
 
@@ -4404,6 +4835,10 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             ?: PathCameras.Report(plates = false, others = false) { _, _, _ -> emptyList() }
     }
 
+    /** A saved sit stores only the noteworthy stretches. Last 15 minutes uses the full history. */
+    private fun collectionFor(source: SitDebrief?): Pair<List<CollectionSpan>, Boolean> =
+        if (source != null) source.collection to false else app.collection.spans() to true
+
     private fun debriefSubject(doc: DebriefDoc): String =
         if (doc.heading.startsWith("FIELDWATCH SIT")) doc.heading else LanguageText.text("ui.fieldwatch.field.debrief.last")
 
@@ -4445,6 +4880,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             window?.startAt ?: (now - 15 * 60_000L),
             window?.endAt ?: now,
         )
+        val collected = collectionFor(source)
         val doc = withContext(Dispatchers.Default) {
             DebriefReport.document(
                 devices = devices,
@@ -4470,6 +4906,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 battery = source?.battery.orEmpty(),
                 droneNear = source?.droneNear ?: app.droneNearMarks(),
                 quiet = source?.quiet ?: emptyList(),
+                collection = collected.first,
+                collectionFull = collected.second,
             ).withDemoMacs(
                 devices.map { it.mac } + trustedLines.map { it.bssid },
                 settings.demoMode,
@@ -4518,6 +4956,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                     window?.startAt ?: (now - 15 * 60_000L),
                     window?.endAt ?: now,
                 )
+                val collected = collectionFor(source)
                 val text = withContext(Dispatchers.Default) {
                     val raw = DebriefPrompt.build(
                         devices = devices,
@@ -4542,6 +4981,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                         battery = source?.battery.orEmpty(),
                         droneNear = source?.droneNear ?: app.droneNearMarks(),
                         quiet = source?.quiet ?: emptyList(),
+                        collection = collected.first,
+                        collectionFull = collected.second,
                     )
                     val masked = MacUtil.redactPrivateText(
                         raw,
@@ -4838,6 +5279,15 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
 
     private suspend fun sitExportText(kind: LogExportKind): String {
         publishExport(0.08f, LanguageText.text("ui.gathering.sit"))
+        if (kind == LogExportKind.COLLECTION) {
+            val now = System.currentTimeMillis()
+            val source = app.sits.debriefSource(now)
+            val start = source?.startAt ?: (now - DebriefPrompt.WINDOW_MS)
+            val end = source?.endAt ?: now
+            val collected = collectionFor(source)
+            publishExport(0.4f, LanguageText.text("ui.writing.what", mapOf("what" to kind.label())))
+            return CollectionHealth.jsonl(collected.first, start, end, full = collected.second)
+        }
         val win = sitExportWindow()
         val radios = _sitExportRadios.value
         val custom = RadioBookmarks.labels(app.config.watchlist)
@@ -4936,7 +5386,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                         )
                     }
                     LogExportKind.GPX, LogExportKind.KML, LogExportKind.WIGLE -> writeMapExport(kind, radios, pick)
-                    LogExportKind.GEOJSON, LogExportKind.ATAK -> error(LanguageText.text("ui.format.sit.export"))
+                    LogExportKind.GEOJSON, LogExportKind.ATAK, LogExportKind.COLLECTION ->
+                        error(LanguageText.text("ui.format.sit.export"))
                 }
                 app.getExternalFilesDir(null)?.let { ext ->
                     runCatching { file.copyTo(File(ext, file.name), overwrite = true) }
@@ -4992,7 +5443,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                                 ?: error(LanguageText.text("ui.could.not.open.location"))
                         }
                     }
-                    LogExportKind.GEOJSON, LogExportKind.ATAK -> error(LanguageText.text("ui.format.sit.export"))
+                    LogExportKind.GEOJSON, LogExportKind.ATAK, LogExportKind.COLLECTION ->
+                        error(LanguageText.text("ui.format.sit.export"))
                 }
             }.onSuccess {
                 _export.value = ExportUi(active = false, progress = 1f, saved = true)
@@ -5006,7 +5458,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         LogExportKind.GPX -> LanguageText.text("ui.fieldwatch.gpx")
         LogExportKind.KML -> LanguageText.text("ui.fieldwatch.kml")
         LogExportKind.WIGLE -> LanguageText.text("ui.fieldwatch.wigle.csv")
-        LogExportKind.GEOJSON, LogExportKind.ATAK -> error(LanguageText.text("ui.format.sit.export"))
+        LogExportKind.GEOJSON, LogExportKind.ATAK, LogExportKind.COLLECTION ->
+            error(LanguageText.text("ui.format.sit.export"))
     }
 
     private suspend fun writeMapExport(
@@ -5424,6 +5877,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             beepOn = settings.alertBeep,
             speakClass = settings.alertVoice,
             voiceWhat = settings.alertVoiceWhat,
+            sayWifiName = settings.alertVoiceWifiName,
+            sayWifiHidden = settings.alertVoiceWifiHidden,
         )
     }
 

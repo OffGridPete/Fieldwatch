@@ -258,11 +258,13 @@ object DebriefReport {
         battery: List<BatteryMark> = emptyList(),
         droneNear: List<DroneNearMark> = emptyList(),
         quiet: List<QuietMark> = emptyList(),
+        collection: List<CollectionSpan> = emptyList(),
+        collectionFull: Boolean = false,
     ): String = document(
         devices, fleets, settings, operatorPath, now, places, window,
         customNames, observerNotes, bookmarkedKeys, watchedFleetIds, mineKeys,
         floods, gnss, placeRecords, cameras, trusted, cells, savedCameras, swarms, battery,
-        droneNear, quiet,
+        droneNear, quiet, collection, collectionFull,
     ).toPlainText()
 
     fun document(
@@ -289,6 +291,8 @@ object DebriefReport {
         battery: List<BatteryMark> = emptyList(),
         droneNear: List<DroneNearMark> = emptyList(),
         quiet: List<QuietMark> = emptyList(),
+        collection: List<CollectionSpan> = emptyList(),
+        collectionFull: Boolean = false,
     ): DebriefDoc {
         val names = fleets.associate { it.id to it.name }
         val win = window ?: DebriefWindow(now - WINDOW_MS, now)
@@ -563,6 +567,9 @@ object DebriefReport {
                 chart = classChart(inWin, fleets),
             ))
             add(DebriefSection(next(), LanguageText.text("ui.where.were"), whereYouWere(settings, path, pathLen, pathSpan, inWin, names, places, windowEnd, customNames, bookmarkedKeys)))
+            CollectionHealth.section(collection, windowStart, windowEnd, collectionFull)?.let { body ->
+                add(DebriefSection(next(), LanguageText.text("collection.section"), body))
+            }
             if (cameraBody != null) {
                 add(DebriefSection(next(), LanguageText.text("ui.cameras.on.path"), cameraBody))
             }

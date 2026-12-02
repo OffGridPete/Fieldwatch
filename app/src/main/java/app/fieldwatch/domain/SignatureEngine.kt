@@ -222,7 +222,9 @@ class SignatureEngine {
     private fun ruleScope(rule: MatchRule): RadioKind? = when (rule.kind) {
         RuleKind.VENDOR_IE_OUI, RuleKind.HIDDEN_SSID -> RadioKind.WIFI
         RuleKind.RADIO_KIND -> rule.radio
-        RuleKind.SERVICE_UUID, RuleKind.SERVICE_DATA, RuleKind.MANUFACTURER_ID, RuleKind.MANUFACTURER_DATA ->
+        RuleKind.SERVICE_UUID, RuleKind.SERVICE_DATA, RuleKind.MANUFACTURER_ID, RuleKind.MANUFACTURER_DATA,
+        RuleKind.APPEARANCE,
+        ->
             rule.radio ?: RadioKind.BLE
         else -> rule.radio
     }
@@ -234,6 +236,8 @@ class SignatureEngine {
             if (rule.text.isBlank()) null else FastRule.Glob(compileGlob(rule.text), rule.radio)
         RuleKind.SERVICE_UUID ->
             if (rule.text.isBlank()) null else FastRule.Uuid(uuidAliases(rule.text), rule.radio ?: RadioKind.BLE)
+        RuleKind.APPEARANCE ->
+            if (rule.text.isBlank()) null else FastRule.Appearance(rule.text, rule.radio ?: RadioKind.BLE)
         RuleKind.MANUFACTURER_ID ->
             FastRule.MfgId(rule.companyId, rule.radio ?: RadioKind.BLE)
         RuleKind.MANUFACTURER_DATA -> {
@@ -376,6 +380,7 @@ class SignatureEngine {
                 val have = device.serviceUuids + device.facts.serviceData.map { it.uuid }
                 have.any { uuid -> uuidAliases(uuid).any { it in want } }
             }
+            RuleKind.APPEARANCE -> appearanceHits(device, rule.text)
             RuleKind.MANUFACTURER_ID ->
                 mfgRecords(device).any { it.companyId == rule.companyId }
             RuleKind.MANUFACTURER_DATA -> {
@@ -607,6 +612,11 @@ class SignatureEngine {
                 kind == null || device.kind == kind
         }
 
+        class Appearance(val code: String, val radio: RadioKind?) : FastRule() {
+            override fun hits(device: Sighting): Boolean =
+                radioOk(device, radio) && appearanceHits(device, code)
+        }
+
         object Hidden : FastRule() {
             override fun hits(device: Sighting): Boolean =
                 device.kind == RadioKind.WIFI && device.hiddenSsid
@@ -621,6 +631,28 @@ class SignatureEngine {
             }
         }
     }
+}
+
+/**
+ * GAP appearance. A code whose low 6 bits are 0 matches that category
+ * (0x0A40 also matches 0x0A41, 0x0A42, and 0x0A43). Any other code is exact.
+ * A blank or unreadable code does not match. Wi-Fi never reaches this:
+ * the rule is Bluetooth only.
+ */
+private fun appearanceHits(device: Sighting, text: String): Boolean {
+    val code = appearanceCode(text) ?: return false
+    val have = device.facts.appearance ?: return false
+    return if ((code and 0x3F) == 0) {
+        (have and 0xFFC0) == (code and 0xFFC0)
+    } else {
+        have == code
+    }
+}
+
+private fun appearanceCode(text: String): Int? {
+    val hex = text.trim().removePrefix("0x").removePrefix("0X")
+    if (hex.isEmpty()) return null
+    return hex.toIntOrNull(16)?.and(0xFFFF)
 }
 
 private fun serviceDataHits(

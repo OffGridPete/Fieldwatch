@@ -38,6 +38,8 @@ object DebriefPrompt {
         battery: List<BatteryMark> = emptyList(),
         droneNear: List<DroneNearMark> = emptyList(),
         quiet: List<QuietMark> = emptyList(),
+        collection: List<CollectionSpan> = emptyList(),
+        collectionFull: Boolean = false,
     ): String {
         val names = fleets.associate { it.id to it.name }
         val win = window ?: DebriefWindow(now - WINDOW_MS, now)
@@ -84,6 +86,8 @@ object DebriefPrompt {
             battery = battery,
             droneNear = droneNear,
             quiet = quiet,
+            collection = collection,
+            collectionFull = collectionFull,
         )
         val iso = utc(windowEnd)
         val start = utc(windowStart)
@@ -106,6 +110,7 @@ object DebriefPrompt {
             appendLine("- Seen at more than one place, when that section is present, means this phone heard that stable address at those stops in the last 7 days. The coordinates are where this phone was. A street is the system geocoder when Online place names is on. It is not the co-travel test. A radio heard the whole way is left out of that section.")
             appendLine("- A radio marked mine was claimed by the operator. Do not treat it as an unexplained follower.")
             appendLine("- A flood note is a burst of new addresses, not a follower.")
+            appendLine("- A Collection section, when present, says when Bluetooth or Wi-Fi was not collecting. A radio not heard while collection was running was not observed. Do not say it was absent. Unknown time was not recorded. Do not fill that in as collecting. If that section is absent, both radios were collecting for that window.")
             appendLine("- A decoded live value on a tracking row is catalog text for that advertisement. Quote the catalog sentence when the onboard report includes one. Do not stitch that value onto a different MAC.")
             appendLine("- An aircraft block and an amber track are positions the radio advertised. Trails with the same UAS id are one aircraft. They are not this phone's GPS and they are not a finding that the aircraft followed the operator.")
             appendLine("- Do not give safety advice. Do not tell the operator they are safe or in danger.")

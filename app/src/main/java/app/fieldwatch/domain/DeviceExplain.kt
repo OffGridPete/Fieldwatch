@@ -119,6 +119,32 @@ object DeviceExplain {
         }
     }.joinToString(" ")
 
+    /** Lines for the live radio page, Share as text, and one-radio AI Export. */
+    fun advertisementMeta(facts: RadioFacts): List<Pair<String, String>> {
+        val lines = ArrayList<Pair<String, String>>(3)
+        facts.advertisingSid?.let { sid ->
+            lines += LanguageText.text("ui.advertising.set") to sid.toString()
+        }
+        facts.legacyAdvertising?.let { legacy ->
+            val value = if (legacy) "ui.advertising.legacy" else "ui.advertising.extended"
+            lines += LanguageText.text("ui.advertising.type") to LanguageText.text(value)
+        }
+        facts.advertisementCutShort?.let { cut ->
+            val value = if (cut) "ui.advertisement.cut.short" else "ui.advertisement.complete"
+            lines += LanguageText.text("ui.advertisement.data") to LanguageText.text(value)
+        }
+        return lines
+    }
+
+    /** Live Radio PHY line. Unused stays off this line. A blank means Android did not say. */
+    fun radioPhy(primary: String?, secondary: String?): String? {
+        val phys = listOfNotNull(primary, secondary)
+            .filter { it != RadioFacts.PHY_UNUSED }
+            .distinct()
+        if (phys.isEmpty()) return null
+        return phys.joinToString(" / ") { phyExplain(it) }
+    }
+
     fun phyExplain(label: String): String = when {
         label.contains("Coded") -> tx("explain.phy.coded", mapOf("label" to label))
         label.contains("2M") -> tx("explain.phy.2m", mapOf("label" to label))
@@ -231,6 +257,7 @@ object DeviceExplain {
         if (name.isNullOrBlank() || name.equals("Unknown", true)) return null
         val n = name.lowercase()
         val (bucket, label, w) = when {
+            "hearing aid" in n -> Triple("hearing-aid", name, 8)
             "ear" in n || "headphone" in n || "headset" in n || "hearable" in n || "hearing" in n ->
                 Triple("audio-personal", tx("explain.earbuds"), 7)
             "speaker" in n || "loudspeaker" in n || "hifi" in n ->

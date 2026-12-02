@@ -4,6 +4,7 @@ import app.fieldwatch.domain.AppSettings
 import app.fieldwatch.domain.MapBasemap
 import app.fieldwatch.domain.MapOverlay
 import app.fieldwatch.domain.withOverlayBasemaps
+import app.fieldwatch.domain.withRetiredImageryTopo
 import org.junit.Assert.assertEquals
 import java.io.File
 import org.junit.Assert.assertFalse
@@ -32,6 +33,41 @@ class PathTilesTest {
         } finally {
             root.deleteRecursively()
         }
+    }
+
+    @Test
+    fun aReturnToAZoomStillHasTheSectionsAroundIt() {
+        val span = 360.0 / (1 shl 12)
+        val south = 28.70
+        val north = 28.72
+        val west = -81.40
+        val east = -81.38
+        assertTrue(
+            PathTiles.inShownNeighborhood(
+                west, west + span, south, south + span,
+                south, north, west, east, span,
+            ),
+        )
+        val neighbor = east + (east - west) * 0.5
+        assertTrue(
+            PathTiles.inShownNeighborhood(
+                neighbor, neighbor + span, south, south + span,
+                south, north, west, east, span,
+            ),
+        )
+        val far = east + (east - west) * 3
+        assertFalse(
+            PathTiles.inShownNeighborhood(
+                far, far + span, south, south + span,
+                south, north, west, east, span,
+            ),
+        )
+        assertFalse(
+            PathTiles.inShownNeighborhood(
+                west, west + span * 4, south, south + span * 4,
+                south, north, west, east, span,
+            ),
+        )
     }
 
     @Test
@@ -154,7 +190,7 @@ class PathTilesTest {
             MapBasemap.USGS_TOPO.tileUrl(12, 1140, 1536),
         )
         assertEquals(
-            "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer/tile/12/1536/1140",
+            MapBasemap.USGS_IMAGERY.tileUrl(12, 1140, 1536),
             MapBasemap.USGS_IMAGERY_TOPO.tileUrl(12, 1140, 1536),
         )
         assertEquals(
@@ -242,7 +278,21 @@ class PathTilesTest {
         assertTrue(!MapBasemap.USGS_IMAGERY_TOPO.needsKey)
         assertFalse(MapBasemap.USGS_SHADED_RELIEF.inPicker)
         assertFalse(MapBasemap.USGS_HYDRO.inPicker)
-        assertTrue(MapBasemap.USGS_IMAGERY_TOPO.inPicker)
+        assertFalse(MapBasemap.USGS_IMAGERY_TOPO.inPicker)
+        assertTrue(MapBasemap.USGS_IMAGERY.inPicker)
+        assertTrue(MapBasemap.USGS_TOPO.inPicker)
+    }
+
+    @Test
+    fun retiredImageryTopoBecomesImagery() {
+        val moved = AppSettings(
+            mapBasemap = MapBasemap.USGS_IMAGERY_TOPO,
+            mapOverlays = setOf(MapOverlay.USGS_HYDRO),
+        ).withRetiredImageryTopo()
+        assertEquals(MapBasemap.USGS_IMAGERY, moved.mapBasemap)
+        assertEquals(setOf(MapOverlay.USGS_HYDRO), moved.mapOverlays)
+        val kept = AppSettings(mapBasemap = MapBasemap.USGS_TOPO).withRetiredImageryTopo()
+        assertEquals(MapBasemap.USGS_TOPO, kept.mapBasemap)
     }
 
     @Test
@@ -301,5 +351,95 @@ class PathTilesTest {
         val box = PathTiles.expandToPlot(28.780, 28.780, -81.370, -81.370)
         val yM = (box[1] - box[0]) * 110_540.0
         assertTrue(yM >= 400.0)
+    }
+
+    @Test
+    fun touchingTilesStayOutsideTheScreenAndAtTheSameZoom() {
+        val south = 28.0
+        val north = 29.0
+        val west = -82.0
+        val east = -81.0
+        val screen = PathTiles.screenTiles(south, north, west, east)
+        val zoom = PathTiles.plannedZoom(south, north, west, east)
+        val margin = PathTiles.adjacentTiles(screen, zoom)
+        assertTrue(screen.isNotEmpty())
+        assertTrue(screen.size <= 20)
+        assertTrue(margin.isNotEmpty())
+        val full = buildList {
+            for (x in 10..13) for (y in 20..24) add(x to y)
+        }
+        val around = PathTiles.adjacentTiles(full, 12)
+        assertEquals(20, full.size)
+        assertEquals(22, around.size)
+        assertTrue(full.none { it in around })
+        val seen = screen.toSet()
+        val xs = screen.map { it.first }
+        val ys = screen.map { it.second }
+        val x0 = xs.min()
+        val x1 = xs.max()
+        val y0 = ys.min()
+        val y1 = ys.max()
+        for ((x, y) in margin) {
+            assertFalse((x to y) in seen)
+            assertTrue(x in (x0 - 1)..(x1 + 1))
+            assertTrue(y in (y0 - 1)..(y1 + 1))
+            assertTrue(x !in x0..x1 || y !in y0..y1)
+        }
+        assertEquals(zoom, PathTiles.plannedZoom(south, north, west, east))
+        val block = listOf(5 to 5, 6 to 5, 5 to 6, 6 to 6)
+        assertEquals(12, PathTiles.adjacentTiles(block, 8).size)
+        assertEquals(setOf(1 to 0, 0 to 1, 1 to 1), PathTiles.adjacentTiles(listOf(0 to 0), 4).toSet())
+        assertTrue(PathTiles.adjacentTiles(emptyList(), 12).isEmpty())
+        assertTrue(PathTiles.adjacentTiles(listOf(1 to 1), 30).isEmpty())
+        assertTrue(PathTiles.screenTiles(24.0, 49.0, -125.0, -66.0, basemap = MapBasemap.FAA_VFR_SECTIONAL).isEmpty())
+    }
+
+    @Test
+    fun theAdjacentRingCoversASmallMoveAndNotAJump() {
+        val south = 28.70
+        val north = 28.72
+        val west = -81.40
+        val east = -81.38
+        assertTrue(PathTiles.neighborhoodCovers(south, north, west, east, south, north, west, east))
+        val screen = PathTiles.screenTiles(south, north, west, east)
+        assertTrue(screen.isNotEmpty())
+        val wide = screen.map { it.first }.toSet().size.coerceAtLeast(1)
+        val stepLon = (east - west) / wide
+        assertTrue(
+            PathTiles.neighborhoodCovers(
+                south, north, west, east,
+                south, north, west + stepLon * 0.5, east + stepLon * 0.5,
+            ),
+        )
+        val jump = (east - west) * 3
+        assertFalse(
+            PathTiles.neighborhoodCovers(
+                south, north, west, east,
+                south, north, west + jump, east + jump,
+            ),
+        )
+        assertFalse(
+            PathTiles.neighborhoodCovers(
+                south, north, west, east,
+                south - 2, north + 2, west - 2, east + 2,
+            ),
+        )
+        assertFalse(PathTiles.neighborhoodCovers(1.0, 1.0, 0.0, 1.0, south, north, west, east))
+        val tighterSouth = south + (north - south) * 0.35
+        val tighterNorth = north - (north - south) * 0.35
+        val tighterWest = west + (east - west) * 0.35
+        val tighterEast = east - (east - west) * 0.35
+        val tighter = PathTiles.screenTiles(tighterSouth, tighterNorth, tighterWest, tighterEast)
+        if (tighter.isNotEmpty() &&
+            PathTiles.plannedZoom(tighterSouth, tighterNorth, tighterWest, tighterEast) ==
+            PathTiles.plannedZoom(south, north, west, east)
+        ) {
+            assertFalse(
+                PathTiles.neighborhoodCovers(
+                    south, north, west, east,
+                    tighterSouth, tighterNorth, tighterWest, tighterEast,
+                ),
+            )
+        }
     }
 }

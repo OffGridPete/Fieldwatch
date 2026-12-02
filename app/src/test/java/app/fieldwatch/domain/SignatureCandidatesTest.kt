@@ -1,10 +1,13 @@
 package app.fieldwatch.domain
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.time.Instant
 
 class SignatureCandidatesTest {
     private val engine = SignatureEngine()
@@ -290,6 +293,124 @@ class SignatureCandidatesTest {
         assertEquals(2, radios.single().hits)
         assertEquals(-50, radios.single().rssi)
         assertTrue(radios.single().vendorIeOuis.any { it.contains("C8:3A:6B", ignoreCase = true) })
+    }
+
+    @Test
+    fun exportKeepsEachRadioAndTheRule() {
+        val seen = 1_700_000_000_000L
+        val heard = 1_700_000_060_000L
+        val here = 37.123456
+        val there = -122.654321
+        val uuid = "802A0000-4EF4-4E59-B573-2BED4A4AC159"
+        val a = wifi("00:11:22:33:44:66", "H2O-0a1c8e22b400").copy(
+            channel = 11,
+            frequencyMhz = 2462,
+            firstSeen = seen,
+            lastSeen = heard,
+            latitude = here,
+            longitude = there,
+        )
+        val b = wifi("00:11:22:33:44:55", "H2O-047bcbd11400").copy(
+            channel = 6,
+            frequencyMhz = 2437,
+            firstSeen = seen,
+            lastSeen = heard,
+            latitude = here,
+            longitude = there,
+        )
+        val c = ble("F2:11:22:33:44:02", "").copy(
+            manufacturerId = 0x00BA,
+            manufacturerDataHex = "A1FF00",
+            serviceUuids = listOf(uuid),
+            firstSeen = seen,
+            lastSeen = heard,
+            latitude = here,
+            longitude = there,
+        )
+        val d = ble("F2:11:22:33:44:01", "").copy(
+            manufacturerId = 0x00BA,
+            manufacturerDataHex = "A1B2C3",
+            serviceUuids = listOf(uuid),
+            firstSeen = seen,
+            lastSeen = heard,
+            latitude = here,
+            longitude = there,
+        )
+        val report = SignatureCandidates.analyze(listOf(a, b, c, d), emptyList(), engine)
+        val wifiFamily = report.families.single { it.radioKind == RadioKind.WIFI }
+        val bleFamily = report.families.single { it.radioKind == RadioKind.BLE }
+        assertEquals(listOf(b.mac, a.mac), wifiFamily.radios.map { it.mac }.sorted())
+        assertEquals(listOf(d.mac, c.mac), bleFamily.radios.map { it.mac }.sorted())
+
+        val all = JSONObject(CandidateExport.json(report, null, "1.2.3", "2026-12-01T00:00:00Z"))
+        assertEquals(CandidateExport.FORMAT, all.getString("format"))
+        assertEquals(1, all.getInt("formatVersion"))
+        assertEquals("all", all.getString("selection"))
+        assertTrue(all.getString("purpose").contains("left out"))
+        assertEquals(4, all.getJSONObject("search").getInt("uniqueRadios"))
+        val dumped = all.toString()
+        assertFalse(dumped.contains("latitude"))
+        assertFalse(dumped.contains("longitude"))
+        assertFalse(dumped.contains("-122.654321"))
+        assertFalse(dumped.contains("37.123456"))
+        assertFalse(dumped.contains("colorIndex"))
+        val families = all.getJSONArray("candidates")
+        assertEquals(2, families.length())
+        val wifiJson = (0 until families.length()).map { families.getJSONObject(it) }
+            .single { it.getString("id") == wifiFamily.id }
+        assertEquals("HOME", wifiJson.getString("class"))
+        assertEquals("WIFI", wifiJson.getString("radio"))
+        val glob = (0 until wifiJson.getJSONArray("rules").length())
+            .map { wifiJson.getJSONArray("rules").getJSONObject(it) }
+            .single { it.getString("kind") == "NAME_GLOB" }
+        assertEquals("H2O-????????????", glob.getString("text"))
+        assertEquals("WIFI", glob.getString("radio"))
+        val radios = wifiJson.getJSONArray("radios")
+        assertEquals(2, radios.length())
+        assertEquals(b.mac, radios.getJSONObject(0).getString("mac"))
+        assertEquals("H2O-047bcbd11400", radios.getJSONObject(0).getString("name"))
+        assertEquals("Acme", radios.getJSONObject(0).getString("vendor"))
+        assertEquals(6, radios.getJSONObject(0).getInt("channel"))
+        assertEquals(2437, radios.getJSONObject(0).getInt("frequencyMhz"))
+        assertEquals(Instant.ofEpochMilli(seen).toString(), radios.getJSONObject(0).getString("firstSeen"))
+        assertEquals(seen, radios.getJSONObject(0).getLong("firstSeenEpochMs"))
+        assertEquals(0, radios.getJSONObject(0).getJSONArray("serviceUuids").length())
+        assertEquals(0, radios.getJSONObject(0).getJSONArray("vendorIeOuis").length())
+        assertEquals(a.mac, radios.getJSONObject(1).getString("mac"))
+        assertEquals("H2O-0a1c8e22b400", radios.getJSONObject(1).getString("name"))
+
+        val bleJson = (0 until families.length()).map { families.getJSONObject(it) }
+            .single { it.getString("id") == bleFamily.id }
+        assertEquals("OTHER", bleJson.getString("class"))
+        val bleRadios = bleJson.getJSONArray("radios")
+        assertEquals(d.mac, bleRadios.getJSONObject(0).getString("mac"))
+        assertEquals("", bleRadios.getJSONObject(0).getString("name"))
+        assertEquals("0x00BA", bleRadios.getJSONObject(0).getString("manufacturerId"))
+        assertEquals("A1B2C3", bleRadios.getJSONObject(0).getString("manufacturerData"))
+        assertEquals(uuid, bleRadios.getJSONObject(0).getJSONArray("serviceUuids").getString(0))
+        assertEquals(0, bleRadios.getJSONObject(0).getJSONArray("vendorIeOuis").length())
+        assertFalse(bleRadios.getJSONObject(0).has("vendor"))
+        assertFalse(bleRadios.getJSONObject(0).has("channel"))
+        assertFalse(bleRadios.getJSONObject(0).has("frequencyMhz"))
+        val mfg = (0 until bleJson.getJSONArray("rules").length())
+            .map { bleJson.getJSONArray("rules").getJSONObject(it) }
+            .single { it.getString("kind") == "MANUFACTURER_DATA" }
+        assertEquals("0x00BA", mfg.getString("companyId"))
+        assertEquals("A1", mfg.getString("dataPrefixHex"))
+        assertEquals("BLE", mfg.getString("radio"))
+
+        val one = JSONObject(CandidateExport.json(report, wifiFamily.id, "1.2.3", "2026-12-01T00:00:00Z"))
+        assertEquals("one", one.getString("selection"))
+        assertEquals(1, one.getJSONArray("candidates").length())
+        assertEquals(wifiFamily.id, one.getJSONArray("candidates").getJSONObject(0).getString("id"))
+        assertEquals(4, one.getJSONObject("search").getInt("uniqueRadios"))
+        assertFalse(one.toString().contains("0x00BA"))
+        try {
+            CandidateExport.json(report, "missing", "1.2.3", "2026-12-01T00:00:00Z")
+            fail("missing id should fail")
+        } catch (err: IllegalStateException) {
+            assertTrue(err.message?.contains("missing") == true)
+        }
     }
 
     private fun wifi(

@@ -27,6 +27,7 @@ import app.fieldwatch.domain.StockCatalogUpdateResult
 import app.fieldwatch.domain.TakInstall
 import app.fieldwatch.domain.WatchTarget
 import app.fieldwatch.domain.withOverlayBasemaps
+import app.fieldwatch.domain.withRetiredImageryTopo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,7 +74,7 @@ class ConfigStore(context: Context) {
                     _config.value = seeded
                 } else {
                     val patched = TakInstall.ensure(patchBuiltIn(loaded)).let {
-                        it.copy(settings = it.settings.offerLiveTourOnce().withOverlayBasemaps())
+                        it.copy(settings = it.settings.offerLiveTourOnce().withOverlayBasemaps().withRetiredImageryTopo())
                     }
                     _config.value = patched
                     if (patched != loaded) {
@@ -1351,6 +1352,57 @@ class ConfigStore(context: Context) {
             watchlist = migrated.second
             version = CATALOG_V130
         }
+        if (version < CATALOG_V131) {
+            fleets = catalog131Migrate(fleets, catalog)
+            version = CATALOG_V131
+        }
+        if (version < CATALOG_V132) {
+            val migrated = catalog132Migrate(fleets, catalog, watchlist)
+            fleets = migrated.first
+            watchlist = migrated.second
+            version = CATALOG_V132
+        }
+        if (version < CATALOG_V133) {
+            fleets = catalog133Migrate(fleets, catalog)
+            version = CATALOG_V133
+        }
+        if (version < CATALOG_V134) {
+            fleets = catalog134Migrate(fleets, catalog)
+            version = CATALOG_V134
+        }
+        if (version < CATALOG_V135) {
+            fleets = catalog135Migrate(fleets, catalog)
+            version = CATALOG_V135
+        }
+        if (version < CATALOG_V136) {
+            val migrated = catalog136Migrate(fleets, catalog, watchlist)
+            fleets = migrated.first
+            watchlist = migrated.second
+            version = CATALOG_V136
+        }
+        if (version < CATALOG_V137) {
+            fleets = catalog137Migrate(fleets, catalog)
+            version = CATALOG_V137
+        }
+        if (version < CATALOG_V138) {
+            val migrated = catalog138Migrate(fleets, catalog, watchlist)
+            fleets = migrated.first
+            watchlist = migrated.second
+            version = CATALOG_V138
+        }
+        if (version < CATALOG_V139) {
+            fleets = catalog139Migrate(fleets, catalog)
+            version = CATALOG_V139
+        }
+        if (version < CATALOG_V140) {
+            fleets = catalog140Migrate(fleets, catalog)
+            version = CATALOG_V140
+        }
+        if (version < CATALOG_V141) {
+            fleets = catalog141Migrate(fleets, catalog)
+            settings = catalog141Settings(settings)
+            version = CATALOG_V141
+        }
         if (!settings.darkTheme) settings = settings.copy(darkTheme = true)
         if (settings.scanControlsExpanded) settings = settings.copy(scanControlsExpanded = false)
         settings = DroneNear.clamp(RemoteIdSwarm.clamp(settings))
@@ -1398,7 +1450,7 @@ class ConfigStore(context: Context) {
 
     companion object {
         /** Stock catalog generation. Settings footer and the GitHub pack use this. */
-        const val CATALOG_VERSION = 130
+        const val CATALOG_VERSION = 141
         private const val CATALOG_V2 = 2
         private const val CATALOG_V3 = 3
         private const val CATALOG_V4 = 4
@@ -1527,7 +1579,18 @@ class ConfigStore(context: Context) {
         private const val CATALOG_V127 = 127
         private const val CATALOG_V128 = 128
         private const val CATALOG_V129 = 129
-        private const val CATALOG_V130 = CATALOG_VERSION
+        private const val CATALOG_V130 = 130
+        private const val CATALOG_V131 = 131
+        private const val CATALOG_V132 = 132
+        private const val CATALOG_V133 = 133
+        private const val CATALOG_V134 = 134
+        private const val CATALOG_V135 = 135
+        private const val CATALOG_V136 = 136
+        private const val CATALOG_V137 = 137
+        private const val CATALOG_V138 = 138
+        private const val CATALOG_V139 = 139
+        private const val CATALOG_V140 = 140
+        private const val CATALOG_V141 = CATALOG_VERSION
         private val GENERIC_GATT_UUIDS = setOf("180A", "180D", "180F")
         private val POLICY_FLEET_IDS = setOf(
             "fleet-flock-cameras",
@@ -2999,6 +3062,258 @@ internal fun catalog130Migrate(
         emptyList()
     }
     return next to if (addWatch.isEmpty()) watchlist else watchlist + addWatch
+}
+
+internal val ADDED_IN_V131 = listOf("fleet-yamaha-ccu")
+
+/**
+ * Catalog 131 adds Yamaha CCU when that id is missing.
+ * A custom row with the same id stays. The new row is not bookmarked.
+ */
+internal fun catalog131Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+): List<Fleet> {
+    val have = fleets.map { it.id }.toSet()
+    val extras = ADDED_IN_V131.mapNotNull { stock[it] }.filter { it.id !in have }
+    return if (extras.isEmpty()) fleets else (fleets + extras).sortedBy { it.name.lowercase() }
+}
+
+internal val ADDED_IN_V132 = listOf("fleet-contixo-f22")
+
+/**
+ * Catalog 132 adds Contixo F22 when that id is missing.
+ * A custom row with the same id stays. The new row is bookmarked once,
+ * because it is a drone. Removing the bookmark later keeps it off.
+ */
+internal fun catalog132Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+    watchlist: List<WatchTarget> = emptyList(),
+): Pair<List<Fleet>, List<WatchTarget>> {
+    val have = fleets.map { it.id }.toSet()
+    val extras = ADDED_IN_V132.mapNotNull { stock[it] }.filter { it.id !in have }
+    val next = if (extras.isEmpty()) fleets else (fleets + extras).sortedBy { it.name.lowercase() }
+    val watched = watchlist.mapNotNull { it.fleetId }.toSet()
+    val addWatch = if (extras.isNotEmpty()) {
+        DefaultCatalog.defaultWatchlist().filter { it.fleetId in ADDED_IN_V132 && it.fleetId !in watched }
+    } else {
+        emptyList()
+    }
+    return next to if (addWatch.isEmpty()) watchlist else watchlist + addWatch
+}
+
+internal const val LINKSYS_NOTES_BEFORE_V133 =
+    "Linksys or Velop home mesh. Some Velop units use Belkin boards."
+
+/**
+ * Catalog 133 copies the Linksys note only while it still has the previous
+ * sentence. A custom row and an edited note stay. The Bluetooth name rules
+ * merge through the missing stock-rule path. Linksys is not bookmarked.
+ */
+internal fun catalog133Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+): List<Fleet> = fleets.map { fleet ->
+    if (!fleet.builtIn || fleet.id != "fleet-linksys") return@map fleet
+    val fresh = stock[fleet.id] ?: return@map fleet
+    if (fleet.notes == LINKSYS_NOTES_BEFORE_V133) fleet.copy(notes = fresh.notes) else fleet
+}
+
+internal val ADDED_IN_V134 = listOf("fleet-starkey")
+
+/**
+ * Catalog 134 adds Starkey when that id is missing.
+ * A custom row with the same id stays. The new row is not bookmarked.
+ */
+internal fun catalog134Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+): List<Fleet> {
+    val have = fleets.map { it.id }.toSet()
+    val extras = ADDED_IN_V134.mapNotNull { stock[it] }.filter { it.id !in have }
+    return if (extras.isEmpty()) fleets else (fleets + extras).sortedBy { it.name.lowercase() }
+}
+
+internal val ADDED_IN_V135 = listOf("fleet-hearing-aid")
+
+/**
+ * Catalog 135 adds Hearing aid when that id is missing.
+ * A custom row with the same id stays. The new row is not bookmarked.
+ */
+internal fun catalog135Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+): List<Fleet> {
+    val have = fleets.map { it.id }.toSet()
+    val extras = ADDED_IN_V135.mapNotNull { stock[it] }.filter { it.id !in have }
+    return if (extras.isEmpty()) fleets else (fleets + extras).sortedBy { it.name.lowercase() }
+}
+
+internal const val AIRTAG_NAME_BEFORE_V136 = "Find My (AirTag or other Apple)"
+
+/**
+ * Catalog 136 shortens the Find My signature name only while it is still
+ * Find My (AirTag or other Apple). A custom row and an edited name stay.
+ * A bookmark that still uses that name is renamed with it.
+ */
+internal fun catalog136Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+    watchlist: List<WatchTarget> = emptyList(),
+): Pair<List<Fleet>, List<WatchTarget>> {
+    val fresh = stock["fleet-airtag"]
+    val next = fleets.map { fleet ->
+        if (
+            fresh != null &&
+            fleet.builtIn &&
+            fleet.id == "fleet-airtag" &&
+            fleet.name == AIRTAG_NAME_BEFORE_V136
+        ) {
+            fleet.copy(name = fresh.name)
+        } else {
+            fleet
+        }
+    }
+    val renamed = watchlist.map { target ->
+        if (fresh != null && target.fleetId == "fleet-airtag" && target.label == AIRTAG_NAME_BEFORE_V136) {
+            target.copy(label = fresh.name)
+        } else {
+            target
+        }
+    }
+    return next to renamed
+}
+
+internal val ADDED_IN_V137 = listOf("fleet-phonak")
+
+/**
+ * Catalog 137 adds Phonak when that id is missing.
+ * A custom row with the same id stays. The new row is not bookmarked.
+ */
+internal fun catalog137Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+): List<Fleet> {
+    val have = fleets.map { it.id }.toSet()
+    val extras = ADDED_IN_V137.mapNotNull { stock[it] }.filter { it.id !in have }
+    return if (extras.isEmpty()) fleets else (fleets + extras).sortedBy { it.name.lowercase() }
+}
+
+internal val ADDED_IN_V138 = listOf("fleet-mxt144")
+
+/**
+ * Catalog 138 adds Maxtrack MXT-144 when that id is missing.
+ * A custom row with the same id stays. The new row is bookmarked once,
+ * because Extra attention is filled in. Removing the bookmark later keeps it off.
+ */
+internal fun catalog138Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+    watchlist: List<WatchTarget> = emptyList(),
+): Pair<List<Fleet>, List<WatchTarget>> {
+    val have = fleets.map { it.id }.toSet()
+    val extras = ADDED_IN_V138.mapNotNull { stock[it] }.filter { it.id !in have }
+    val next = if (extras.isEmpty()) fleets else (fleets + extras).sortedBy { it.name.lowercase() }
+    val watched = watchlist.mapNotNull { it.fleetId }.toSet()
+    val addWatch = if (extras.isNotEmpty()) {
+        DefaultCatalog.defaultWatchlist().filter { it.fleetId in ADDED_IN_V138 && it.fleetId !in watched }
+    } else {
+        emptyList()
+    }
+    return next to if (addWatch.isEmpty()) watchlist else watchlist + addWatch
+}
+
+internal const val MESHTASTIC_NOTES_BEFORE_V139 =
+    "Meshtastic LoRa mesh node. Off-grid text/location radios, not cellular."
+
+internal val NOTES_BEFORE_V140 = mapOf(
+    "fleet-estimote" to "Store or venue location beacon / sticker. Decoded fields can show Nearable vs telemetry.",
+    "fleet-govee" to "Govee light or hygrometer. Lights usually only send a name; hygrometers can decode temp / humidity / battery below.",
+    "fleet-samsara" to "Samsara fleet tracker or vehicle Wi-Fi. Truck / van telematics, adjacent to Motive.",
+    "fleet-unifi" to "UniFi / Ubiquiti name on Wi-Fi or BLE, including a U6- or UXG model name. A setup Wi-Fi name that starts with UDM Setup is a Dream Machine. The exact Bluetooth name UDM is a Dream Machine. A Bluetooth name that starts with AP-UBWAPM- is a Wave AP Micro. Prefer UniFi AP for BSSID hits. Instant cameras stay on UniFi Protect.",
+    "fleet-dual-iplug" to "Dual Electronics car stereo. The Bluetooth name starts with Dual iPlug.",
+    "fleet-skullcandy" to "Skullcandy speaker or earbuds. The Bluetooth name starts with Skullcandy, or with SKDY followed by a space, or it is Crusher Evo or SMOKIN' BUDS 360-BLE. A Crusher Evo that also advertises a Tile service stays on Tile too.",
+    "fleet-brother" to "Brother printer. The Wi-Fi name is DIRECT-, two characters, then MFC-.",
+    "fleet-ion-audio" to "ION Audio speaker. The Bluetooth name starts with Total PA and a space.",
+)
+
+internal val ADDED_IN_V140 = listOf(
+    "fleet-polara",
+    "fleet-johnson-controls",
+    "fleet-gentex",
+    "fleet-monster",
+    "fleet-tribit",
+    "fleet-martinlogan",
+    "fleet-segway-ninebot",
+)
+
+internal val ADDED_IN_V141 = listOf("fleet-pacific-track")
+
+/**
+ * Catalog 141 turns the two Wi-Fi voice switches on once.
+ * A phone that reaches 141 and then turns one off keeps that choice.
+ */
+internal fun catalog141Settings(settings: AppSettings): AppSettings =
+    if (settings.alertVoiceWifiName && settings.alertVoiceWifiHidden) {
+        settings
+    } else {
+        settings.copy(alertVoiceWifiName = true, alertVoiceWifiHidden = true)
+    }
+
+/**
+ * Catalog 141 adds Pacific Track when that id is missing.
+ * A custom row with the same id stays. The new row is not bookmarked.
+ */
+internal fun catalog141Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+): List<Fleet> {
+    val have = fleets.map { it.id }.toSet()
+    val extras = ADDED_IN_V141.mapNotNull { stock[it] }.filter { it.id !in have }
+    return if (extras.isEmpty()) fleets else (fleets + extras).sortedBy { it.name.lowercase() }
+}
+
+/**
+ * Catalog 140 adds the Round 5 rows when those ids are missing.
+ * A custom row with the same id stays. None are bookmarked.
+ * Notes on the eight existing rows update only while they are still the previous sentence.
+ * New rules arrive through the missing stock-rule path. An edited note stays.
+ */
+internal fun catalog140Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+): List<Fleet> {
+    val have = fleets.map { it.id }.toSet()
+    val extras = ADDED_IN_V140.mapNotNull { stock[it] }.filter { it.id !in have }
+    val next = if (extras.isEmpty()) fleets else (fleets + extras).sortedBy { it.name.lowercase() }
+    return next.map { fleet ->
+        if (!fleet.builtIn) return@map fleet
+        val previous = NOTES_BEFORE_V140[fleet.id] ?: return@map fleet
+        if (fleet.notes != previous) return@map fleet
+        val fresh = stock[fleet.id] ?: return@map fleet
+        fleet.copy(notes = fresh.notes)
+    }
+}
+
+/**
+ * Catalog 139 replaces the Meshtastic service UUID only while that built-in
+ * rule is still 6ba1b218. The name rules stay. A custom row and an edited
+ * rule list stay. The note updates only while it is still the previous sentence.
+ */
+internal fun catalog139Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+): List<Fleet> = fleets.map { fleet ->
+    if (!fleet.builtIn || fleet.id != "fleet-meshtastic") return@map fleet
+    val fresh = stock[fleet.id] ?: return@map fleet
+    val previous = fresh.rules.map { rule ->
+        if (rule.kind == RuleKind.SERVICE_UUID) rule.copy(text = "6ba1b218") else rule
+    }
+    var next = fleet
+    if (rulesStillPrevious(fleet.rules, previous, fresh.rules)) next = next.copy(rules = fresh.rules)
+    if (fleet.notes == MESHTASTIC_NOTES_BEFORE_V139) next = next.copy(notes = fresh.notes)
+    next
 }
 
 /**

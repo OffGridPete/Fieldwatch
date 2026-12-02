@@ -72,6 +72,11 @@ object TakInstall {
         return if (mark.isEmpty()) "FIELDWATCH-GNSS-$key" else "FIELDWATCH-GNSS-$mark-$key"
     }
 
+    fun cellUid(tag: String, key: String): String {
+        val mark = clean(tag)
+        return if (mark.isEmpty()) "FIELDWATCH-CELL-$key" else "FIELDWATCH-CELL-$mark-$key"
+    }
+
     /** This phone's marker, a MAC pin, or a GNSS mark. Shared Remote ID uids are not. */
     fun phoneScoped(uid: String, tag: String): Boolean {
         val mark = clean(tag)
@@ -951,6 +956,32 @@ object CotEvent {
             append("<fillColor value=\"1090453759\"/>")
             append("<labels_on value=\"true\"/>")
         },
+    )
+
+    /** Cell-connection warning. The point is where this phone was, not the tower. */
+    fun cellPinXml(
+        uid: String,
+        lat: Double,
+        lon: Double,
+        now: Long,
+        staleMs: Long,
+        callsign: String,
+        remarks: String,
+    ): String = eventXml(
+        uid = uid,
+        cotType = "b-m-p-s-m",
+        lat = lat,
+        lon = lon,
+        hae = 9999999.0,
+        callsign = xmlEscape(callsign),
+        remarks = xmlEscape(remarks.take(TakDefaults.REMARKS_MAX)),
+        group = "Purple",
+        now = now,
+        staleMs = staleMs,
+        staleNow = false,
+        linkUid = null,
+        linkType = null,
+        role = "Team Member",
     )
 
     /** Trusted-network pin. Not the phone marker and not a heard radio. */

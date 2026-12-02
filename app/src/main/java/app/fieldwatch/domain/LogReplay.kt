@@ -332,6 +332,7 @@ object LogReplay {
             .put("hidden", flags.contains("HIDDEN"))
         val mfgHexIndex = header.indexOf("mfg_hex")
         if (mfgHexIndex >= 0 && mfgHexIndex < cols.size) obj.put("mfg_hex", col("mfg_hex"))
+        putAdvertisementFromCsv(obj, ::col, header, cols.size)
         val lat = col("lat").trim()
         val lon = col("lon").trim()
         if (lat.isNotEmpty()) obj.put("lat", lat.toDoubleOrNull() ?: lat) else obj.put("lat", org.json.JSONObject.NULL)
@@ -364,7 +365,7 @@ object LogReplay {
         val uuids = str("uuids").replace(',', '|')
         val raw = str("raw")
         val mfgHex = if (obj.has("mfg_hex") && !obj.isNull("mfg_hex")) str("mfg_hex") else raw
-        return listOf(
+        return (listOf(
             obj.optLong("ts", 0L).toString(),
             str("iso"),
             kind,
@@ -384,6 +385,166 @@ object LogReplay {
             coord("lon"),
             str("vendor_ie"),
             mfgHex,
-        ).joinToString(",")
+        ) + advertisementCsvCells(obj)).joinToString(",")
+    }
+
+    /**
+     * This advertisement, not the session merge. A missing value is left out.
+     * 0 is a real advertising set and a real transmit power.
+     * Unused secondary PHY is written. A blank PHY means Android did not say.
+     * Elapsed time is decimal text. 0 nanoseconds is a real time.
+     */
+    fun putAdvertisement(obj: org.json.JSONObject, facts: RadioFacts) {
+        facts.advertisingSid?.let { obj.put("adv_sid", it) }
+        facts.legacyAdvertising?.let { obj.put("adv_legacy", it) }
+        facts.advertisementCutShort?.let { obj.put("adv_truncated", it) }
+        facts.primaryPhy?.let { obj.put("adv_phy", it) }
+        facts.secondaryPhy?.let { obj.put("adv_phy2", it) }
+        facts.connectable?.let { obj.put("adv_connectable", it) }
+        facts.scanTxPowerDbm?.let { obj.put("adv_tx", it) }
+        facts.periodicIntervalMs?.let { obj.put("adv_periodic", it) }
+        facts.elapsedNs?.let { obj.put("adv_elapsed_ns", it) }
+        facts.scanRecordPresent?.let { obj.put("adv_record", it) }
+        facts.periodicIntervalRaw?.let { obj.put("adv_periodic_raw", it) }
+    }
+
+    /** CSV cells for [putAdvertisement]. Empty when that advertisement did not say. */
+    fun advertisementCsvCells(obj: org.json.JSONObject): List<String> = listOf(
+        advertisementSidCell(obj),
+        advertisementTypeCell(obj),
+        advertisementDataCell(obj),
+        advertisementTextCell(obj, "adv_phy"),
+        advertisementTextCell(obj, "adv_phy2"),
+        advertisementConnectableCell(obj),
+        advertisementTxCell(obj),
+        advertisementPeriodicCell(obj),
+        advertisementElapsedCell(obj),
+        advertisementRecordCell(obj),
+        advertisementPeriodicRawCell(obj),
+    )
+
+    fun advertisementCsvCells(facts: RadioFacts): List<String> {
+        val obj = org.json.JSONObject()
+        putAdvertisement(obj, facts)
+        return advertisementCsvCells(obj)
+    }
+
+    private fun advertisementSidCell(obj: org.json.JSONObject): String {
+        if (!obj.has("adv_sid") || obj.isNull("adv_sid")) return ""
+        return obj.optInt("adv_sid", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }?.toString()
+            ?: obj.optString("adv_sid", "")
+    }
+
+    private fun advertisementTypeCell(obj: org.json.JSONObject): String = when {
+        !obj.has("adv_legacy") || obj.isNull("adv_legacy") -> ""
+        obj.optBoolean("adv_legacy", false) -> "legacy"
+        else -> "extended"
+    }
+
+    private fun advertisementDataCell(obj: org.json.JSONObject): String = when {
+        !obj.has("adv_truncated") || obj.isNull("adv_truncated") -> ""
+        obj.optBoolean("adv_truncated", false) -> "cut short"
+        else -> "complete"
+    }
+
+    /** Restore JSON booleans from a CSV row. Omitted columns stay omitted. */
+    fun putAdvertisementFromCsv(
+        obj: org.json.JSONObject,
+        col: (String) -> String,
+        header: List<String>,
+        width: Int,
+    ) {
+        fun present(name: String) = header.indexOf(name).let { it >= 0 && it < width }
+        if (present("adv_sid")) {
+            val sid = col("adv_sid").trim()
+            sid.toIntOrNull()?.let { obj.put("adv_sid", it) }
+        }
+        if (present("adv_type")) {
+            when (col("adv_type").trim()) {
+                "legacy" -> obj.put("adv_legacy", true)
+                "extended" -> obj.put("adv_legacy", false)
+            }
+        }
+        if (present("adv_data")) {
+            when (col("adv_data").trim()) {
+                "cut short" -> obj.put("adv_truncated", true)
+                "complete" -> obj.put("adv_truncated", false)
+            }
+        }
+        if (present("adv_phy")) {
+            val phy = col("adv_phy").trim()
+            if (phy.isNotEmpty()) obj.put("adv_phy", phy)
+        }
+        if (present("adv_phy2")) {
+            val phy = col("adv_phy2").trim()
+            if (phy.isNotEmpty()) obj.put("adv_phy2", phy)
+        }
+        if (present("adv_connectable")) {
+            when (col("adv_connectable").trim()) {
+                "yes" -> obj.put("adv_connectable", true)
+                "no" -> obj.put("adv_connectable", false)
+            }
+        }
+        if (present("adv_tx")) {
+            col("adv_tx").trim().toIntOrNull()?.let { obj.put("adv_tx", it) }
+        }
+        if (present("adv_periodic")) {
+            col("adv_periodic").trim().toDoubleOrNull()?.let { obj.put("adv_periodic", it) }
+        }
+        if (present("adv_elapsed_ns")) {
+            val elapsed = col("adv_elapsed_ns").trim()
+            if (elapsed.isNotEmpty()) obj.put("adv_elapsed_ns", elapsed)
+        }
+        if (present("adv_record")) {
+            when (col("adv_record").trim()) {
+                "yes" -> obj.put("adv_record", true)
+                "no" -> obj.put("adv_record", false)
+            }
+        }
+        if (present("adv_periodic_raw")) {
+            col("adv_periodic_raw").trim().toIntOrNull()?.let { obj.put("adv_periodic_raw", it) }
+        }
+    }
+
+    private fun advertisementTextCell(obj: org.json.JSONObject, key: String): String {
+        if (!obj.has(key) || obj.isNull(key)) return ""
+        return obj.optString(key, "")
+    }
+
+    private fun advertisementConnectableCell(obj: org.json.JSONObject): String = when {
+        !obj.has("adv_connectable") || obj.isNull("adv_connectable") -> ""
+        obj.optBoolean("adv_connectable", false) -> "yes"
+        else -> "no"
+    }
+
+    private fun advertisementTxCell(obj: org.json.JSONObject): String {
+        if (!obj.has("adv_tx") || obj.isNull("adv_tx")) return ""
+        val n = obj.optInt("adv_tx", Int.MIN_VALUE)
+        return if (n != Int.MIN_VALUE) n.toString() else obj.optString("adv_tx", "")
+    }
+
+    private fun advertisementPeriodicCell(obj: org.json.JSONObject): String {
+        if (!obj.has("adv_periodic") || obj.isNull("adv_periodic")) return ""
+        val n = obj.optDouble("adv_periodic", Double.NaN)
+        if (n.isNaN()) return obj.optString("adv_periodic", "")
+        val text = String.format(java.util.Locale.US, "%.2f", n)
+        return text.trimEnd('0').trimEnd('.')
+    }
+
+    private fun advertisementElapsedCell(obj: org.json.JSONObject): String {
+        if (!obj.has("adv_elapsed_ns") || obj.isNull("adv_elapsed_ns")) return ""
+        return obj.optString("adv_elapsed_ns", "")
+    }
+
+    private fun advertisementRecordCell(obj: org.json.JSONObject): String = when {
+        !obj.has("adv_record") || obj.isNull("adv_record") -> ""
+        obj.optBoolean("adv_record", false) -> "yes"
+        else -> "no"
+    }
+
+    private fun advertisementPeriodicRawCell(obj: org.json.JSONObject): String {
+        if (!obj.has("adv_periodic_raw") || obj.isNull("adv_periodic_raw")) return ""
+        val n = obj.optInt("adv_periodic_raw", Int.MIN_VALUE)
+        return if (n != Int.MIN_VALUE) n.toString() else obj.optString("adv_periodic_raw", "")
     }
 }

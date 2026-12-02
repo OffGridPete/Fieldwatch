@@ -403,6 +403,7 @@ fun Sighting.withLiveDecode(fleets: List<Fleet>): Sighting {
     chips += SignatureFieldDecoder.liveChips(this, fleets)
     val state = tag?.state
     if (state != null) chips += LiveDecodeChip(state, emphasis = tag.separated)
+    chips += OwnerStatus.findMyChips(this)
     val hk = facts.homekit
     if (hk != null && !hk.paired) {
         chips += LiveDecodeChip(

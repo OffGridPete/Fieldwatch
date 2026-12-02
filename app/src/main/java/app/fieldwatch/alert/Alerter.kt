@@ -98,12 +98,14 @@ class Alerter(private val context: Context) {
         spokenNames: List<SpokenName> = emptyList(),
         quietDroneFleets: Set<String> = emptySet(),
         holdRemoteId: (Sighting) -> Boolean = { false },
+        sayWifiName: Boolean = false,
+        sayWifiHidden: Boolean = false,
     ) {
         if (!alertsOn || watchlist.isEmpty()) return
         fireNewAppearances(
             devices, fleets, watchlist, beepOn, voiceOn, voiceWhat, shadeOn,
             visibleOnLive, arrivalsOnly, demoMode, spokenNames, quietDroneFleets,
-            holdRemoteId,
+            holdRemoteId, sayWifiName, sayWifiHidden,
         )
     }
 
@@ -200,10 +202,12 @@ class Alerter(private val context: Context) {
         beepOn: Boolean = true,
         speakClass: Boolean = false,
         voiceWhat: AlertVoiceWhat = AlertVoiceWhat.CLASS,
+        sayWifiName: Boolean = false,
+        sayWifiHidden: Boolean = false,
     ) {
         if (speakClass) {
             prepareVoice()
-            queueVoice(testWatchPhrase(voiceWhat), afterBeep = beepOn)
+            queueVoice(testWatchPhrase(voiceWhat, sayWifiName, sayWifiHidden), afterBeep = beepOn)
         }
         if (beepOn) {
             beep(holdFocus = !speakClass)
@@ -552,6 +556,8 @@ class Alerter(private val context: Context) {
         spokenNames: List<SpokenName>,
         quietDroneFleets: Set<String>,
         holdRemoteId: (Sighting) -> Boolean,
+        sayWifiName: Boolean,
+        sayWifiHidden: Boolean,
     ) {
         val now = System.currentTimeMillis()
         val onAir = devices.filter { !it.gone }
@@ -590,6 +596,7 @@ class Alerter(private val context: Context) {
                 if (voiceOn && voicePhrase == null) {
                     voicePhrase = spokenWatchPhrase(
                         device, fleets, voiceWhat, target, spokenNames, watchlist,
+                        sayWifiName, sayWifiHidden,
                     )
                 }
                 if (beepOn && !beepFired) {

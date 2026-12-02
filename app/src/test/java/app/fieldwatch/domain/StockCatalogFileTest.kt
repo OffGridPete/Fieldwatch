@@ -138,8 +138,15 @@ class StockCatalogFileTest {
         assertTrue(lrf.rules.all { it.radio == RadioKind.BLE })
         assertTrue(lrf.attentionNote.isNotBlank())
         assertEquals("", pack.publisher)
+        assertEquals(1, pack.formatVersion)
         assertTrue(dest.readText().contains("\"format\": \"fieldwatch-signatures\""))
         assertFalse(dest.readText().contains("\"publisher\""))
+        assertFalse(dest.readText().contains("\"APPEARANCE\""))
+        val aid = pack.fleets.single { it.id == "fleet-hearing-aid" }
+        assertEquals(
+            listOf(MatchRule(RuleKind.SERVICE_UUID, text = "1854", radio = RadioKind.BLE)),
+            aid.rules,
+        )
     }
 
     @Test
@@ -152,6 +159,7 @@ class StockCatalogFileTest {
         assertEquals(SignaturePack.PUBLISHER, parsed.pack.publisher)
         assertFalse(parsed.newer)
         assertEquals(ConfigStore.CATALOG_VERSION, parsed.pack.catalogVersion)
+        assertEquals(1, parsed.pack.formatVersion)
         val baseline = SignatureExchange.parse(distPackFile().readText())
         assertEquals(baseline.fleets.map { it.id }, parsed.pack.fleets.map { it.id })
         assertEquals(baseline.catalogVersion, parsed.pack.catalogVersion)
@@ -160,12 +168,20 @@ class StockCatalogFileTest {
             assertEquals(expect.id, row.id)
             assertEquals(expect.name, row.name)
             assertEquals(expect.kind, row.kind)
-            assertEquals(expect.rules, row.rules)
+            assertEquals(
+                expect.rules,
+                row.rules.filter { it.foreign == null && it.kind in BASELINE_RULE_KINDS },
+            )
             assertEquals(expect.matchAny, row.matchAny)
             assertEquals(expect.decode, row.decode)
             assertEquals(SignaturePack.PUBLISHER, row.publisher)
             assertTrue(row.visibleOnPhone())
         }
+        val aid = parsed.pack.fleets.single { it.id == "fleet-hearing-aid" }
+        assertTrue(aid.rules.any { it.kind == RuleKind.APPEARANCE && it.text.equals("0A40", true) })
+        assertTrue(aid.rules.any { it.kind == RuleKind.SERVICE_UUID && it.text == "1854" })
+        assertTrue(aid.matchAny)
+        assertTrue(rsi.readText().contains("\"APPEARANCE\""))
     }
 
     private fun writeStockCatalogIfRequested() {

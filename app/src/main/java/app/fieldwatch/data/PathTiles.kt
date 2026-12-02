@@ -42,6 +42,8 @@ import kotlin.math.tan
  * Same switch as Online place names and maps. Privacy mode does not hide tiles.
  * Saved pictures stay in the app's files until cleared or until they pass [MAX_CACHE_BYTES].
  * With no connection, a saved picture is still drawn. A missing picture is left blank, and nothing is downloaded.
+ * A screen load draws the picture first. The tiles that touch it start with that picture, at the same zoom.
+ * A newer screen does not wait for those neighbors.
  * Never throws. A failed fetch leaves that spot as a plain trace.
  */
 object PathTiles {
@@ -72,6 +74,8 @@ object PathTiles {
         basemap: MapBasemap = MapBasemap.OSM,
         mapKey: String? = null,
         overlays: Set<MapOverlay> = emptySet(),
+        margin: Boolean = false,
+        onTile: (suspend (Tile) -> Unit)? = null,
     ): Batch = withContext(Dispatchers.IO) {
         try {
             if (!onlineLookup) return@withContext Batch()
@@ -92,7 +96,9 @@ object PathTiles {
                 basemap,
                 mapKey,
                 overlays,
+                onTile = onTile,
                 allowNetwork = PlaceLookup.online(context),
+                margin = margin && !forPrint,
             )
         } catch (e: CancellationException) {
             throw e
@@ -102,11 +108,51 @@ object PathTiles {
     }
 
     /**
-     * Tiles for the area on screen. [south]/[north]/[west]/[east] are the padded view.
+     * Tiles for the area on screen. [margin] also fetches the tiles that touch that picture.
+     * [south]/[north]/[west]/[east] are the padded view.
      * Each decoded picture is passed to [onTile] before the batch returns.
-     * Cancelling the caller stops the remaining fetches.
+     * The extra tiles stay at the screen zoom. Cancelling the caller stops the remaining fetches.
      */
     suspend fun loadBounds(
+        context: Context,
+        south: Double,
+        north: Double,
+        west: Double,
+        east: Double,
+        onlineLookup: Boolean,
+        basemap: MapBasemap = MapBasemap.OSM,
+        mapKey: String? = null,
+        overlays: Set<MapOverlay> = emptySet(),
+        onTile: (suspend (Tile) -> Unit)? = null,
+        margin: Boolean = true,
+    ): Batch = withContext(Dispatchers.IO) {
+        try {
+            if (!onlineLookup) return@withContext Batch()
+            loadBox(
+                context,
+                south,
+                north,
+                west,
+                east,
+                basemap = basemap,
+                mapKey = mapKey,
+                overlays = overlays,
+                onTile = onTile,
+                allowNetwork = PlaceLookup.online(context),
+                margin = margin,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Batch(problem = if (basemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE)
+        }
+    }
+
+    /**
+     * Tiles that touch the planned screen, same zoom. The screen itself is not fetched again.
+     * Cancelling this leaves a screen load running.
+     */
+    suspend fun loadTouching(
         context: Context,
         south: Double,
         north: Double,
@@ -131,6 +177,8 @@ object PathTiles {
                 overlays = overlays,
                 onTile = onTile,
                 allowNetwork = PlaceLookup.online(context),
+                screen = false,
+                margin = true,
             )
         } catch (e: CancellationException) {
             throw e
@@ -262,6 +310,8 @@ object PathTiles {
         overlays: Set<MapOverlay> = emptySet(),
         onTile: (suspend (Tile) -> Unit)? = null,
         allowNetwork: Boolean = true,
+        margin: Boolean = false,
+        screen: Boolean = true,
     ): Batch {
         val blocked = blockedKey(basemap, mapKey)
         if (blocked != null) return Batch(problem = blocked)
@@ -273,28 +323,19 @@ object PathTiles {
         val active = MapOverlay.ordered(overlays).filter { overlay ->
             overlaySource(plan.z, 0, 0, overlay.basemap.maxZoom, overlay.basemap.minZoom) != null
         }
-        val gate = Semaphore(4)
-        val built = coroutineScope {
-            plan.tiles.map { (x, y) ->
-                async(Dispatchers.IO) {
-                    val one = gate.withPermit {
-                        ensureActive()
-                        oneTile(context, basemap, mapKey, plan.z, x, y, active, allowNetwork)
-                    }
-                    ensureActive()
-                    if (one is Built.Ready) onTile?.invoke(one.tile)
-                    one
-                }
-            }.awaitAll()
-        }
-        val out = ArrayList<Tile>(built.size)
+        val out = ArrayList<Tile>(plan.tiles.size)
         var rejected = 0
         var missed = 0
-        for (one in built) {
-            when (one) {
-                is Built.Ready -> out += one.tile
-                Built.Rejected -> rejected++
-                Built.Missed -> missed++
+        if (screen) {
+            val built = fetchBuilt(
+                context, basemap, mapKey, plan.z, plan.tiles, active, allowNetwork, onTile,
+            )
+            for (one in built) {
+                when (one) {
+                    is Built.Ready -> out += one.tile
+                    Built.Rejected -> rejected++
+                    Built.Missed -> missed++
+                }
             }
         }
         val problem = when {
@@ -303,8 +344,124 @@ object PathTiles {
             out.isEmpty() && missed > 0 -> MapKeyProblem.FAILED
             else -> MapKeyProblem.NONE
         }
+        // Outside the 20-tile screen cap, so the picture does not get coarser.
+        if (margin && !forPrint) {
+            val around = adjacentTiles(plan.tiles, plan.z)
+            val extra = fetchBuilt(
+                context, basemap, mapKey, plan.z, around, active, allowNetwork, onTile,
+            )
+            for (one in extra) {
+                if (one is Built.Ready) out += one.tile
+            }
+        }
         trimTileFiles(File(context.filesDir, TILE_ROOT))
         return Batch(out, problem)
+    }
+
+    /** The screen pictures first. The caller stops the rest by cancelling this coroutine. */
+    private suspend fun fetchBuilt(
+        context: Context,
+        basemap: MapBasemap,
+        mapKey: String?,
+        z: Int,
+        cells: List<Pair<Int, Int>>,
+        active: List<MapOverlay>,
+        allowNetwork: Boolean,
+        onTile: (suspend (Tile) -> Unit)?,
+    ): List<Built> {
+        if (cells.isEmpty()) return emptyList()
+        val gate = Semaphore(4)
+        return coroutineScope {
+            cells.map { (x, y) ->
+                async(Dispatchers.IO) {
+                    val one = gate.withPermit {
+                        ensureActive()
+                        oneTile(context, basemap, mapKey, z, x, y, active, allowNetwork)
+                    }
+                    ensureActive()
+                    if (one is Built.Ready) onTile?.invoke(one.tile)
+                    one
+                }
+            }.awaitAll()
+        }
+    }
+
+    /**
+     * Tiles that touch [tiles], one step out, including corners. Same zoom.
+     * The world edge is left off. The screen set itself is not repeated.
+     */
+    internal fun adjacentTiles(tiles: List<Pair<Int, Int>>, z: Int): List<Pair<Int, Int>> {
+        if (tiles.isEmpty() || z !in 0..29) return emptyList()
+        val n = 1 shl z
+        var x0 = Int.MAX_VALUE
+        var x1 = Int.MIN_VALUE
+        var y0 = Int.MAX_VALUE
+        var y1 = Int.MIN_VALUE
+        for ((x, y) in tiles) {
+            if (x < x0) x0 = x
+            if (x > x1) x1 = x
+            if (y < y0) y0 = y
+            if (y > y1) y1 = y
+        }
+        if (x0 > x1 || y0 > y1) return emptyList()
+        val left = (x0 - 1).coerceAtLeast(0)
+        val right = (x1 + 1).coerceAtMost(n - 1)
+        val top = (y0 - 1).coerceAtLeast(0)
+        val bottom = (y1 + 1).coerceAtMost(n - 1)
+        val out = ArrayList<Pair<Int, Int>>()
+        for (x in left..right) {
+            for (y in top..bottom) {
+                if (x in x0..x1 && y in y0..y1) continue
+                out += x to y
+            }
+        }
+        return out
+    }
+
+    /**
+     * True when every tile of the second window is the first window or a tile that touches it.
+     * Same zoom. A jump past that ring, or another zoom, is false.
+     */
+    internal fun neighborhoodCovers(
+        south: Double,
+        north: Double,
+        west: Double,
+        east: Double,
+        nextSouth: Double,
+        nextNorth: Double,
+        nextWest: Double,
+        nextEast: Double,
+        basemap: MapBasemap = MapBasemap.OSM,
+    ): Boolean {
+        val zoom = plannedZoom(south, north, west, east, basemap = basemap)
+        val nextZoom = plannedZoom(nextSouth, nextNorth, nextWest, nextEast, basemap = basemap)
+        if (zoom < 0 || zoom != nextZoom) return false
+        val screen = screenTiles(south, north, west, east, basemap = basemap)
+        val next = screenTiles(nextSouth, nextNorth, nextWest, nextEast, basemap = basemap)
+        if (screen.isEmpty() || next.isEmpty()) return false
+        val near = HashSet<Pair<Int, Int>>(screen.size * 2)
+        near.addAll(screen)
+        near.addAll(adjacentTiles(screen, zoom))
+        if (!next.all { it in near }) return false
+        // A much smaller picture needs its own neighbors. A one-tile scroll does not.
+        val oldWide = screen.maxOf { it.first } - screen.minOf { it.first }
+        val nextWide = next.maxOf { it.first } - next.minOf { it.first }
+        val oldHigh = screen.maxOf { it.second } - screen.minOf { it.second }
+        val nextHigh = next.maxOf { it.second } - next.minOf { it.second }
+        return nextWide + 1 >= oldWide && nextHigh + 1 >= oldHigh
+    }
+
+    /** The tile indexes a screen would request. A print plan is separate. Empty when nothing is requested. */
+    internal fun screenTiles(
+        south: Double,
+        north: Double,
+        west: Double,
+        east: Double,
+        forPrint: Boolean = false,
+        basemap: MapBasemap = MapBasemap.OSM,
+    ): List<Pair<Int, Int>> = when (val planned = planFor(south, north, west, east, forPrint, basemap)) {
+        is Plan.Ready -> planned.plan.tiles
+        else -> emptyList()
     }
 
     private sealed class Built {
@@ -373,6 +530,44 @@ object PathTiles {
     }
 
     private data class TilePlan(val z: Int, val tiles: List<Pair<Int, Int>>, val key: String)
+
+    /**
+     * Longitude width of one tile at the zoom [planFor] would use.
+     * Null when that window has no screen plan.
+     */
+    internal fun longitudeSpan(
+        south: Double,
+        north: Double,
+        west: Double,
+        east: Double,
+        basemap: MapBasemap = MapBasemap.OSM,
+    ): Double? {
+        val zoom = plannedZoom(south, north, west, east, basemap = basemap)
+        if (zoom < 0) return null
+        return 360.0 / (1 shl zoom)
+    }
+
+    /**
+     * A tile already shown at [zoomSpan], inside the window or one window around it.
+     * Other zooms stay out of this set so a return to this zoom can put its own pictures back.
+     */
+    internal fun inShownNeighborhood(
+        tileWest: Double,
+        tileEast: Double,
+        tileSouth: Double,
+        tileNorth: Double,
+        south: Double,
+        north: Double,
+        west: Double,
+        east: Double,
+        zoomSpan: Double,
+    ): Boolean {
+        if (!sameTileZoom(tileEast - tileWest, zoomSpan)) return false
+        val lat = (north - south).coerceAtLeast(0.0)
+        val lon = (east - west).coerceAtLeast(0.0)
+        return tileNorth > south - lat && tileSouth < north + lat &&
+            tileEast > west - lon && tileWest < east + lon
+    }
 
     /** Zoom the PDF actually uses after the print cap. Screen callers leave [forPrint] false. */
     internal fun plannedZoom(

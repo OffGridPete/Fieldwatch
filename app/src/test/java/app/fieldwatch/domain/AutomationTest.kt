@@ -27,10 +27,41 @@ class AutomationTest {
         assertEquals(LogExportKind.LOG_CSV, Automation.format("  "))
         assertEquals(LogExportKind.LOG_JSONL, Automation.format("JSON lines"))
         assertEquals(LogExportKind.ATAK, Automation.format("atak"))
+        assertEquals(LogExportKind.COLLECTION, Automation.format("collection"))
         assertNull(Automation.format("pdf"))
         assertTrue(Automation.allowsLog(LogExportKind.GPX))
         assertTrue(!Automation.allowsLog(LogExportKind.GEOJSON))
         assertTrue(!Automation.allowsLog(LogExportKind.ATAK))
+        assertTrue(!Automation.allowsLog(LogExportKind.COLLECTION))
+    }
+
+    @Test
+    fun collectionExportSucceedsWithNoRadiosAndNoAddress() {
+        val bytes = AutomationExport.sitBytes(
+            kind = LogExportKind.COLLECTION,
+            devices = emptyList(),
+            path = emptyList(),
+            gnss = emptyList(),
+            fleets = emptyList(),
+            watchlist = emptyList(),
+            radios = LogExportRadios.BOTH,
+            versionName = "1.2.3",
+            deviceInfo = "",
+            now = 60_000L,
+            tag = "",
+            callsign = "",
+            sitName = "lot",
+            collection = listOf(
+                CollectionSpan(CollectionHealth.WIFI, CollectionHealth.WAITING_ON_ANDROID, "", 1_000L, 0L),
+            ),
+            startAt = 0L,
+            endAt = 60_000L,
+        )
+        val row = org.json.JSONObject(bytes.toString(Charsets.UTF_8).trim())
+        assertEquals(setOf("radio", "start", "end", "state", "reason"), row.keys().asSequence().toSet())
+        assertEquals("wifi", row.getString("radio"))
+        assertEquals("waiting_on_android", row.getString("state"))
+        assertEquals("", row.getString("reason"))
     }
 
     @Test

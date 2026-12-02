@@ -60,6 +60,8 @@ fun CandidatesScreen(
     demoMode: Boolean,
     onBack: () -> Unit,
     onCreate: (SignatureCandidate) -> Unit,
+    onShare: (String?) -> Unit,
+    onSave: (String?) -> Unit,
 ) {
     val ui by vm.candidates.collectAsStateWithLifecycle()
     Scaffold(
@@ -148,8 +150,38 @@ fun CandidatesScreen(
                             )
                         }
                     } else {
+                        item {
+                            Text(
+                                LanguageText.text("candidates.export.note"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Column(
+                                Modifier.fillMaxWidth().padding(top = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FieldwatchActionButton(
+                                    onClick = { onShare(null) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(LanguageText.text("candidates.share.all"))
+                                }
+                                FieldwatchActionButton(
+                                    onClick = { onSave(null) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(LanguageText.text("candidates.save.all"))
+                                }
+                            }
+                        }
                         items(report.families, key = { it.id }) { cand ->
-                            CandidateCard(cand, demoMode, onCreate)
+                            CandidateCard(
+                                cand,
+                                demoMode,
+                                onCreate,
+                                onShare = { onShare(cand.id) },
+                                onSave = { onSave(cand.id) },
+                            )
                         }
                     }
                 }
@@ -163,6 +195,8 @@ private fun CandidateCard(
     cand: SignatureCandidate,
     demoMode: Boolean,
     onCreate: (SignatureCandidate) -> Unit,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
 ) {
     val accent = Color(Palette.color(cand.colorIndex)).nightIf(LocalNightMode.current)
     Surface(
@@ -229,11 +263,20 @@ private fun CandidateCard(
                     modifier = Modifier.padding(start = 38.dp, top = 6.dp),
                 )
             }
-            Row(
+            Column(
                 Modifier.fillMaxWidth().padding(top = 10.dp),
-                horizontalArrangement = Arrangement.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FieldwatchActionButton(onClick = { onCreate(cand) }) {
+                FieldwatchActionButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
+                    Text(LanguageText.text("ui.share.label"))
+                }
+                FieldwatchActionButton(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
+                    Text(LanguageText.text("ui.save.sd.card.storage"))
+                }
+                FieldwatchActionButton(
+                    onClick = { onCreate(cand) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Icon(Icons.Outlined.GroupAdd, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(LanguageText.text("ui.create.signature"))

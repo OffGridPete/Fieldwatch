@@ -602,7 +602,7 @@ private fun RuleEditor(rule: MatchRule, onChange: (MatchRule) -> Unit, onDelete:
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
         when (rule.kind) {
-            RuleKind.OUI, RuleKind.MAC_PREFIX, RuleKind.NAME_CONTAINS, RuleKind.NAME_GLOB, RuleKind.SERVICE_UUID, RuleKind.VENDOR_IE_OUI -> {
+            RuleKind.OUI, RuleKind.MAC_PREFIX, RuleKind.NAME_CONTAINS, RuleKind.NAME_GLOB, RuleKind.SERVICE_UUID, RuleKind.VENDOR_IE_OUI, RuleKind.APPEARANCE -> {
                 FieldwatchOutlinedField(
                     rule.text,
                     { onChange(rule.copy(text = it)) },
@@ -670,6 +670,7 @@ private fun ruleKindLabel(kind: RuleKind): String = when (kind) {
     RuleKind.RADIO_KIND -> LanguageText.text("ui.radio.kind")
     RuleKind.HIDDEN_SSID -> LanguageText.text("rule.hidden.label")
     RuleKind.VENDOR_IE_OUI -> LanguageText.text("ui.vendor.ie.oui")
+    RuleKind.APPEARANCE -> LanguageText.text("ui.appearance.code")
 }
 
 private fun compactLine(

@@ -652,6 +652,41 @@ class TakPublishTest {
     }
 
     @Test
+    fun cellWarningPinIsWhereThePhoneWas() {
+        val episode = CellEpisode(
+            id = 7L,
+            kind = CellKind.NEW,
+            placeId = "place",
+            identity = CellIdentity(CellGen.LTE, "310260", 12345, 67890L),
+            pci = 12,
+            channel = 5230,
+        )
+        val remarks = CellCopy.takRemarks(episode)
+        assertTrue(remarks.startsWith("This phone connected to a cell it has not used in this location."))
+        assertTrue(remarks.contains("Fieldwatch cannot tell the cause. This can be ordinary work by the carrier."))
+        assertTrue(remarks.contains("Where this phone was. Not the tower."))
+        assertFalse(remarks.contains("Signal"))
+        assertFalse(remarks.contains("Timing advance"))
+        val pin = CotEvent.cellPinXml(
+            uid = TakInstall.cellUid("AB23", episode.id.toString()),
+            lat = 40.0,
+            lon = -74.0,
+            now = 1_000L,
+            staleMs = 3_600_000L,
+            callsign = CellCopy.takCallsign(episode.kind),
+            remarks = remarks,
+        )
+        assertEquals("FIELDWATCH-CELL-AB23-7", TakInstall.cellUid("AB23", "7"))
+        assertTrue(pin.contains("uid=\"FIELDWATCH-CELL-AB23-7\""))
+        assertTrue(pin.contains("type=\"b-m-p-s-m\""))
+        assertTrue(pin.contains("callsign=\"New cell\""))
+        assertTrue(pin.contains("Where this phone was. Not the tower."))
+        assertFalse(pin.contains("<ellipse"))
+        assertEquals("2G connection", CellCopy.takCallsign(CellKind.DROP2))
+        assertEquals("3G connection", CellCopy.takCallsign(CellKind.DROP3))
+    }
+
+    @Test
     fun gnssMarkIsAPinThenAnOvalHalfAsWide() {
         val startLat = 40.0
         val startLon = -74.0

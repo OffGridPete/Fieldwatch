@@ -856,6 +856,28 @@ object CellCopy {
         },
     )
 
+    fun takCallsign(kind: CellKind): String = when (kind) {
+        CellKind.NEW -> "New cell"
+        CellKind.DROP2 -> "2G connection"
+        CellKind.DROP3 -> "3G connection"
+    }
+
+    /** The dialog text, plus where the pin sits. Signal and timing advance stay off. */
+    fun takRemarks(episode: CellEpisode): String = buildString {
+        append(sentence(episode.kind))
+        val paragraph = body(episode.kind)
+        if (paragraph.isNotBlank()) {
+            append('\n')
+            append(paragraph)
+        }
+        val lines = details(episode)
+        if (lines.isNotBlank()) {
+            append('\n')
+            append(lines)
+        }
+        append("\nWhere this phone was. Not the tower.")
+    }
+
     fun details(episode: CellEpisode): String = buildString {
         line("cell.gen", episode.identity.gen.band())
         line("cell.network", episode.identity.plmn)

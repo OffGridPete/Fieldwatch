@@ -48,7 +48,7 @@ The bundled files start as an AI draft. Each file in this repo is kept complete 
 
 ## Bundled languages
 
-Match the phone's language, not the country. `fr` and `fr-CA` both use French. The default choice is to follow the phone. An explicit choice in Settings stays until the user changes it. An imported pack replaces the bundled language until it is removed. Remove then returns to the phone language when that language is bundled, and to English when it is not.
+Match the phone's language, not the country. `fr` and `fr-CA` both use French. `ja` and `ja-JP` both use Japanese. The default choice is to follow the phone. An explicit choice in Settings stays until the user changes it. An imported pack replaces the bundled language until it is removed. Remove then returns to the phone language when that language is bundled, and to English when it is not.
 
 | Language | Tags that select it |
 | --- | --- |
@@ -66,6 +66,7 @@ Match the phone's language, not the country. `fr` and `fr-CA` both use French. T
 | Hungarian | `hu` |
 | Icelandic | `is` |
 | Italian | `it` |
+| Japanese | `ja` |
 | Latvian | `lv` |
 | Lithuanian | `lt` |
 | Macedonian | `mk` |

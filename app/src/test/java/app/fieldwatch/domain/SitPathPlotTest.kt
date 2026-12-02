@@ -2007,4 +2007,156 @@ class SitPathPlotTest {
         assertEquals(other.x, turnedBack.x, 0.05f)
         assertEquals(other.y, turnedBack.y, 0.05f)
     }
+
+    @Test
+    fun aLongSitDrawsTheSectionOnScreen() {
+        val drive = longDrive()
+        val samples = drive.first
+        val park = drive.second
+        val model = SitPathPlot.Model(samples, emptyList(), 0.0, 0.0, "long")
+        val ground = SitPathPlot.ground(model)
+        val fitted = SitPathPlot.layout(model, 1080f, 1800f)!!
+        val light = SitPathPlot.prepare(ground, 1080f, 1800f, trace = false)!!
+        val cx = (fitted.pictureLeft + fitted.pictureRight) / 2f
+        val cy = (fitted.pictureTop + fitted.pictureBottom) / 2f
+        assertNull(light.screenWindow(1f, cx, cy, cx, cy, 0f))
+        assertFalse(light.lineLeavesPicture())
+        val closer = light.screenWindow(2f, cx, cy, cx, cy, 0f)
+        assertNotNull(closer)
+        val pictureW = fitted.pictureRight - fitted.pictureLeft
+        val pictureH = fitted.pictureBottom - fitted.pictureTop
+        assertTrue(closer!![2] - closer[0] < pictureW)
+        assertTrue(closer[3] - closer[1] < pictureH)
+        assertSectionMatches(fitted, light, closer)
+
+        val tight = floatArrayOf(
+            fitted.pictureLeft + pictureW * 0.42f,
+            fitted.pictureTop + pictureH * 0.42f,
+            fitted.pictureRight - pictureW * 0.42f,
+            fitted.pictureBottom - pictureH * 0.42f,
+        )
+        val tightLine = drawLine(light, tight, index = true)
+        assertTrue(tightLine.first.isNotEmpty())
+        assertTrue(tightLine.first.size * 4 < samples.size)
+        val hits = light.indexedSegments(tight[0], tight[1], tight[2], tight[3])
+        assertNotNull(hits)
+        assertTrue(hits!!.isNotEmpty())
+        assertTrue(hits.size * 3 < samples.size)
+        assertSectionMatches(fitted, light, tight)
+
+        val view = SitPathPlot.Viewport(park.lat, park.lon, 250f, 250f)
+        val full = SitPathPlot.layout(model, 1080f, 1800f, viewport = view)!!
+        val zoomed = SitPathPlot.prepare(ground, 1080f, 1800f, viewport = view, trace = false)!!
+        assertTrue(zoomed.lineLeavesPicture())
+        val zoomedLine = drawLine(zoomed, null, index = true)
+        assertTrue(zoomedLine.first.isNotEmpty())
+        assertTrue(zoomedLine.first.size * 5 < samples.size)
+        assertTrue(zoomedLine.second.isNotEmpty())
+        val zoomHits = zoomed.indexedSegments(
+            full.pictureLeft, full.pictureTop, full.pictureRight, full.pictureBottom,
+        )
+        assertNotNull(zoomHits)
+        assertTrue(zoomHits!!.size * 3 < samples.size)
+        assertSectionMatches(full, zoomed, null)
+    }
+
+    private fun assertSectionMatches(
+        full: SitPathPlot.Layout,
+        light: SitPathPlot.Prepared,
+        window: FloatArray?,
+    ) {
+        val left = window?.get(0) ?: full.pictureLeft
+        val top = window?.get(1) ?: full.pictureTop
+        val right = window?.get(2) ?: full.pictureRight
+        val bottom = window?.get(3) ?: full.pictureBottom
+        val indexed = drawLine(light, window, index = true)
+        val linear = drawLine(light, window, index = false)
+        assertSameSegments(linear.first, indexed.first)
+        assertSameSegments(linear.second, indexed.second)
+        assertSameSegments(clippedRuns(full.path, left, top, right, bottom), indexed.first)
+    }
+
+    private fun drawLine(
+        prepared: SitPathPlot.Prepared,
+        window: FloatArray?,
+        index: Boolean,
+    ): Pair<List<DrawnSeg>, List<DrawnSeg>> {
+        val blue = ArrayList<DrawnSeg>()
+        val green = ArrayList<DrawnSeg>()
+        prepared.stroke(
+            { x1, y1, x2, y2, join -> blue.add(DrawnSeg(x1, y1, x2, y2, join)) },
+            { x1, y1, x2, y2, join -> green.add(DrawnSeg(x1, y1, x2, y2, join)) },
+            window = window,
+            index = index,
+        )
+        return blue to green
+    }
+
+    private fun clippedRuns(
+        points: List<SitPathPlot.Pt>,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+    ): List<DrawnSeg> {
+        val out = ArrayList<DrawnSeg>()
+        for (run in SitPathPlot.clipPolyline(points, left, top, right, bottom)) {
+            for (i in 1 until run.size) {
+                val a = run[i - 1]
+                val b = run[i]
+                out.add(DrawnSeg(a.x, a.y, b.x, b.y, join = i > 1))
+            }
+        }
+        return out
+    }
+
+    private fun assertSameSegments(expect: List<DrawnSeg>, actual: List<DrawnSeg>) {
+        assertEquals(expect.size, actual.size)
+        for (i in expect.indices) {
+            assertEquals(expect[i].join, actual[i].join)
+            assertEquals(expect[i].x1, actual[i].x1, 0.001f)
+            assertEquals(expect[i].y1, actual[i].y1, 0.001f)
+            assertEquals(expect[i].x2, actual[i].x2, 0.001f)
+            assertEquals(expect[i].y2, actual[i].y2, 0.001f)
+        }
+    }
+
+    /** About 3,000 points, one hop that crosses a grid cell, and a stop in the middle. */
+    private fun longDrive(): Pair<List<GpsSample>, GpsSample> {
+        val samples = ArrayList<GpsSample>(3200)
+        var at = 0L
+        var lat = 36.0
+        var lon = -115.0
+        val dLat = 0.0000407
+        val dLon = 0.0000355
+        for (i in 0 until 1400) {
+            samples.add(GpsSample(at, lat, lon))
+            lat += dLat
+            lon += dLon
+            at += 1_000L
+        }
+        lat += 0.00452
+        at += 15_000L
+        samples.add(GpsSample(at, lat, lon))
+        val park = GpsSample(at, lat, lon)
+        for (i in 0 until 60) {
+            at += 1_000L
+            samples.add(GpsSample(at, lat, lon))
+        }
+        for (i in 0 until 1600) {
+            lat += dLat
+            lon += dLon
+            at += 1_000L
+            samples.add(GpsSample(at, lat, lon))
+        }
+        return samples to park
+    }
+
+    private data class DrawnSeg(
+        val x1: Float,
+        val y1: Float,
+        val x2: Float,
+        val y2: Float,
+        val join: Boolean,
+    )
 }

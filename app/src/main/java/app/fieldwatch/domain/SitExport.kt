@@ -162,10 +162,14 @@ object SitExport {
             .ifBlank { "sit" }
         val pick = ExportPick.slugOf(pickSlug)
         val body = if (pick.isBlank()) slug else "$slug-$pick"
-        val prefix = if (kind == LogExportKind.WIGLE) "fieldwatch-sit-wigle" else "fieldwatch-sit"
+        val prefix = when (kind) {
+            LogExportKind.WIGLE -> "fieldwatch-sit-wigle"
+            LogExportKind.COLLECTION -> "fieldwatch-sit-collection"
+            else -> "fieldwatch-sit"
+        }
         val ext = when (kind) {
             LogExportKind.LOG_CSV, LogExportKind.WIGLE -> "csv"
-            LogExportKind.LOG_JSONL -> "jsonl"
+            LogExportKind.LOG_JSONL, LogExportKind.COLLECTION -> "jsonl"
             LogExportKind.GPX -> "gpx"
             LogExportKind.KML -> "kml"
             LogExportKind.GEOJSON -> "geojson"
@@ -177,7 +181,7 @@ object SitExport {
     fun mime(kind: LogExportKind): String = when (kind) {
         LogExportKind.LOG_CSV, LogExportKind.WIGLE -> "text/csv"
         // application/json makes the save dialog append .json, so name.jsonl becomes name.jsonl.json.
-        LogExportKind.LOG_JSONL -> "application/x-ndjson"
+        LogExportKind.LOG_JSONL, LogExportKind.COLLECTION -> "application/x-ndjson"
         LogExportKind.GPX, LogExportKind.KML, LogExportKind.GEOJSON -> GeoExport.formatOf(kind)!!.mime
         LogExportKind.ATAK -> "application/zip"
     }
@@ -190,6 +194,7 @@ object SitExport {
         LogExportKind.GEOJSON -> "Fieldwatch sit $sitName (GeoJSON)"
         LogExportKind.WIGLE -> "Fieldwatch sit $sitName (WiGLE CSV)"
         LogExportKind.ATAK -> "Fieldwatch sit $sitName (ATAK)"
+        LogExportKind.COLLECTION -> "Fieldwatch sit $sitName (Collection)"
     }
 
     fun emptyHint(kind: LogExportKind, radios: LogExportRadios): String {
@@ -202,6 +207,7 @@ object SitExport {
             LogExportKind.LOG_CSV, LogExportKind.LOG_JSONL -> "No $which in this sit."
             LogExportKind.ATAK ->
                 "Nothing to map in this sit. Tag detections with GPS, or keep a radio that advertised a position."
+            LogExportKind.COLLECTION -> "No collection lines in this window."
             else -> "No GPS-tagged $which in this sit. Settings → Tag detections with GPS."
         }
     }

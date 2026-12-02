@@ -40,8 +40,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
@@ -254,8 +256,9 @@ fun SitPathCanvas(
     val motion = rememberCourseMotion(appliedCourse, boxSize.width.toFloat(), boxSize.height.toFloat())
     val gesture = remember { LiveGesture() }
     val camerasShown = onCycleCameras != null && camerasReady
-    // Reports keeps the line it already drew and only slides it. The live map lays
-    // the line out again as the view moves, which is how that map worked before.
+    // Reports keeps that layout and slides it. A long sit draws the section on
+    // screen while the finger is down. The live map lays the line out again as
+    // the view moves, which is how that map worked before.
     val pathFrame = if (recordCameras) {
         reportsPathFrame(model, boxSize, viewport, appliedCourse, followHalfM, gesture, motion.padPx.floatValue)
     } else {
@@ -1324,8 +1327,10 @@ private fun livePathFrame(
 }
 
 /**
- * Reports → Path. The line stays the one already drawn until the finger lifts.
- * A finger-down rebuild is what made a long sit hitch.
+ * Reports → Path. The line stays in the layout already drawn until the finger lifts.
+ * A long sit draws the section on screen, in that same layout, while the finger moves.
+ * Letting go lays the settled view out again, with the caps on the picture edge.
+ * A finger-down rebuild of the whole line is what made a long sit hitch.
  */
 @Composable
 private fun reportsPathFrame(
@@ -1340,6 +1345,8 @@ private fun reportsPathFrame(
     val dragging = gesture.finger
     val strokePad = max(motionPad, if (dragging) gesture.padPx.floatValue else 0f)
     var picture by remember { mutableStateOf<StrokedPath?>(null) }
+    var section by remember { mutableStateOf<WindowLine?>(null) }
+    val groundHold = remember { GroundHold() }
     LaunchedEffect(
         model.samples,
         model.dots,
@@ -1366,6 +1373,8 @@ private fun reportsPathFrame(
         val current = picture
         if (dragging) {
             if (current == null || current.pad == pad) return@LaunchedEffect
+            // A fitted line is already the whole drive. Padding it adds nothing.
+            if (!current.prepared.lineLeavesPicture()) return@LaunchedEffect
             val paths = restroke(current.prepared, pad) ?: return@LaunchedEffect
             if (!isActive || picture?.prepared !== current.prepared) return@LaunchedEffect
             picture = current.copy(blue = paths.first, green = paths.second, pad = pad)
@@ -1380,9 +1389,18 @@ private fun reportsPathFrame(
             picture = current.copy(blue = paths.first, green = paths.second, pad = pad)
             return@LaunchedEffect
         }
-        val prepared = try {
+        val reused = if (
+            groundHold.samples === samples &&
+            groundHold.dots === dots &&
+            groundHold.frames === frames
+        ) {
+            groundHold.ground
+        } else {
+            null
+        }
+        val built = try {
             withContext(Dispatchers.Default) {
-                val ground = SitPathPlot.ground(
+                val ground = reused ?: SitPathPlot.ground(
                     SitPathPlot.Model(
                         samples = samples,
                         dots = dots,
@@ -1393,7 +1411,7 @@ private fun reportsPathFrame(
                         minHalfSpanM = minHalf,
                     ),
                 )
-                SitPathPlot.prepare(
+                ground to SitPathPlot.prepare(
                     ground,
                     width.toFloat(),
                     height.toFloat(),
@@ -1409,13 +1427,22 @@ private fun reportsPathFrame(
         } catch (_: Exception) {
             return@LaunchedEffect
         }
+        if (reused == null) {
+            groundHold.samples = samples
+            groundHold.dots = dots
+            groundHold.frames = frames
+            groundHold.ground = built.first
+        }
         if (!isActive || gesture.finger) return@LaunchedEffect
+        val prepared = built.second
         if (prepared == null) {
+            section = null
             picture = null
             return@LaunchedEffect
         }
         val paths = restroke(prepared, pad) ?: return@LaunchedEffect
         if (!isActive || gesture.finger) return@LaunchedEffect
+        section = null
         picture = StrokedPath(
             prepared = prepared,
             blue = paths.first,
@@ -1432,7 +1459,64 @@ private fun reportsPathFrame(
             pad = pad,
         )
     }
-    return PathFrame(picture?.prepared, picture?.blue, picture?.green, picture?.viewport)
+    LaunchedEffect(dragging) {
+        if (!dragging) return@LaunchedEffect
+        var lastScale = Float.NaN
+        var lastWindow: FloatArray? = null
+        while (isActive && gesture.finger) {
+            val rev = gesture.shift.revision.intValue
+            val prepared = picture?.prepared
+            if (prepared != null) {
+                val shift = gesture.shift
+                val window = prepared.screenWindow(
+                    shift.scale,
+                    shift.originX,
+                    shift.originY,
+                    shift.centerX,
+                    shift.centerY,
+                    0f,
+                )
+                if (window == null) {
+                    if (section != null) section = null
+                    lastWindow = null
+                    lastScale = Float.NaN
+                } else if (sectionMoved(lastWindow, lastScale, window, shift.scale)) {
+                    val paths = restroke(prepared, 0f, window)
+                    val still = picture?.prepared
+                    if (
+                        isActive && paths != null && still === prepared &&
+                        (gesture.finger || gesture.pending != null)
+                    ) {
+                        section = WindowLine(prepared, paths.first, paths.second)
+                        lastWindow = window
+                        lastScale = shift.scale
+                    }
+                }
+            }
+            snapshotFlow { gesture.shift.revision.intValue }.first { it != rev }
+        }
+    }
+    val shown = section?.takeIf {
+        it.prepared === picture?.prepared && (dragging || gesture.pending != null)
+    }
+    return PathFrame(
+        picture?.prepared,
+        shown?.blue ?: picture?.blue,
+        shown?.green ?: picture?.green,
+        picture?.viewport,
+    )
+}
+
+/** The section has moved enough that the piece on screen should be drawn again. */
+private fun sectionMoved(prev: FloatArray?, prevScale: Float, next: FloatArray, scale: Float): Boolean {
+    if (prev == null || !prevScale.isFinite() || prevScale <= 0f || !scale.isFinite() || scale <= 0f) return true
+    val ratio = if (prevScale > scale) prevScale / scale else scale / prevScale
+    if (ratio > 1.15f) return true
+    val w = (prev[2] - prev[0]).coerceAtLeast(1f)
+    val h = (prev[3] - prev[1]).coerceAtLeast(1f)
+    val dx = abs((next[0] + next[2]) - (prev[0] + prev[2])) * 0.5f
+    val dy = abs((next[1] + next[3]) - (prev[1] + prev[3])) * 0.5f
+    return dx > w * 0.14f || dy > h * 0.14f
 }
 
 private fun shiftPastMargin(lay: SitPathPlot.Layout, shift: PictureShift): Boolean {
@@ -1613,6 +1697,20 @@ private fun discColor(dot: SitPathPlot.Dot, night: Boolean): Color {
     return raw.nightIf(night)
 }
 
+private class GroundHold {
+    var samples: List<GpsSample>? = null
+    var dots: List<SitPathPlot.Dot>? = null
+    var frames: List<GpsSample>? = null
+    var ground: SitPathPlot.Ground? = null
+}
+
+/** The on-screen piece of a long sit, in the layout the finger is sliding. */
+private class WindowLine(
+    val prepared: SitPathPlot.Prepared,
+    val blue: Path,
+    val green: Path,
+)
+
 private data class StrokedPath(
     val prepared: SitPathPlot.Prepared,
     val blue: Path,
@@ -1652,12 +1750,16 @@ private data class StrokedPath(
 
 private fun sameCourse(a: Double, b: Double): Boolean = a == b || (a.isNaN() && b.isNaN())
 
-private suspend fun restroke(prepared: SitPathPlot.Prepared, pad: Float): Pair<Path, Path>? {
+private suspend fun restroke(
+    prepared: SitPathPlot.Prepared,
+    pad: Float,
+    window: FloatArray? = null,
+): Pair<Path, Path>? {
     return try {
         withContext(Dispatchers.Default) {
             val blue = Path()
             val green = Path()
-            prepared.stroke(PathDrive(blue), PathDrive(green), pad)
+            prepared.stroke(PathDrive(blue), PathDrive(green), pad, window, index = true)
             blue to green
         }
     } catch (e: CancellationException) {

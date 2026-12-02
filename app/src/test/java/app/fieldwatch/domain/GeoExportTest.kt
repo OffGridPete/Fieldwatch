@@ -3,6 +3,7 @@ package app.fieldwatch.domain
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -299,5 +300,17 @@ class GeoExportTest {
         assertTrue(gpx.contains("<name>&lt;hidden&gt; EE21</name>"))
         assertTrue(gpx.contains("<name>&lt;hidden&gt; EE22</name>"))
         assertTrue(gpx.contains("<name>Fieldwatch</name>"))
+    }
+
+    @Test
+    fun collectionIsNotAMapFile() {
+        assertNull(GeoExport.formatOf(LogExportKind.COLLECTION))
+        assertNull(GeoExport.formatOf(LogExportKind.ATAK))
+        assertNull(GeoExport.formatOf(LogExportKind.LOG_CSV))
+        assertNull(GeoExport.formatOf(LogExportKind.LOG_JSONL))
+        assertEquals(GeoExport.Format.GPX, GeoExport.formatOf(LogExportKind.GPX))
+        assertEquals(GeoExport.Format.KML, GeoExport.formatOf(LogExportKind.KML))
+        assertEquals(GeoExport.Format.WIGLE, GeoExport.formatOf(LogExportKind.WIGLE))
+        assertEquals(GeoExport.Format.GEOJSON, GeoExport.formatOf(LogExportKind.GEOJSON))
     }
 }

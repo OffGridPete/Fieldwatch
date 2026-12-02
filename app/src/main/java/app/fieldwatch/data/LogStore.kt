@@ -12,6 +12,7 @@ import app.fieldwatch.domain.SitExport
 import app.fieldwatch.domain.LogRadio
 import app.fieldwatch.domain.LogReplay
 import app.fieldwatch.domain.MacUtil
+import app.fieldwatch.domain.RadioFacts
 import app.fieldwatch.domain.Sighting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -60,11 +61,11 @@ class LogStore(context: Context) {
         enabled = loggingOn
     }
 
-    suspend fun append(device: Sighting, fleets: List<Fleet>): Long {
+    suspend fun append(device: Sighting, fleets: List<Fleet>, heard: RadioFacts): Long {
         if (!enabled || paused.get()) return lines
         val gen = generation.get()
         val names = fleets.filter { it.id in device.fleetIds }.joinToString("+") { it.name }
-        val row = jsonLine(device, names)
+        val row = jsonLine(device, names, heard)
         return mutex.withLock {
             if (paused.get() || generation.get() != gen) return@withLock lines
             withContext(Dispatchers.IO) {
@@ -292,7 +293,7 @@ class LogStore(context: Context) {
         if (next.exists()) next.delete()
     }
 
-    private fun csvLine(device: Sighting, names: String): String {
+    private fun csvLine(device: Sighting, names: String, heard: RadioFacts): String {
         fun esc(v: String) = CsvCells.plain(v)
         return listOf(
             device.lastSeen.toString(),
@@ -317,10 +318,10 @@ class LogStore(context: Context) {
             device.longitude?.let { String.format(Locale.US, "%.6f", it) }.orEmpty(),
             device.vendorIeOuis.take(8).joinToString("|") { MacUtil.normalize(it) },
             LogReplay.manufacturerField(device.manufacturerDataHex),
-        ).joinToString(",") + "\n"
+        ).plus(LogReplay.advertisementCsvCells(heard)).joinToString(",") + "\n"
     }
 
-    private fun jsonLine(device: Sighting, names: String): String {
+    private fun jsonLine(device: Sighting, names: String, heard: RadioFacts): String {
         val obj = JSONObject()
             .put("ts", device.lastSeen)
             .put("iso", iso.format(Date(device.lastSeen)))
@@ -342,12 +343,13 @@ class LogStore(context: Context) {
             .put("hidden", device.hiddenSsid)
             .put("lat", device.latitude ?: JSONObject.NULL)
             .put("lon", device.longitude ?: JSONObject.NULL)
+        LogReplay.putAdvertisement(obj, heard)
         return obj.toString() + "\n"
     }
 
     companion object {
         private const val CSV_HEADER =
-            "timestamp,iso,kind,mac,name,rssi,channel,freq,oui,vendor,fleets,mfg,uuids,flags,raw,lat,lon,vendor_ie,mfg_hex\n"
+            "timestamp,iso,kind,mac,name,rssi,channel,freq,oui,vendor,fleets,mfg,uuids,flags,raw,lat,lon,vendor_ie,mfg_hex,adv_sid,adv_type,adv_data,adv_phy,adv_phy2,adv_connectable,adv_tx,adv_periodic,adv_elapsed_ns,adv_record,adv_periodic_raw\n"
 
         private fun skipCsvHeader(input: java.io.BufferedInputStream) {
             input.mark(512)

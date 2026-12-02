@@ -19,6 +19,7 @@ enum class LogExportKind(val titleKey: String, val sitOnly: Boolean = false) {
     GEOJSON("export.geojson", sitOnly = true),
     WIGLE("export.wigle"),
     ATAK("export.atak", sitOnly = true),
+    COLLECTION("export.collection", sitOnly = true),
     ;
 
     fun label(): String = LanguageText.text(titleKey)
@@ -60,7 +61,7 @@ object GeoExport {
     }
 
     fun formatOf(kind: LogExportKind): Format? = when (kind) {
-        LogExportKind.LOG_CSV, LogExportKind.LOG_JSONL, LogExportKind.ATAK -> null
+        LogExportKind.LOG_CSV, LogExportKind.LOG_JSONL, LogExportKind.ATAK, LogExportKind.COLLECTION -> null
         LogExportKind.GPX -> Format.GPX
         LogExportKind.KML -> Format.KML
         LogExportKind.GEOJSON -> Format.GEOJSON

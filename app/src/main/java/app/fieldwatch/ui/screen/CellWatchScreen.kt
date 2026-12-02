@@ -253,6 +253,11 @@ fun CellAlertDialog(vm: FieldwatchViewModel) {
         text = { NoticeBody(CellCopy.body(episode.kind), details) },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
+                if (ui.settings.takEnabled && !ui.settings.demoMode) {
+                    TextButton(onClick = { vm.sendCellToTak(episode.id) }) {
+                        Text(LanguageText.text("ui.cell.send.tak"))
+                    }
+                }
                 TextButton(onClick = { vm.learnCell(episode.id) }) {
                     Text(LanguageText.text("cell.learn"))
                 }

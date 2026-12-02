@@ -28,21 +28,34 @@ object BleAdParser {
             result.txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT }
         } else null
         val interval = parsed.advertisingIntervalMs
-        val periodic = if (Build.VERSION.SDK_INT >= 26) {
-            val raw = result.periodicAdvertisingInterval
-            if (raw > 0) raw * 1.25 else null
-        } else null
+        val periodicRaw = if (Build.VERSION.SDK_INT >= 26) {
+            result.periodicAdvertisingInterval.takeIf { it > 0 }
+        } else {
+            null
+        }
+        val periodic = periodicRaw?.times(1.25)
         val deviceClass = parsed.deviceClass ?: result.device?.bluetoothClass?.let { btClass24(it) }
         return RadioFacts(
             txPowerDbm = txScan ?: txAdv,
+            scanTxPowerDbm = txScan,
             advFlags = flags,
             appearance = parsed.appearance,
             addressType = addressTypeOf(result.device),
             advertisingIntervalMs = interval,
             periodicIntervalMs = periodic,
+            periodicIntervalRaw = periodicRaw,
+            elapsedNs = if (Build.VERSION.SDK_INT >= 26) result.timestampNanos.toString() else null,
+            scanRecordPresent = record != null,
             connectable = if (Build.VERSION.SDK_INT >= 26) result.isConnectable else null,
             primaryPhy = if (Build.VERSION.SDK_INT >= 26) phyName(result.primaryPhy) else null,
             secondaryPhy = if (Build.VERSION.SDK_INT >= 26) phyName(result.secondaryPhy) else null,
+            advertisingSid = if (Build.VERSION.SDK_INT >= 26) advertisingSid(result.advertisingSid) else null,
+            legacyAdvertising = if (Build.VERSION.SDK_INT >= 26) result.isLegacy else null,
+            advertisementCutShort = if (Build.VERSION.SDK_INT >= 26) {
+                advertisementCutShort(result.dataStatus)
+            } else {
+                null
+            },
             deviceClass = deviceClass,
             mfgRecords = mfg,
             serviceData = serviceData,
@@ -233,8 +246,19 @@ object BleAdParser {
         return (device and 0x1FFC) or service
     }
 
-    private fun phyName(phy: Int): String? = when (phy) {
-        ScanResult.PHY_UNUSED -> null
+    /** [ScanResult.SID_NOT_PRESENT] is absent. 0 is a real advertising set. */
+    internal fun advertisingSid(raw: Int): Int? =
+        if (raw == ScanResult.SID_NOT_PRESENT) null else raw
+
+    /** Complete is false. [ScanResult.DATA_TRUNCATED] is true. Any other status is unknown. */
+    internal fun advertisementCutShort(status: Int): Boolean? = when (status) {
+        ScanResult.DATA_COMPLETE -> false
+        ScanResult.DATA_TRUNCATED -> true
+        else -> null
+    }
+
+    internal fun phyName(phy: Int): String? = when (phy) {
+        ScanResult.PHY_UNUSED -> RadioFacts.PHY_UNUSED
         1 -> "LE 1M"
         2 -> "LE 2M"
         3 -> "LE Coded"

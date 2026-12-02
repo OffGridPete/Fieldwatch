@@ -3,7 +3,7 @@
     "formatVersion": 1,
     "exportedAt": "",
     "appVersion": "stock",
-    "catalogVersion": 130,
+    "catalogVersion": 141,
     "publisher": "fieldwatch",
     "fleets": [
         {
@@ -891,6 +891,56 @@
             "attentionNote": "Sierra Wireless AirLink vehicle gateway. Common in US police and public-safety fleets; also commercial fleet. Hidden or renamed SSIDs still hit on the Sierra Wireless IEEE OUI. Pattern match, not that agency or that car. Look with your eyes.",
             "builtIn": true,
             "kind": "LAW_ENFORCEMENT",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-airtag",
+            "name": "AirTag / Find My",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 4,
+            "rules": [
+                {
+                    "kind": "NAME_CONTAINS",
+                    "text": "AirTag",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": null,
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_CONTAINS",
+                    "text": "Find My",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": null,
+                    "enabled": true
+                },
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 76,
+                    "dataPrefixHex": "12",
+                    "radio": null,
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "FD44",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": null,
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Apple AirTag or Find My accessory. iPhones also send Find My so they can be located — that stays on Apple Device unless the name is AirTag. Addresses rotate.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "FINDER",
             "publisher": "fieldwatch"
         },
         {
@@ -9675,13 +9725,21 @@
                     "dataPrefixHex": "",
                     "radio": "WIFI",
                     "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "RJ-4230B_*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Brother printer. The Wi-Fi name is DIRECT-, two characters, then MFC-.",
+            "notes": "Brother printer. The Wi-Fi name is DIRECT-, two characters, then MFC-. A Bluetooth name that starts with RJ-4230B_ is a RuggedJet printer.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
@@ -21360,6 +21418,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-contixo-f22",
+            "name": "Contixo F22",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 1,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Contixo-F22-*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Contixo F22 toy camera drone. The Wi-Fi name starts with Contixo-F22-. It is on while the drone is powered. This phone does not hear the video.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "DRONE",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-coros",
             "name": "COROS",
             "enabled": true,
@@ -22987,13 +23071,21 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "SmartBT iPlug*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Dual Electronics car stereo. The Bluetooth name starts with Dual iPlug.",
+            "notes": "Dual Electronics car stereo. The Bluetooth name starts with Dual iPlug or SmartBT iPlug.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "VEHICLE",
@@ -24847,6 +24939,14 @@
                     "enabled": true
                 },
                 {
+                    "kind": "SERVICE_UUID",
+                    "text": "FE9A",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": null,
+                    "enabled": true
+                },
+                {
                     "kind": "NAME_CONTAINS",
                     "text": "Estimote",
                     "companyId": 0,
@@ -24867,7 +24967,7 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Store or venue location beacon / sticker. Decoded fields can show Nearable vs telemetry.",
+            "notes": "Store or venue location beacon / sticker. Decoded fields can show Nearable vs telemetry. A beacon that advertises service FE9A matches too.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "BEACON",
@@ -26028,56 +26128,6 @@
             "publisher": "fieldwatch"
         },
         {
-            "id": "fleet-airtag",
-            "name": "Find My (AirTag or other Apple)",
-            "enabled": true,
-            "matchAny": true,
-            "colorIndex": 4,
-            "rules": [
-                {
-                    "kind": "NAME_CONTAINS",
-                    "text": "AirTag",
-                    "companyId": 0,
-                    "dataPrefixHex": "",
-                    "radio": null,
-                    "enabled": true
-                },
-                {
-                    "kind": "NAME_CONTAINS",
-                    "text": "Find My",
-                    "companyId": 0,
-                    "dataPrefixHex": "",
-                    "radio": null,
-                    "enabled": true
-                },
-                {
-                    "kind": "MANUFACTURER_DATA",
-                    "text": "",
-                    "companyId": 76,
-                    "dataPrefixHex": "12",
-                    "radio": null,
-                    "enabled": true
-                },
-                {
-                    "kind": "SERVICE_UUID",
-                    "text": "FD44",
-                    "companyId": 0,
-                    "dataPrefixHex": "",
-                    "radio": null,
-                    "enabled": true
-                }
-            ],
-            "minPeers": 0,
-            "peerWindowSec": 60,
-            "clusterByOui": false,
-            "sequentialMac": false,
-            "notes": "Apple AirTag or Find My accessory. iPhones also send Find My so they can be located — that stays on Apple Device unless the name is AirTag. Addresses rotate.",
-            "attentionNote": "",
-            "builtIn": true,
-            "kind": "FINDER",
-            "publisher": "fieldwatch"
-        },
-        {
             "id": "fleet-fitbit",
             "name": "Fitbit",
             "enabled": true,
@@ -26989,6 +27039,32 @@
             "attentionNote": "Genetec AutoVu is municipal / parking ALPR — reads plates at lots and roadside. Name-only when advertised. Pattern match, not that camera. Look with your eyes.",
             "builtIn": true,
             "kind": "SURVEILLANCE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-gentex",
+            "name": "Gentex",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "HomeLink Mirror",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Gentex connected mirror. The Bluetooth name is HomeLink Mirror.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "VEHICLE",
             "publisher": "fieldwatch"
         },
         {
@@ -28010,6 +28086,14 @@
                 },
                 {
                     "kind": "NAME_GLOB",
+                    "text": "GV5111*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
                     "text": "GVH5*",
                     "companyId": 0,
                     "dataPrefixHex": "",
@@ -28037,7 +28121,7 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Govee light or hygrometer. Lights usually only send a name; hygrometers can decode temp / humidity / battery below.",
+            "notes": "Govee light or hygrometer. Lights usually only send a name; hygrometers can decode temp / humidity / battery below. A Bluetooth name that starts with GV5111 is a hygrometer.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
@@ -28937,6 +29021,40 @@
             "attentionNote": "Hayden AI cameras ride on buses and city vehicles — video and plates. Name-only when advertised. LTE-only units will not appear. Pattern match, not that camera. Look with your eyes.",
             "builtIn": true,
             "kind": "SURVEILLANCE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-hearing-aid",
+            "name": "Hearing aid",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 8,
+            "rules": [
+                {
+                    "kind": "APPEARANCE",
+                    "text": "0A40",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "1854",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Hearing aid. The appearance value says hearing aid. The Hearing Access service counts too. Pattern match, not a person.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HEALTH",
             "publisher": "fieldwatch"
         },
         {
@@ -47623,13 +47741,21 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Power Glow 300_Ble",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "ION Audio speaker. The Bluetooth name starts with Total PA and a space.",
+            "notes": "ION Audio speaker. The Bluetooth name starts with Total PA and a space, or it is Power Glow 300_Ble.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "AUDIO",
@@ -47897,6 +48023,32 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "VEHICLE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-johnson-controls",
+            "name": "Johnson Controls",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "JCI-SE-*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Johnson Controls rooftop controller. The Bluetooth name starts with JCI-SE-. The company id is not the rule.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
             "publisher": "fieldwatch"
         },
         {
@@ -48835,6 +48987,30 @@
                     "enabled": true
                 },
                 {
+                    "kind": "NAME_GLOB",
+                    "text": "Linksys*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "linksys*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_CONTAINS",
+                    "text": "Linksys",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
                     "kind": "OUI",
                     "text": "00:04:5A",
                     "companyId": 0,
@@ -49063,7 +49239,7 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Linksys or Velop home mesh. Some Velop units use Belkin boards.",
+            "notes": "Linksys or Velop home mesh. Some Velop units use Belkin boards. A Bluetooth name Linksys is the setup beacon.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "ISP",
@@ -49598,6 +49774,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-martinlogan",
+            "name": "MartinLogan",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 5,
+            "rules": [
+                {
+                    "kind": "NAME_CONTAINS",
+                    "text": "Dynamo 1100X",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "MartinLogan subwoofer. The Bluetooth name contains Dynamo 1100X.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "AUDIO",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-master-lock",
             "name": "Master Lock",
             "enabled": true,
@@ -49663,6 +49865,40 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-mxt144",
+            "name": "Maxtrack MXT-144",
+            "enabled": true,
+            "matchAny": false,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "MXT-144???????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "OUI",
+                    "text": "44:34:8F",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Maxtrack vehicle tracker. The Bluetooth name is MXT-144 plus seven characters, and the address starts with 44:34:8F. Both are required.",
+            "attentionNote": "Maxtrack vehicle fleet management tracker. Fixed ID, so the same unit is recognizable across sessions. A match means this name pattern was heard, not who owns the vehicle. Follow local laws.",
+            "builtIn": true,
+            "kind": "VEHICLE",
             "publisher": "fieldwatch"
         },
         {
@@ -50366,7 +50602,7 @@
                 },
                 {
                     "kind": "SERVICE_UUID",
-                    "text": "6ba1b218",
+                    "text": "6BA1B218-15A8-461F-9FA8-5DCAE273EAFD",
                     "companyId": 0,
                     "dataPrefixHex": "",
                     "radio": null,
@@ -50377,7 +50613,7 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Meshtastic LoRa mesh node. Off-grid text/location radios, not cellular.",
+            "notes": "Meshtastic LoRa mesh node. Off-grid text/location radios, not cellular. A renamed node matches service UUID 6BA1B218-15A8-461F-9FA8-5DCAE273EAFD.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "MESH",
@@ -51041,6 +51277,40 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "ISP",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-monster",
+            "name": "Monster",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 5,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "RR270 APP",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "SBA36G APP",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Monster speaker. The Bluetooth name is RR270 APP or SBA36G APP.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "AUDIO",
             "publisher": "fieldwatch"
         },
         {
@@ -53540,6 +53810,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-pacific-track",
+            "name": "Pacific Track",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "PT30_????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Pacific Track electronic logging device. The Bluetooth name is PT30_ plus four characters. The address is not the rule.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "VEHICLE",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-panasonic-ipro",
             "name": "Panasonic i-PRO",
             "enabled": true,
@@ -54121,6 +54417,40 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-phonak",
+            "name": "Phonak",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 8,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "R-Phonak hearing aid",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "L-Phonak hearing aid",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Phonak hearing aid. The default Bluetooth name is R-Phonak hearing aid or L-Phonak hearing aid. Only sent while the aid accepts new devices. A renamed aid does not match. Pattern match, not a person.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HEALTH",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-phone-hotspot",
             "name": "Phone hotspot",
             "enabled": true,
@@ -54518,6 +54848,40 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "WEARABLE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-polara",
+            "name": "Polara",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "60054001-F97C-C5A3-9941-1C799C307DDF",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": null,
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "5EE1B93C-3DF6-11E4-9D9F-164230D1DF67",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": null,
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Polara pedestrian push button. It matches either service from the capture. The intersection name is not the rule.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "OTHER",
             "publisher": "fieldwatch"
         },
         {
@@ -61503,6 +61867,14 @@
                     "enabled": true
                 },
                 {
+                    "kind": "SERVICE_UUID",
+                    "text": "FCE5",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": null,
+                    "enabled": true
+                },
+                {
                     "kind": "NAME_CONTAINS",
                     "text": "Samsara",
                     "companyId": 0,
@@ -61547,7 +61919,7 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Samsara fleet tracker or vehicle Wi-Fi. Truck / van telematics, adjacent to Motive.",
+            "notes": "Samsara fleet tracker or vehicle Wi-Fi. Truck / van telematics, adjacent to Motive. Service FCE5 matches. The address stays a Wi-Fi rule.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "VEHICLE",
@@ -61972,6 +62344,32 @@
             "clusterByOui": false,
             "sequentialMac": false,
             "notes": "Schrader aftermarket BLE TPMS (AirCheck, trailer, RV). Not the 315/433 MHz factory stems.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "VEHICLE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-segway-ninebot",
+            "name": "Segway-Ninebot",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "NBScooter*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Segway-Ninebot scooter. The Bluetooth name starts with NBScooter.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "VEHICLE",
@@ -62557,13 +62955,21 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "DIME 360-BLE",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Skullcandy speaker or earbuds. The Bluetooth name starts with Skullcandy, or with SKDY followed by a space, or it is Crusher Evo or SMOKIN' BUDS 360-BLE. A Crusher Evo that also advertises a Tile service stays on Tile too.",
+            "notes": "Skullcandy speaker or earbuds. The Bluetooth name starts with Skullcandy, or with SKDY followed by a space, or it is Crusher Evo, SMOKIN' BUDS 360-BLE, or DIME 360-BLE. A Crusher Evo that also advertises a Tile service stays on Tile too.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "AUDIO",
@@ -63221,6 +63627,32 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-starkey",
+            "name": "Starkey",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 8,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 186,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Starkey hearing aid. The company id is Starkey's. Pattern match, not a person.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HEALTH",
             "publisher": "fieldwatch"
         },
         {
@@ -67046,6 +67478,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-tribit",
+            "name": "Tribit",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 5,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "LE_Tribit StormBox Blast",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Tribit speaker. The Bluetooth name is LE_Tribit StormBox Blast.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "AUDIO",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-trimble",
             "name": "Trimble",
             "enabled": true,
@@ -67497,13 +67955,21 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "airFiber 60 LR *",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "UniFi / Ubiquiti name on Wi-Fi or BLE, including a U6- or UXG model name. A setup Wi-Fi name that starts with UDM Setup is a Dream Machine. The exact Bluetooth name UDM is a Dream Machine. A Bluetooth name that starts with AP-UBWAPM- is a Wave AP Micro. Prefer UniFi AP for BSSID hits. Instant cameras stay on UniFi Protect.",
+            "notes": "UniFi / Ubiquiti name on Wi-Fi or BLE, including a U6- or UXG model name. A setup Wi-Fi name that starts with UDM Setup is a Dream Machine. The exact Bluetooth name UDM is a Dream Machine. A Bluetooth name that starts with AP-UBWAPM- is a Wave AP Micro. A Bluetooth name that starts with airFiber 60 LR is an airFiber radio. Prefer UniFi AP for BSSID hits. Instant cameras stay on UniFi Protect.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "ISP",
@@ -70383,6 +70849,32 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "AUDIO",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-yamaha-ccu",
+            "name": "Yamaha CCU",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "YSCCU_*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Yamaha motorcycle communication unit. The Bluetooth name starts with YSCCU_. The Yamaha AV receiver is a different row.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "VEHICLE",
             "publisher": "fieldwatch"
         },
         {

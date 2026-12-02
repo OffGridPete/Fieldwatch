@@ -138,8 +138,26 @@ class SignatureListSortTest {
     @Test
     fun testWatchPhraseMatchesFinderExample() {
         assertEquals("finder tags", testWatchPhrase(AlertVoiceWhat.CLASS))
-        assertEquals("Find My (AirTag or other Apple)", testWatchPhrase(AlertVoiceWhat.SIGNATURE))
-        assertEquals("finder tags, Find My (AirTag or other Apple)", testWatchPhrase(AlertVoiceWhat.BOTH))
+        assertEquals("AirTag Find My", testWatchPhrase(AlertVoiceWhat.SIGNATURE))
+        assertEquals("finder tags, AirTag Find My", testWatchPhrase(AlertVoiceWhat.BOTH))
+    }
+
+    @Test
+    fun testWatchPhraseUsesAWifiExampleWhenASwitchIsOn() {
+        assertEquals(
+            "public safety, Cradlepoint, ABC123",
+            testWatchPhrase(AlertVoiceWhat.BOTH, sayWifiName = true),
+        )
+        assertEquals(
+            "public safety, hidden",
+            testWatchPhrase(AlertVoiceWhat.CLASS, sayWifiHidden = true),
+        )
+        assertEquals(
+            "public safety, Cradlepoint, ABC123",
+            testWatchPhrase(AlertVoiceWhat.BOTH, sayWifiName = true, sayWifiHidden = true),
+        )
+        assertEquals("Cradlepoint, ABC123", testWatchPhrase(AlertVoiceWhat.SIGNATURE, sayWifiName = true))
+        assertEquals("Cradlepoint, hidden", testWatchPhrase(AlertVoiceWhat.SIGNATURE, sayWifiHidden = true))
     }
 
     private fun sampleDevice(fleetIds: Set<String>) = Sighting(

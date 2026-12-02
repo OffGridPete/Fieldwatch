@@ -6,6 +6,7 @@ import app.fieldwatch.domain.Automation
 import app.fieldwatch.domain.BatteryMark
 import app.fieldwatch.domain.DroneNearMark
 import app.fieldwatch.domain.CellMark
+import app.fieldwatch.domain.CollectionSpan
 import app.fieldwatch.domain.Fleet
 import app.fieldwatch.domain.FlockCamera
 import app.fieldwatch.domain.FloodBurst
@@ -96,6 +97,7 @@ class SitStore(
                 SitSession(
                     it.summary, it.radios, it.operatorPath, it.floods, it.gnss, it.cells,
                     it.pathCameras, it.cameraKept, it.swarms, it.battery, it.droneNear, it.quiet,
+                    it.collection,
                     heard = it.heardCount,
                 )
             }
@@ -141,6 +143,17 @@ class SitStore(
         synchronized(lock) {
             open?.noteSwarms(incoming)
         }
+    }
+
+    fun noteCollection(spans: List<CollectionSpan>) {
+        synchronized(lock) {
+            open?.replaceCollection(spans)
+        }
+    }
+
+    /** Start of the open sit. Null when none is open. */
+    fun openStartAt(): Long? = synchronized(lock) {
+        open?.takeIf { it.open }?.summary?.startAt
     }
 
     fun noteGnss(incoming: List<GnssMark>) {
@@ -375,6 +388,7 @@ class SitStore(
                     battery = snap.battery,
                     droneNear = snap.droneNear,
                     quiet = snap.quiet,
+                    collection = snap.collection,
                 )
             }
         }
@@ -395,6 +409,7 @@ class SitStore(
             battery = file.battery,
             droneNear = file.droneNear,
             quiet = file.quiet,
+            collection = file.collection,
         )
     }
 

@@ -78,6 +78,11 @@ object SignatureExchange {
         encodeDefaults = true
     }
 
+    /**
+     * Baseline file. format stays fieldwatch-signatures and formatVersion stays 1.
+     * A rule kind outside Appendix B is left out. One unknown kind would make
+     * Fieldwatch 1.1.44 refuse the whole file.
+     */
     fun pack(
         fleets: List<Fleet>,
         catalogVersion: Int,
@@ -89,10 +94,14 @@ object SignatureExchange {
         exportedAt = exportedAt,
         appVersion = appVersion,
         catalogVersion = catalogVersion,
-        fleets = fleets,
+        fleets = fleets.map { it.forBaselineFile() },
     )
 
-    /** Phone export. Baseline [pack] stays fieldwatch-signatures with no publisher. */
+    /**
+     * Phone export and the stock .rsi file. format is radio-signatures and
+     * formatVersion stays 1. A conforming reader that does not know a new rule
+     * kind still opens the file. With matchAny true it skips that rule.
+     */
     fun exportPack(
         fleets: List<Fleet>,
         catalogVersion: Int,

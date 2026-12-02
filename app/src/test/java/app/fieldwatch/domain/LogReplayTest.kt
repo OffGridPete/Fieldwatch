@@ -1,6 +1,7 @@
 package app.fieldwatch.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -183,7 +184,10 @@ class LogReplayTest {
         val csv = LogReplay.jsonRowToCsv(log)!!
         val cols = csv.split(',')
         assertEquals(advertisement, cols[14])
-        assertEquals("AB12", cols.last())
+        assertEquals("AB12", cols[18])
+        assertEquals("", cols[19])
+        assertEquals("", cols[20])
+        assertEquals("", cols[21])
     }
 
     @Test
@@ -198,7 +202,172 @@ class LogReplayTest {
         val log = """{"ts":1,"kind":"BLE","mac":"AA:BB:CC:DD:EE:09","raw":"AB12"}"""
         assertEquals("AB12", LogReplay.parse(log).single().manufacturerDataHex)
         val csv = LogReplay.jsonRowToCsv(log)!!
-        assertEquals("AB12", csv.split(',').last())
+        val cols = csv.split(',')
+        assertEquals("AB12", cols[18])
+        assertEquals("", cols[21])
+    }
+
+    @Test
+    fun advertisementOnTheLoggedHearStaysThatHear() {
+        val obj = org.json.JSONObject()
+            .put("ts", 1)
+            .put("kind", "BLE")
+            .put("mac", "AA:BB:CC:DD:EE:0D")
+        LogReplay.putAdvertisement(
+            obj,
+            RadioFacts(
+                advertisingSid = 0,
+                legacyAdvertising = false,
+                advertisementCutShort = false,
+            ),
+        )
+        val csv = LogReplay.jsonRowToCsv(obj.toString())!!
+        val cols = csv.split(',')
+        assertEquals("0", cols[19])
+        assertEquals("extended", cols[20])
+        assertEquals("complete", cols[21])
+        val header = LogReplay.DEFAULT_CSV_HEADER + listOf("mfg_hex", "adv_sid", "adv_type", "adv_data")
+        val back = LogReplay.csvRowToJson(csv, header)!!
+        assertTrue(back.contains("\"adv_sid\":0"))
+        assertTrue(back.contains("\"adv_legacy\":false"))
+        assertTrue(back.contains("\"adv_truncated\":false"))
+        val cut = org.json.JSONObject()
+            .put("kind", "BLE")
+            .put("mac", "AA:BB:CC:DD:EE:0E")
+        LogReplay.putAdvertisement(
+            cut,
+            RadioFacts(advertisingSid = 3, legacyAdvertising = true, advertisementCutShort = true),
+        )
+        val cutCols = LogReplay.jsonRowToCsv(cut.toString())!!.split(',')
+        assertEquals("3", cutCols[19])
+        assertEquals("legacy", cutCols[20])
+        assertEquals("cut short", cutCols[21])
+        val quiet = org.json.JSONObject().put("kind", "WIFI").put("mac", "00:11:22:33:44:55")
+        LogReplay.putAdvertisement(quiet, RadioFacts())
+        assertFalse(quiet.has("adv_sid"))
+        val quietCols = LogReplay.jsonRowToCsv(quiet.toString())!!.split(',')
+        assertEquals("", quietCols[19])
+        assertEquals("", quietCols[20])
+        assertEquals("", quietCols[21])
+        assertEquals("", quietCols[22])
+        assertEquals("", quietCols[23])
+        assertEquals("", quietCols[24])
+        assertEquals("", quietCols[25])
+        assertEquals("", quietCols[26])
+    }
+
+    @Test
+    fun loggedHearKeepsPhyConnectableTxAndPeriodic() {
+        val obj = org.json.JSONObject()
+            .put("kind", "BLE")
+            .put("mac", "AA:BB:CC:DD:EE:11")
+        LogReplay.putAdvertisement(
+            obj,
+            RadioFacts(
+                primaryPhy = "LE 1M",
+                secondaryPhy = RadioFacts.PHY_UNUSED,
+                connectable = false,
+                scanTxPowerDbm = 0,
+                txPowerDbm = -8,
+                periodicIntervalMs = 101.25,
+            ),
+        )
+        assertEquals("LE 1M", obj.getString("adv_phy"))
+        assertEquals("unused", obj.getString("adv_phy2"))
+        assertFalse(obj.getBoolean("adv_connectable"))
+        assertEquals(0, obj.getInt("adv_tx"))
+        assertEquals(101.25, obj.getDouble("adv_periodic"), 0.001)
+        val csv = LogReplay.jsonRowToCsv(obj.toString())!!
+        val cols = csv.split(',')
+        assertEquals("LE 1M", cols[22])
+        assertEquals("unused", cols[23])
+        assertEquals("no", cols[24])
+        assertEquals("0", cols[25])
+        assertEquals("101.25", cols[26])
+        val header = LogReplay.DEFAULT_CSV_HEADER + listOf(
+            "mfg_hex", "adv_sid", "adv_type", "adv_data",
+            "adv_phy", "adv_phy2", "adv_connectable", "adv_tx", "adv_periodic",
+        )
+        val back = LogReplay.csvRowToJson(csv, header)!!
+        assertTrue(back.contains("\"adv_phy\":\"LE 1M\""))
+        assertTrue(back.contains("\"adv_phy2\":\"unused\""))
+        assertTrue(back.contains("\"adv_connectable\":false"))
+        assertTrue(back.contains("\"adv_tx\":0"))
+        assertTrue(back.contains("101.25"))
+        val payloadOnly = org.json.JSONObject().put("kind", "BLE").put("mac", "AA:BB:CC:DD:EE:12")
+        LogReplay.putAdvertisement(
+            payloadOnly,
+            RadioFacts(txPowerDbm = -8, connectable = true, primaryPhy = "LE Coded"),
+        )
+        assertFalse(payloadOnly.has("adv_tx"))
+        assertFalse(payloadOnly.has("adv_phy2"))
+        assertTrue(payloadOnly.getBoolean("adv_connectable"))
+        assertEquals("LE Coded", payloadOnly.getString("adv_phy"))
+        val payloadCols = LogReplay.jsonRowToCsv(payloadOnly.toString())!!.split(',')
+        assertEquals("LE Coded", payloadCols[22])
+        assertEquals("", payloadCols[23])
+        assertEquals("yes", payloadCols[24])
+        assertEquals("", payloadCols[25])
+        assertEquals("", payloadCols[26])
+        val even = org.json.JSONObject()
+        LogReplay.putAdvertisement(even, RadioFacts(periodicIntervalMs = 100.0))
+        assertEquals("100", LogReplay.advertisementCsvCells(even)[7])
+    }
+
+    @Test
+    fun loggedHearKeepsElapsedTimeScanRecordAndRawPeriodicUnits() {
+        val elapsed = "9223372036854775807"
+        val obj = org.json.JSONObject()
+            .put("kind", "BLE")
+            .put("mac", "AA:BB:CC:DD:EE:13")
+        LogReplay.putAdvertisement(
+            obj,
+            RadioFacts(
+                elapsedNs = elapsed,
+                scanRecordPresent = false,
+                periodicIntervalMs = 101.25,
+                periodicIntervalRaw = 81,
+            ),
+        )
+        val text = obj.toString()
+        assertTrue(text.contains("\"adv_elapsed_ns\":\"$elapsed\""))
+        assertFalse(obj.getBoolean("adv_record"))
+        assertEquals(81, obj.getInt("adv_periodic_raw"))
+        assertEquals(101.25, obj.getDouble("adv_periodic"), 0.001)
+        val csv = LogReplay.jsonRowToCsv(obj.toString())!!
+        val cols = csv.split(',')
+        assertEquals(elapsed, cols[27])
+        assertEquals("no", cols[28])
+        assertEquals("81", cols[29])
+        val header = LogReplay.DEFAULT_CSV_HEADER + listOf(
+            "mfg_hex", "adv_sid", "adv_type", "adv_data",
+            "adv_phy", "adv_phy2", "adv_connectable", "adv_tx", "adv_periodic",
+            "adv_elapsed_ns", "adv_record", "adv_periodic_raw",
+        )
+        val back = LogReplay.csvRowToJson(csv, header)!!
+        assertTrue(back.contains("\"adv_elapsed_ns\":\"$elapsed\""))
+        assertTrue(back.contains("\"adv_record\":false"))
+        assertTrue(back.contains("\"adv_periodic_raw\":81"))
+        val present = org.json.JSONObject()
+        LogReplay.putAdvertisement(present, RadioFacts(scanRecordPresent = true, elapsedNs = "0"))
+        assertTrue(present.getBoolean("adv_record"))
+        assertEquals("0", present.getString("adv_elapsed_ns"))
+        assertEquals("yes", LogReplay.advertisementCsvCells(present)[9])
+        assertEquals("0", LogReplay.advertisementCsvCells(present)[8])
+        val quiet = org.json.JSONObject().put("kind", "WIFI").put("mac", "00:11:22:33:44:66")
+        LogReplay.putAdvertisement(quiet, RadioFacts())
+        assertFalse(quiet.has("adv_elapsed_ns"))
+        assertFalse(quiet.has("adv_record"))
+        assertFalse(quiet.has("adv_periodic_raw"))
+        val quietCols = LogReplay.jsonRowToCsv(quiet.toString())!!.split(',')
+        assertEquals("", quietCols[27])
+        assertEquals("", quietCols[28])
+        assertEquals("", quietCols[29])
+        val session = RadioFacts(elapsedNs = elapsed, scanRecordPresent = false, periodicIntervalRaw = 81)
+            .merge(RadioFacts(elapsedNs = "1", scanRecordPresent = true, periodicIntervalRaw = 6))
+        assertEquals(null, session.elapsedNs)
+        assertEquals(null, session.scanRecordPresent)
+        assertEquals(null, session.periodicIntervalRaw)
     }
 
     @Test

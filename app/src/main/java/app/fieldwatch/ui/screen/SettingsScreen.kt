@@ -512,6 +512,32 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(LanguageText.text("voice.wifi.name"), Modifier.weight(1f))
+                FieldwatchSwitch(
+                    settings.alertVoiceWifiName,
+                    { on -> vm.updateSettings { it.copy(alertVoiceWifiName = on) } },
+                    enabled = settings.alertsEnabled && settings.alertVoice,
+                )
+            }
+            Text(
+                LanguageText.text("voice.wifi.name.note"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(LanguageText.text("voice.wifi.hidden"), Modifier.weight(1f))
+                FieldwatchSwitch(
+                    settings.alertVoiceWifiHidden,
+                    { on -> vm.updateSettings { it.copy(alertVoiceWifiHidden = on) } },
+                    enabled = settings.alertsEnabled && settings.alertVoice,
+                )
+            }
+            Text(
+                LanguageText.text("voice.wifi.hidden.note"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             }
             SettingsTopicRow(
                 LanguageText.text("settings.spoken.names"),

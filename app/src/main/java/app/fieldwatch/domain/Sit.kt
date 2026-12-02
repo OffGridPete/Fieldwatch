@@ -162,6 +162,21 @@ data class SitRadio(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val payloadOpPhoneLon: Double? = null,
+    /** Advertising set from the live session. 0 is a real set. Null means none was reported. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val advertisingSid: Int? = null,
+    /** True legacy, false extended. Null when Android did not say during this sit. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val legacyAdvertising: Boolean? = null,
+    /**
+     * True once any advertisement this sit was cut short.
+     * False means the advertisements kept so far were complete.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val advertisementCutShort: Boolean? = null,
 ) {
     fun toSighting(): Sighting = Sighting(
         key = key,
@@ -210,6 +225,11 @@ data class SitRadio(
         payloadOpAt = payloadOpAt,
         payloadOpPhoneLat = payloadOpPhoneLat,
         payloadOpPhoneLon = payloadOpPhoneLon,
+        facts = RadioFacts(
+            advertisingSid = advertisingSid,
+            legacyAdvertising = legacyAdvertising,
+            advertisementCutShort = advertisementCutShort,
+        ),
     )
 
     companion object {
@@ -253,6 +273,9 @@ data class SitRadio(
             payloadOpAt = device.payloadOpAt,
             payloadOpPhoneLat = device.payloadOpPhoneLat,
             payloadOpPhoneLon = device.payloadOpPhoneLon,
+            advertisingSid = device.facts.advertisingSid,
+            legacyAdvertising = device.facts.legacyAdvertising,
+            advertisementCutShort = device.facts.advertisementCutShort,
         )
 
         fun trailSample(device: Sighting): List<GpsSample> {
@@ -302,6 +325,13 @@ data class SitFile(
     /** Quiet cues that fired during this sit. Empty on a file saved before this list. */
     val quiet: List<QuietMark> = emptyList(),
     /**
+     * Collection stretches that were not ordinary scanning.
+     * Empty when Bluetooth and Wi-Fi were collecting the whole sit, and on an older file.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val collection: List<CollectionSpan> = emptyList(),
+    /**
      * Radios accepted during this sit, including ones dropped to stay at the cap.
      * An older file leaves this at 0. The open sit then counts the radios it still has.
      */
@@ -348,6 +378,7 @@ data class SitDebrief(
     val battery: List<BatteryMark> = emptyList(),
     val droneNear: List<DroneNearMark> = emptyList(),
     val quiet: List<QuietMark> = emptyList(),
+    val collection: List<CollectionSpan> = emptyList(),
 )
 
 /** Path tail still to fold, and the cameras already frozen on that sit. */
@@ -378,6 +409,7 @@ class SitSession(
     battery: List<BatteryMark> = emptyList(),
     droneNear: List<DroneNearMark> = emptyList(),
     quiet: List<QuietMark> = emptyList(),
+    collection: List<CollectionSpan> = emptyList(),
     heard: Int = 0,
 ) {
     var summary: SitSummary = summary
@@ -401,6 +433,7 @@ class SitSession(
     private val battery = ArrayList<BatteryMark>(battery.size + 4).apply { addAll(battery) }
     private val droneNear = ArrayList<DroneNearMark>(droneNear.size + 4).apply { addAll(droneNear) }
     private val quiet = ArrayList<QuietMark>(quiet.size + 4).apply { addAll(quiet) }
+    private val collection = ArrayList<CollectionSpan>(collection.size).apply { addAll(collection) }
     var dirty: Boolean = false
         private set
     private var pathSnap: List<GpsSample> = emptyList()
@@ -584,6 +617,7 @@ class SitSession(
             battery = battery.toList(),
             droneNear = droneNear.toList(),
             quiet = quiet.toList(),
+            collection = collection.toList(),
             heardCount = heardCount,
         )
     }
@@ -770,8 +804,19 @@ class SitSession(
 
     fun end(now: Long, fleets: List<Fleet>): SitFile {
         summary = summary.copy(endAt = now)
+        for (i in collection.indices) {
+            if (collection[i].endAt == 0L) collection[i] = collection[i].copy(endAt = now)
+        }
         dirty = true
         return snapshot(fleets)
+    }
+
+    /** Replace the non-ordinary collection stretches for this open sit. */
+    fun replaceCollection(next: List<CollectionSpan>) {
+        if (!open || collection == next) return
+        collection.clear()
+        collection.addAll(next)
+        dirty = true
     }
 
     fun ingest(
@@ -948,6 +993,12 @@ class SitSession(
             payloadOpAt = next.payloadOpAt ?: old.payloadOpAt,
             payloadOpPhoneLat = if (next.payloadOpAt != null) next.payloadOpPhoneLat else old.payloadOpPhoneLat,
             payloadOpPhoneLon = if (next.payloadOpAt != null) next.payloadOpPhoneLon else old.payloadOpPhoneLon,
+            advertisingSid = next.facts.advertisingSid ?: old.advertisingSid,
+            legacyAdvertising = next.facts.legacyAdvertising ?: old.legacyAdvertising,
+            advertisementCutShort = when {
+                old.advertisementCutShort == true || next.facts.advertisementCutShort == true -> true
+                else -> next.facts.advertisementCutShort ?: old.advertisementCutShort
+            },
         )
     }
 

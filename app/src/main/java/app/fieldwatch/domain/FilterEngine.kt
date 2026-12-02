@@ -60,6 +60,11 @@ class FilterEngine {
         if (filter.hideFastPairAccountKey && FastPair.isAccountKeyOnly(device)) return false
         if (filter.hideMine && device.key in mineKeys) return false
         if (filter.hideRandomizedBle && device.randomBleAddress()) return false
+        if (filter.hideNearOwner || filter.hideAwayOwner) {
+            val claims = OwnerStatus.claims(device)
+            if (filter.hideNearOwner && OwnerClaim.NEAR in claims) return false
+            if (filter.hideAwayOwner && OwnerClaim.AWAY in claims) return false
+        }
         if (filter.seenAtPlaces && device.key !in placeKeys) return false
         if (!filter.movingWithYou) return true
         return CoTravel.withYou(device, travel, now)

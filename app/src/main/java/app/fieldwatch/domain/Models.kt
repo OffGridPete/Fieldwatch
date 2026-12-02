@@ -243,6 +243,8 @@ fun spokenWatchPhrase(
     target: WatchTarget? = null,
     spokenNames: List<SpokenName> = emptyList(),
     watchlist: List<WatchTarget> = emptyList(),
+    sayWifiName: Boolean = false,
+    sayWifiHidden: Boolean = false,
 ): String {
     val individual = watchlist.firstOrNull { row ->
         row.deviceKey == device.key &&
@@ -261,23 +263,77 @@ fun spokenWatchPhrase(
     val id = preferred ?: device.fleetIds.firstOrNull() ?: return "unmatched"
     val fleet = fleets.firstOrNull { it.id == id } ?: return "unmatched"
     val cls = fleet.kind.speechLabel()
-    val sig = if (what == AlertVoiceWhat.CLASS) {
-        fleet.speechName()
-    } else {
-        SpokenNames.words(spokenNames, id, device.name, device.mac) ?: fleet.speechName()
-    }
-    return when (what) {
+    val announcement = SpokenNames.words(spokenNames, id, device.name, device.mac)
+    val sig = if (what == AlertVoiceWhat.CLASS) fleet.speechName() else announcement ?: fleet.speechName()
+    val base = when (what) {
         AlertVoiceWhat.CLASS -> cls
         AlertVoiceWhat.SIGNATURE -> sig
         AlertVoiceWhat.BOTH -> if (cls.equals(sig, ignoreCase = true)) cls else "$cls, $sig"
     }
+    if (announcement != null) return base
+    val tail = wifiVoiceTail(device, cls, sig, what, sayWifiName, sayWifiHidden) ?: return base
+    return "$base, $tail"
 }
 
-/** Test alert uses a finder-tags / Find My example so you can hear the mix without a live hit. */
-fun testWatchPhrase(what: AlertVoiceWhat): String = when (what) {
-    AlertVoiceWhat.CLASS -> SignatureClass.FINDER.speechLabel()
-    AlertVoiceWhat.SIGNATURE -> speakableWatchName("Find My (AirTag or other Apple)")
-    AlertVoiceWhat.BOTH -> "${SignatureClass.FINDER.speechLabel()}, ${speakableWatchName("Find My (AirTag or other Apple)")}"
+/**
+ * The Wi-Fi name, or the word hidden. Blank when this radio is not Wi-Fi,
+ * when the name repeats words already in the sentence, or when neither switch applies.
+ * A name that can be said comes ahead of hidden.
+ */
+internal fun wifiVoiceTail(
+    device: Sighting,
+    cls: String,
+    sig: String,
+    what: AlertVoiceWhat,
+    sayWifiName: Boolean,
+    sayWifiHidden: Boolean,
+): String? {
+    if (device.kind != RadioKind.WIFI || (!sayWifiName && !sayWifiHidden)) return null
+    val net = SpokenNames.networkOf(device.name, device.mac)
+    if (sayWifiName && net != null) {
+        val said = speakableWatchName(net)
+        if (said.isNotBlank() && !wifiNameRepeats(said, cls, sig, what)) return said
+    }
+    if (sayWifiHidden && device.hiddenSsid && net == null) {
+        val word = LanguageText.text("speech.hidden").trim()
+        if (word.isNotEmpty()) return word
+    }
+    return null
+}
+
+private fun wifiNameRepeats(name: String, cls: String, sig: String, what: AlertVoiceWhat): Boolean {
+    val sameClass = name.equals(cls, ignoreCase = true)
+    val sameSig = name.equals(sig, ignoreCase = true)
+    return when (what) {
+        AlertVoiceWhat.CLASS -> sameClass
+        AlertVoiceWhat.SIGNATURE -> sameSig
+        AlertVoiceWhat.BOTH -> sameClass || sameSig
+    }
+}
+
+/** Test alert uses a finder-tags / AirTag example so you can hear the mix without a live hit. */
+fun testWatchPhrase(
+    what: AlertVoiceWhat,
+    sayWifiName: Boolean = false,
+    sayWifiHidden: Boolean = false,
+): String {
+    if (!sayWifiName && !sayWifiHidden) {
+        return when (what) {
+            AlertVoiceWhat.CLASS -> SignatureClass.FINDER.speechLabel()
+            AlertVoiceWhat.SIGNATURE -> speakableWatchName("AirTag / Find My")
+            AlertVoiceWhat.BOTH ->
+                "${SignatureClass.FINDER.speechLabel()}, ${speakableWatchName("AirTag / Find My")}"
+        }
+    }
+    val cls = SignatureClass.LAW_ENFORCEMENT.speechLabel()
+    val sig = speakableWatchName("Cradlepoint")
+    val base = when (what) {
+        AlertVoiceWhat.CLASS -> cls
+        AlertVoiceWhat.SIGNATURE -> sig
+        AlertVoiceWhat.BOTH -> "$cls, $sig"
+    }
+    val tail = if (sayWifiName) "ABC123" else LanguageText.text("speech.hidden")
+    return "$base, $tail"
 }
 
 @Serializable
@@ -321,7 +377,28 @@ enum class RuleKind {
     RADIO_KIND,
     HIDDEN_SSID,
     VENDOR_IE_OUI,
+    /** GAP appearance. [MatchRule.text] is the hex code. A code ending in 00 matches that category. */
+    APPEARANCE,
 }
+
+/**
+ * RSI-1 Appendix B. A baseline file (format fieldwatch-signatures) must not
+ * use any other rule kind. A conforming reader of a radio-signatures file
+ * skips a kind it does not know and still reads the rest.
+ */
+val BASELINE_RULE_KINDS: Set<RuleKind> = setOf(
+    RuleKind.OUI,
+    RuleKind.MAC_PREFIX,
+    RuleKind.NAME_CONTAINS,
+    RuleKind.NAME_GLOB,
+    RuleKind.SERVICE_UUID,
+    RuleKind.SERVICE_DATA,
+    RuleKind.MANUFACTURER_ID,
+    RuleKind.MANUFACTURER_DATA,
+    RuleKind.RADIO_KIND,
+    RuleKind.HIDDEN_SSID,
+    RuleKind.VENDOR_IE_OUI,
+)
 
 internal object RuleKindSerializer : KSerializer<RuleKind> {
     override val descriptor: SerialDescriptor =
@@ -387,7 +464,9 @@ fun MatchRule.couldMatchBle(): Boolean {
     if (foreign != null) return false
     return when (kind) {
         RuleKind.HIDDEN_SSID, RuleKind.VENDOR_IE_OUI -> false
-        RuleKind.SERVICE_UUID, RuleKind.SERVICE_DATA, RuleKind.MANUFACTURER_ID, RuleKind.MANUFACTURER_DATA -> true
+        RuleKind.SERVICE_UUID, RuleKind.SERVICE_DATA, RuleKind.MANUFACTURER_ID, RuleKind.MANUFACTURER_DATA,
+        RuleKind.APPEARANCE,
+        -> true
         RuleKind.RADIO_KIND -> radio != RadioKind.WIFI
         else -> radio != RadioKind.WIFI
     }
@@ -405,6 +484,7 @@ fun MatchRule.appliesTo(kind: RadioKind): Boolean {
     return when (this.kind) {
         RuleKind.SERVICE_UUID, RuleKind.SERVICE_DATA,
         RuleKind.MANUFACTURER_ID, RuleKind.MANUFACTURER_DATA,
+        RuleKind.APPEARANCE,
         -> kind == RadioKind.BLE
         RuleKind.HIDDEN_SSID, RuleKind.VENDOR_IE_OUI -> kind == RadioKind.WIFI
         else -> true
@@ -423,6 +503,15 @@ fun Fleet.visibleOnPhone(): Boolean {
 fun Fleet.exportId(): String {
     val prefix = "$publisher:"
     return if (publisher.isNotEmpty() && id.startsWith(prefix)) id.removePrefix(prefix) else id
+}
+
+/**
+ * Baseline file view. Drops a rule kind Appendix B does not name, so a phone
+ * on 1.1.44 still loads the file. The radio-signatures export keeps those rules.
+ */
+fun Fleet.forBaselineFile(): Fleet {
+    val kept = rules.filter { it.foreign == null && it.kind in BASELINE_RULE_KINDS }
+    return if (kept.size == rules.size) this else copy(rules = kept)
 }
 
 /** Phone export. Built-in rows with no publisher yet are fieldwatch. Custom rows stay blank. */
@@ -643,6 +732,16 @@ data class FilterState(
     val movingWithYou: Boolean = false,
     /** Live include: stable radios already heard at two or more places. */
     val seenAtPlaces: Boolean = false,
+    /**
+     * Live hide: a tag whose advertisement says the owner was seen.
+     * The short Find My form counts. A row with no owner claim stays.
+     */
+    val hideNearOwner: Boolean = false,
+    /**
+     * Live hide: a tag whose advertisement says it is away from its owner.
+     * Find Hub normal mode is not this claim. A row with no owner claim stays.
+     */
+    val hideAwayOwner: Boolean = false,
     /** Hide already-seen radios; Mark seen / Reset seen live with this switch. */
     val arrivalsOnly: Boolean = false,
     /**
@@ -675,7 +774,7 @@ data class FilterState(
     /** Keep or hide row. On when any of its switches is on. */
     fun whoStaysOn(): Boolean =
         namedOnly || customNamesOnly || watchedOnly || hideMine ||
-            hideFastPairAccountKey || hideRandomizedBle
+            hideFastPairAccountKey || hideRandomizedBle || hideNearOwner || hideAwayOwner
 
     /**
      * Selected signatures is one list.
@@ -748,6 +847,8 @@ data class FilterState(
         hideMine = false,
         hideFastPairAccountKey = false,
         hideRandomizedBle = false,
+        hideNearOwner = false,
+        hideAwayOwner = false,
     )
 
     fun clearClasses(): FilterState = copy(
@@ -903,10 +1004,12 @@ enum class MapBasemap {
                 "usgs-topo",
                 "USGSTopo",
             )
+            // USGS retired Imagery Topo on 16 November 2026. The name stays so an old
+            // save still opens. withRetiredImageryTopo rewrites it to USGS Imagery.
             USGS_IMAGERY_TOPO -> usgs(
-                "map.usgs.imagerytopo",
-                "usgs-imagerytopo",
-                "USGSImageryTopo",
+                "map.usgs.imagery",
+                "usgs-imagery",
+                "USGSImageryOnly",
             )
             USGS_SHADED_RELIEF -> usgs(
                 "map.usgs.relief",
@@ -1108,9 +1211,9 @@ enum class MapBasemap {
     fun creditLine(overlays: Collection<MapOverlay> = emptyList()): String =
         MapOverlay.joinCredit(creditPrint, overlays)
 
-    /** Shaded relief and hydrography are overlays, not rows in the Map list. */
+    /** Shaded relief and hydrography are overlays. Imagery Topo was retired. */
     val inPicker: Boolean
-        get() = this != USGS_SHADED_RELIEF && this != USGS_HYDRO
+        get() = this != USGS_SHADED_RELIEF && this != USGS_HYDRO && this != USGS_IMAGERY_TOPO
 
     val creditUrl: String? get() = spec.creditUrl
 
@@ -1418,6 +1521,16 @@ data class AppSettings(
     /** Class (Live glyph), signature name, or both. Only used while [alertVoice] is on. */
     val alertVoiceWhat: AlertVoiceWhat = AlertVoiceWhat.BOTH,
     /**
+     * After the class and signature, say a Wi-Fi advertised name. On by default.
+     * A hidden or blank name is left out. A custom announcement or a name on one radio comes first.
+     */
+    val alertVoiceWifiName: Boolean = true,
+    /**
+     * Say hidden when a Wi-Fi name is hidden. On by default.
+     * A name that can be said, a custom announcement, or a name on one radio comes first.
+     */
+    val alertVoiceWifiHidden: Boolean = true,
+    /**
      * Spoken stand-in for a signature plus one advertised network name.
      * Missing JSON is none. Export settings keeps the list. The catalog does not.
      */
@@ -1714,6 +1827,14 @@ const val DISCLAIMER_REV = 3
 const val LIVE_TOUR_REV = 1
 
 fun AppSettings.disclaimerOk(): Boolean = disclaimerRev >= DISCLAIMER_REV
+
+/**
+ * USGS retired Imagery Topo. A saved choice becomes USGS Imagery.
+ * The old name still decodes, then this rewrites it.
+ */
+fun AppSettings.withRetiredImageryTopo(): AppSettings =
+    if (mapBasemap != MapBasemap.USGS_IMAGERY_TOPO) this
+    else copy(mapBasemap = MapBasemap.USGS_IMAGERY)
 
 /**
  * Shaded relief and hydrography used to be map choices.

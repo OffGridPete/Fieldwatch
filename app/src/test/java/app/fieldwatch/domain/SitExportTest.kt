@@ -160,6 +160,15 @@ class SitExportTest {
         assertEquals("text/csv", SitExport.mime(LogExportKind.WIGLE))
         assertEquals("application/zip", SitExport.mime(LogExportKind.ATAK))
         assertEquals(
+            "fieldwatch-sit-collection-drive-through-target-20260925-120000.jsonl",
+            SitExport.suggestedName(LogExportKind.COLLECTION, "Drive through Target!", "20260925-120000"),
+        )
+        assertEquals("application/x-ndjson", SitExport.mime(LogExportKind.COLLECTION))
+        assertEquals(
+            "Fieldwatch sit Drive through Target! (Collection)",
+            SitExport.subject(LogExportKind.COLLECTION, "Drive through Target!"),
+        )
+        assertEquals(
             "fieldwatch-sit-drive-through-target-finder-tags-20260925-120000.gpx",
             SitExport.suggestedName(LogExportKind.GPX, "Drive through Target!", "20260925-120000", "Finder tags"),
         )

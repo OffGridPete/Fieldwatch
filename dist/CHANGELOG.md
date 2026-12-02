@@ -4,6 +4,35 @@ Newest first. This is Fieldwatch (`app.fieldwatch`). Each build below is what Se
 
 Fieldwatch continues the Spectre 1.2.14 field build under a new name, application id, and the MIT License. It does not replace Spectre on a phone.
 
+## 1.2.4 — 2 December 2026
+
+- Catalog 141 adds Pacific Track. It matches a Bluetooth name of PT30_ plus four characters. It does not beep.
+- Catalog 140 adds the 1 December names. Estimote matches service FE9A. Brother matches a Bluetooth name that starts with RJ-4230B_. Dual matches a Bluetooth name that starts with SmartBT iPlug. ION Audio matches Power Glow 300_Ble. Skullcandy matches DIME 360-BLE. Govee matches a Bluetooth name that starts with GV5111. Samsara matches service FCE5. The Samsara address stays a Wi-Fi rule. UniFi matches a Bluetooth name that starts with airFiber 60 LR. Polara, Johnson Controls, Gentex, Monster, Tribit, MartinLogan, and Segway-Ninebot are new rows. None of them beep.
+- Catalog 139 keeps Meshtastic and matches its service UUID 6BA1B218-15A8-461F-9FA8-5DCAE273EAFD. A renamed node matches. The old 8-hex rule did not. A Meshtastic name still matches. It does not beep.
+- Catalog 138 adds Maxtrack MXT-144. It matches a Bluetooth name of MXT-144 plus seven characters, and an address that starts with 44:34:8F. Both are required. It beeps.
+- A cell connection warning can send that hit to TAK when TAK / CoT is on. The button stays off while TAK is off or Privacy mode has paused the feed. The mark is where this phone was. It is not the tower.
+- The log records the PHY, whether that advertisement was connectable, the scan-result transmit power, and the periodic advertising interval. Unused secondary PHY is written as unused. 0 dBm is kept. A missing value stays blank. Wi-Fi lines leave them empty. A saved sit and sit export do not add these columns.
+- The same log row records the monotonic scan time in nanoseconds since boot, whether Android supplied a scan record, and the periodic interval in Android's 1.25 ms units. The millisecond interval stays. The stored bytes may be the advertisement and the scan response together. The radio page stays as it is.
+- A sit can show when Bluetooth or Wi-Fi was not collecting. The normal pause between Wi-Fi scans stays in the collecting time. Waiting on Android is a scan the phone refused. A gap after Fieldwatch was closed stays unknown. The timeline and the sit report show that section only when something was off. Sit export can write that history as JSON lines, with no addresses. GPX, KML, WiGLE, GeoJSON, and the ATAK package stay as they are.
+- A Bluetooth radio shows the advertising set, whether the advertisement was legacy or extended, and whether Android delivered it complete or cut short. 0 is a real set. Cut short stays for that session. Share as text and one-radio AI Export include the same lines. A saved sit keeps them. The log records the advertisement that was sampled, so a later complete hear stays complete in the file.
+- Signature candidates can share one family or the whole list, or save that same file to a folder you pick. The list buttons are Share all and Save all to SD card / storage. A card says Share and Save to SD card / storage. The file has each radio and the on-air id that grouped it. Where this phone was is left out.
+- Hide near owner and Hide away from owner are on Keep or hide. They are no longer switches on the Filters list.
+- Catalog 137 adds Phonak. It matches the Bluetooth name R-Phonak hearing aid or L-Phonak hearing aid. That name is on while the aid accepts new devices. A renamed aid does not match. It does not beep.
+- Tracker monitoring follows a Find My tag that says the owner was not seen, at any length except the short form. Owner seen recently stops that clock. The short form stays out. The 30 minutes and the 3 places stay.
+- Live rows wrap chips onto a second line when they do not fit. A third line stays hidden.
+- Catalog 136 shortens the Find My signature to AirTag / Find My. A name you already changed stays.
+- Filters can hide a tag that says its owner was seen, or a tag that says it is away. A Find My row shows that word on the list. The short Find My form counts as seen, and it is not certain. A row with no owner line stays. Find Hub not-separated stays. The sit still keeps the row.
+- Catalog 135 adds Hearing aid. It matches a hearing-aid appearance, or the Hearing Access service. It does not beep.
+- Catalog 134 adds Starkey. It matches Starkey's company id. It is a hearing aid. It does not beep.
+- Catalog 133 matches a Bluetooth name Linksys on the Linksys row. It is the setup beacon. The Wi-Fi names stay. It does not beep.
+- USGS Imagery Topo leaves the Map list. USGS retired that service. A phone that had it selected uses USGS Imagery. USGS Topo stays its own choice.
+- Japanese ships with the app. A phone set to Japanese uses it. The wording is an AI draft. Signature names stay English.
+- Signature watchlist alerts can say a Wi-Fi name after the class and signature. A second switch says hidden when that name is hidden. Both start on. A custom name on the radio, and a custom alert announcement, still come first.
+- Show live path, Hunt, and Reports → Path draw the map tiles that touch the picture, at the same zoom, while that picture loads. Show live path waits for the measured view, so a wider first guess does not replace those tiles. A scroll into those tiles does not drop them, and the next screen does not wait on them. A zoom already shown comes back with the sections around it still on the map.
+- Reports → Path keeps a long sit moving. While the finger is down, the line on screen is the section in view, and the next section continues that same line. Letting go shows the same line as before.
+- Catalog 132 adds Contixo F22. It matches a Wi-Fi name that starts with Contixo-F22-. It is a toy camera drone. It beeps.
+- Catalog 131 adds Yamaha CCU. It matches a Bluetooth name that starts with YSCCU_. The Yamaha AV receiver stays on its own row. It does not beep.
+
 ## 1.2.3 — 29 November 2026
 
 - A muted radio shows a gray speaker with a slash on the list, the timeline, hybrid, and By class. The radio stays on the list. Mute still stops its alerts.

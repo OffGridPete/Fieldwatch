@@ -665,6 +665,60 @@ class SignatureExchangeTest {
     }
 
     @Test
+    fun conformingReaderKeepsAFileThatNamesANewRule() {
+        val text = """
+            {"format":"radio-signatures","formatVersion":1,"publisher":"fieldwatch","catalogVersion":1,"fleets":[
+              {"id":"fleet-hearing-aid","name":"Hearing aid","matchAny":true,"kind":"HEALTH","rules":[
+                {"kind":"NOT_A_RULE","text":"0A40","radio":"BLE"},
+                {"kind":"SERVICE_UUID","text":"1854","radio":"BLE"}
+              ]}
+            ]}
+        """.trimIndent()
+        val parsed = SignatureExchange.parsePack(text)
+        assertFalse(parsed.newer)
+        assertEquals(1, parsed.pack.formatVersion)
+        val row = parsed.pack.fleets.single()
+        assertTrue(row.visibleOnPhone())
+        assertTrue(row.matchAny)
+        assertTrue(row.rules.first().foreign.toString().contains("NOT_A_RULE"))
+        val again = SignatureExchange.encode(parsed.pack)
+        assertTrue(again.contains("NOT_A_RULE"))
+        assertTrue(again.contains("1854"))
+        val access = sighting(RadioKind.BLE, "7C:42:62:11:22:04").copy(serviceUuids = listOf("1854"))
+        val onlyNew = sighting(RadioKind.BLE, "7C:42:62:11:22:0A")
+        val hits = SignatureEngine().match(listOf(access, onlyNew), parsed.pack.fleets)
+        assertEquals(setOf("fleet-hearing-aid"), hits.getValue(access.key))
+        assertFalse("unknown kind alone", "fleet-hearing-aid" in hits.getValue(onlyNew.key))
+
+        val required = text.replace("\"matchAny\":true", "\"matchAny\":false")
+        val closed = SignatureExchange.parsePack(required)
+        assertFalse(closed.pack.fleets.single().visibleOnPhone())
+        val closedHits = SignatureEngine().match(listOf(access), closed.pack.fleets)
+        assertFalse("required unknown rule", "fleet-hearing-aid" in closedHits.getValue(access.key))
+    }
+
+    @Test
+    fun baselinePackOmitsAppearanceAndRsiKeepsIt() {
+        val fleet = stock.single { it.id == "fleet-hearing-aid" }
+        val baseline = SignatureExchange.parse(
+            SignatureExchange.encode(SignatureExchange.pack(listOf(fleet), 135, "stock", "")),
+        )
+        val rsi = SignatureExchange.parse(
+            SignatureExchange.encode(SignatureExchange.exportPack(listOf(fleet), 135, "stock", "")),
+        )
+        assertEquals("fieldwatch-signatures", baseline.format)
+        assertEquals(1, baseline.formatVersion)
+        assertEquals(
+            listOf(MatchRule(RuleKind.SERVICE_UUID, text = "1854", radio = RadioKind.BLE)),
+            baseline.fleets.single().rules,
+        )
+        assertEquals("radio-signatures", rsi.format)
+        assertEquals(1, rsi.formatVersion)
+        assertEquals(fleet.rules, rsi.fleets.single().rules)
+        assertTrue(rsi.fleets.single().rules.any { it.kind == RuleKind.APPEARANCE })
+    }
+
+    @Test
     fun parsePackDropsUnknownDecodeSourceKeepsSignature() {
         val fleet = stock.first { it.id == "fleet-govee" }
         val json = SignatureExchange.encode(

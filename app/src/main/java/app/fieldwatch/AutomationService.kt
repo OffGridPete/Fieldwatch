@@ -181,6 +181,9 @@ class AutomationService : LifecycleService() {
                 tag = app.config.takInstallTag,
                 callsign = app.config.settings.takCallsign,
                 sitName = file.summary.name,
+                collection = file.collection,
+                startAt = file.summary.startAt,
+                endAt = file.summary.endAt ?: now,
             )
         }
         val body = bytes.getOrElse { err ->
@@ -299,6 +302,7 @@ class AutomationService : LifecycleService() {
         LogExportKind.GEOJSON -> "geojson"
         LogExportKind.WIGLE -> "wigle"
         LogExportKind.ATAK -> "atak"
+        LogExportKind.COLLECTION -> "collection"
     }
 
     private fun stamp(): String =

@@ -81,6 +81,154 @@ class SpokenNamesTest {
     }
 
     @Test
+    fun aWifiNameIsSaidAfterTheClassAndSignature() {
+        val named = radio("WIFI:11:22:33:44:55:01", "11:22:33:44:55:01", "FDEMS", linkedSetOf("fleet-compex"))
+        val fleets = listOf(compex)
+        assertEquals(
+            "public safety, Compex",
+            spokenWatchPhrase(named, fleets, AlertVoiceWhat.BOTH),
+        )
+        assertEquals(
+            "public safety, Compex, FDEMS",
+            spokenWatchPhrase(named, fleets, AlertVoiceWhat.BOTH, sayWifiName = true),
+        )
+        assertEquals(
+            "public safety, FDEMS",
+            spokenWatchPhrase(named, fleets, AlertVoiceWhat.CLASS, sayWifiName = true),
+        )
+        assertEquals(
+            "Compex, FDEMS",
+            spokenWatchPhrase(named, fleets, AlertVoiceWhat.SIGNATURE, sayWifiName = true),
+        )
+    }
+
+    @Test
+    fun aBlankNameIsLeftOutAndHiddenIsASeparateWord() {
+        val blank = radio("WIFI:11:22:33:44:55:01", "11:22:33:44:55:01", " ", linkedSetOf("fleet-compex"))
+            .copy(hiddenSsid = true)
+        val macName = blank.copy(name = blank.mac, hiddenSsid = false)
+        val fleets = listOf(compex)
+        assertEquals(
+            "public safety, Compex",
+            spokenWatchPhrase(blank, fleets, AlertVoiceWhat.BOTH, sayWifiName = true),
+        )
+        assertEquals(
+            "public safety, Compex",
+            spokenWatchPhrase(macName, fleets, AlertVoiceWhat.BOTH, sayWifiName = true, sayWifiHidden = true),
+        )
+        assertEquals(
+            "public safety, Compex, hidden",
+            spokenWatchPhrase(blank, fleets, AlertVoiceWhat.BOTH, sayWifiHidden = true),
+        )
+        assertEquals(
+            "public safety, hidden",
+            spokenWatchPhrase(blank, fleets, AlertVoiceWhat.CLASS, sayWifiHidden = true),
+        )
+    }
+
+    @Test
+    fun aVisibleNameWinsWhenBothSwitchesAreOn() {
+        val named = radio("WIFI:11:22:33:44:55:01", "11:22:33:44:55:01", "FDEMS", linkedSetOf("fleet-compex"))
+            .copy(hiddenSsid = true)
+        val hidden = named.copy(name = "")
+        val fleets = listOf(compex)
+        assertEquals(
+            "public safety, Compex, FDEMS",
+            spokenWatchPhrase(named, fleets, AlertVoiceWhat.BOTH, sayWifiName = true, sayWifiHidden = true),
+        )
+        assertEquals(
+            "public safety, Compex",
+            spokenWatchPhrase(named, fleets, AlertVoiceWhat.BOTH, sayWifiHidden = true),
+        )
+        assertEquals(
+            "public safety, Compex, hidden",
+            spokenWatchPhrase(hidden, fleets, AlertVoiceWhat.BOTH, sayWifiName = true, sayWifiHidden = true),
+        )
+    }
+
+    @Test
+    fun aRepeatedWifiNameIsLeftOut() {
+        val sameSignature = radio("WIFI:11:22:33:44:55:01", "11:22:33:44:55:01", "Compex", linkedSetOf("fleet-compex"))
+        val sameClass = sameSignature.copy(name = "public safety")
+        val fleets = listOf(compex)
+        assertEquals(
+            "public safety, Compex",
+            spokenWatchPhrase(sameSignature, fleets, AlertVoiceWhat.BOTH, sayWifiName = true),
+        )
+        assertEquals(
+            "public safety, Compex",
+            spokenWatchPhrase(sameSignature, fleets, AlertVoiceWhat.CLASS, sayWifiName = true),
+        )
+        assertEquals(
+            "Compex",
+            spokenWatchPhrase(sameSignature, fleets, AlertVoiceWhat.SIGNATURE, sayWifiName = true),
+        )
+        assertEquals(
+            "public safety",
+            spokenWatchPhrase(sameClass, fleets, AlertVoiceWhat.CLASS, sayWifiName = true),
+        )
+        assertEquals(
+            "public safety, Compex",
+            spokenWatchPhrase(sameClass, fleets, AlertVoiceWhat.BOTH, sayWifiName = true),
+        )
+        assertEquals(
+            "Compex, public safety",
+            spokenWatchPhrase(sameClass, fleets, AlertVoiceWhat.SIGNATURE, sayWifiName = true),
+        )
+    }
+
+    @Test
+    fun aCustomAnnouncementBlocksTheWifiTail() {
+        val one = radio("WIFI:11:22:33:44:55:01", "11:22:33:44:55:01", "FDEMS", linkedSetOf("fleet-compex"))
+        val fleets = listOf(compex)
+        assertEquals(
+            "public safety, Fire Department",
+            spokenWatchPhrase(
+                one, fleets, AlertVoiceWhat.BOTH, spokenNames = fire,
+                sayWifiName = true, sayWifiHidden = true,
+            ),
+        )
+        assertEquals(
+            "public safety",
+            spokenWatchPhrase(
+                one, fleets, AlertVoiceWhat.CLASS, spokenNames = fire, sayWifiName = true,
+            ),
+        )
+        val hidden = one.copy(name = "", hiddenSsid = true)
+        assertEquals(
+            "public safety, Compex, hidden",
+            spokenWatchPhrase(hidden, fleets, AlertVoiceWhat.BOTH, spokenNames = fire, sayWifiHidden = true),
+        )
+    }
+
+    @Test
+    fun aNameOnOneRadioBlocksTheWifiTail() {
+        val device = radio("WIFI:11:22:33:44:55:01", "11:22:33:44:55:01", "", linkedSetOf("fleet-compex"))
+            .copy(hiddenSsid = true)
+        val named = WatchTarget(id = "w-radio", deviceKey = device.key, label = "Engine 4")
+        assertEquals(
+            "Engine 4",
+            spokenWatchPhrase(
+                device, listOf(compex), AlertVoiceWhat.BOTH, named, fire, listOf(named),
+                sayWifiName = true, sayWifiHidden = true,
+            ),
+        )
+    }
+
+    @Test
+    fun bluetoothAlertsDoNotGainAWifiTail() {
+        val ble = radio("BLE:11:22:33:44:55:01", "11:22:33:44:55:01", "FDEMS", linkedSetOf("fleet-compex"))
+            .copy(kind = RadioKind.BLE, hiddenSsid = true)
+        assertEquals(
+            "public safety, Compex",
+            spokenWatchPhrase(
+                ble, listOf(compex), AlertVoiceWhat.BOTH,
+                sayWifiName = true, sayWifiHidden = true,
+            ),
+        )
+    }
+
+    @Test
     fun saveUpdatesTheSameSsidAndKeepsAnother() {
         val once = SpokenNames.save(emptyList(), "fleet-compex", "FDEMS", "Fire Department")
         val renamed = SpokenNames.save(once, "fleet-compex", " fdems ", "Fire Dept")

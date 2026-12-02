@@ -648,6 +648,123 @@ object SitPathPlot {
      * The cosine stays out, so a later view is a multiply. The line keeps
      * every sample [layout] plots.
      */
+    private class SegmentGrid(
+        private val cells: HashMap<Long, IntArray>,
+        private val always: IntArray,
+        private val minX: Double,
+        private val maxX: Double,
+        private val minY: Double,
+        private val maxY: Double,
+        private val samples: Int,
+    ) {
+        fun segmentsTouching(box: DoubleArray): IntArray? {
+            if (samples < GRID_MIN_SAMPLES) return null
+            val wideM = box[1] - box[0]
+            val highM = box[3] - box[2]
+            val pathW = (maxX - minX).coerceAtLeast(1.0)
+            val pathH = (maxY - minY).coerceAtLeast(1.0)
+            if (wideM > pathW * 0.5 && highM > pathH * 0.5) return null
+            val ix0 = floor(box[0] / GRID_CELL_M).toInt()
+            val ix1 = floor(box[1] / GRID_CELL_M).toInt()
+            val iy0 = floor(box[2] / GRID_CELL_M).toInt()
+            val iy1 = floor(box[3] / GRID_CELL_M).toInt()
+            val wide = ix1 - ix0 + 1
+            val high = iy1 - iy0 + 1
+            if (wide <= 0 || high <= 0 || wide > GRID_MAX_SIDE || high > GRID_MAX_SIDE) return null
+            if (wide * high > GRID_MAX_CELLS) return null
+            var total = always.size
+            for (ix in ix0..ix1) {
+                for (iy in iy0..iy1) {
+                    total += cells[cellKey(ix, iy)]?.size ?: 0
+                }
+            }
+            if (total > samples * 2) return null
+            if (total == 0) return IntArray(0)
+            val raw = IntArray(total)
+            var at = 0
+            for (v in always) {
+                raw[at] = v
+                at++
+            }
+            for (ix in ix0..ix1) {
+                for (iy in iy0..iy1) {
+                    val hit = cells[cellKey(ix, iy)] ?: continue
+                    for (v in hit) {
+                        raw[at] = v
+                        at++
+                    }
+                }
+            }
+            raw.sort()
+            var kept = 1
+            for (i in 1 until raw.size) {
+                if (raw[i] != raw[kept - 1]) {
+                    raw[kept] = raw[i]
+                    kept++
+                }
+            }
+            return if (kept == raw.size) raw else raw.copyOf(kept)
+        }
+
+        companion object {
+            fun build(dx: DoubleArray, dy: DoubleArray): SegmentGrid {
+                val lists = HashMap<Long, ArrayList<Int>>()
+                val always = ArrayList<Int>()
+                var loX = Double.POSITIVE_INFINITY
+                var hiX = Double.NEGATIVE_INFINITY
+                var loY = Double.POSITIVE_INFINITY
+                var hiY = Double.NEGATIVE_INFINITY
+                for (k in dx.indices) {
+                    val x = dx[k]
+                    val y = dy[k]
+                    if (x < loX) loX = x
+                    if (x > hiX) hiX = x
+                    if (y < loY) loY = y
+                    if (y > hiY) hiY = y
+                }
+                for (i in 1 until dx.size) {
+                    val x0 = dx[i - 1]
+                    val y0 = dy[i - 1]
+                    val x1 = dx[i]
+                    val y1 = dy[i]
+                    if (!x0.isFinite() || !y0.isFinite() || !x1.isFinite() || !y1.isFinite()) {
+                        always.add(i)
+                        continue
+                    }
+                    val cx0 = floor(min(x0, x1) / GRID_CELL_M).toInt()
+                    val cx1 = floor(max(x0, x1) / GRID_CELL_M).toInt()
+                    val cy0 = floor(min(y0, y1) / GRID_CELL_M).toInt()
+                    val cy1 = floor(max(y0, y1) / GRID_CELL_M).toInt()
+                    val wide = cx1 - cx0 + 1
+                    val high = cy1 - cy0 + 1
+                    if (wide > GRID_SEG_SIDE || high > GRID_SEG_SIDE) {
+                        always.add(i)
+                        continue
+                    }
+                    for (ix in cx0..cx1) {
+                        for (iy in cy0..cy1) {
+                            val key = cellKey(ix, iy)
+                            val list = lists[key]
+                            if (list == null) lists[key] = arrayListOf(i) else list.add(i)
+                        }
+                    }
+                }
+                val frozen = HashMap<Long, IntArray>(lists.size)
+                for ((key, list) in lists) frozen[key] = list.toIntArray()
+                if (!loX.isFinite()) {
+                    loX = 0.0
+                    hiX = 0.0
+                    loY = 0.0
+                    hiY = 0.0
+                }
+                return SegmentGrid(frozen, always.toIntArray(), loX, hiX, loY, hiY, dx.size)
+            }
+
+            private fun cellKey(ix: Int, iy: Int): Long =
+                (ix.toLong() shl 32) or (iy.toLong() and 0xFFFFFFFFL)
+        }
+    }
+
     internal class Ground(
         val samples: List<GpsSample>,
         val dx: DoubleArray,
@@ -661,7 +778,21 @@ object SitPathPlot {
         val latC: Double,
         val lonC: Double,
         val stops: List<Geo.PathLeg>,
-    )
+    ) {
+        @Volatile private var grid: SegmentGrid? = null
+
+        /**
+         * Segments that meet [box], in order, or null when walking the line is cheaper.
+         * The live map does not call this. Reports builds it off the main thread.
+         */
+        internal fun segmentHits(box: DoubleArray): IntArray? {
+            if (dx.size < GRID_MIN_SAMPLES) return null
+            val ready = grid ?: synchronized(this) {
+                grid ?: SegmentGrid.build(dx, dy).also { grid = it }
+            }
+            return ready.segmentsTouching(box)
+        }
+    }
 
     internal fun ground(model: Model): Ground {
         val phone = Geo.despikePath(model.samples).let { cleaned ->
@@ -707,16 +838,35 @@ object SitPathPlot {
          * The drive, clipped so the round caps land on the edge.
          * [padPx] keeps a margin outside the picture while a finger or a turn is moving it.
          * Zero leaves the caps where they land today. A close view skips the rest of a long line.
+         * [window] is that clip in this picture's pixels. Reports uses it for the section on screen.
+         * [index] visits the segments that meet the clip. The live map leaves it off.
          */
-        fun stroke(blue: DriveSink, green: DriveSink, padPx: Float = 0f) {
+        fun stroke(
+            blue: DriveSink,
+            green: DriveSink,
+            padPx: Float = 0f,
+            window: FloatArray? = null,
+            index: Boolean = false,
+        ) {
             val samples = ground.samples
             val n = samples.size
             if (n < 2) return
-            val pad = if (padPx > 0f) padPx else 0f
-            val left = layout.pictureLeft - pad
-            val top = layout.pictureTop - pad
-            val right = layout.pictureRight + pad
-            val bottom = layout.pictureBottom + pad
+            val left: Float
+            val top: Float
+            val right: Float
+            val bottom: Float
+            if (window != null && window.size >= 4 && window[2] > window[0] && window[3] > window[1]) {
+                left = window[0]
+                top = window[1]
+                right = window[2]
+                bottom = window[3]
+            } else {
+                val pad = if (padPx > 0f) padPx else 0f
+                left = layout.pictureLeft - pad
+                top = layout.pictureTop - pad
+                right = layout.pictureRight + pad
+                bottom = layout.pictureBottom + pad
+            }
             if (!(right > left && bottom > top)) return
             val pts = FloatArray(4)
             val clip = FloatArray(4)
@@ -724,22 +874,23 @@ object SitPathPlot {
             val dy = ground.dy
             val stops = ground.stops
             val box = cullBox(left, top, right, bottom)
+            val hits = if (index && box != null) ground.segmentHits(box) else null
             var blueOn = false
             var greenOn = false
             var prevBx = 0f
             var prevBy = 0f
             var prevGx = 0f
             var prevGy = 0f
-            for (i in 1 until n) {
+            fun take(i: Int) {
                 if (box != null && segmentOutside(dx[i - 1], dy[i - 1], dx[i], dy[i], box)) {
                     greenOn = false
-                    continue
+                    return
                 }
                 fit.write(dx[i - 1], dy[i - 1], pts, 0)
                 fit.write(dx[i], dy[i], pts, 2)
                 if (!clipSegmentTo(pts[0], pts[1], pts[2], pts[3], left, top, right, bottom, clip)) {
                     greenOn = false
-                    continue
+                    return
                 }
                 val joinBlue = blueOn && nearCoord(clip[0], clip[1], prevBx, prevBy)
                 blue.segment(clip[0], clip[1], clip[2], clip[3], joinBlue)
@@ -756,7 +907,89 @@ object SitPathPlot {
                     greenOn = false
                 }
             }
+            if (hits == null) {
+                for (i in 1 until n) take(i)
+            } else {
+                var prev = 0
+                for (k in hits.indices) {
+                    val i = hits[k]
+                    if (i != prev + 1) greenOn = false
+                    prev = i
+                    take(i)
+                }
+            }
         }
+
+        /**
+         * Picture pixels of the screen after a drag or a pinch, plus room for the
+         * round cap and the next move. Null when that region still holds the whole
+         * picture, so the line already drawn is the one to slide.
+         */
+        fun screenWindow(
+            scale: Float,
+            originX: Float,
+            originY: Float,
+            centerX: Float,
+            centerY: Float,
+            turnDeg: Float = 0f,
+        ): FloatArray? {
+            val lay = layout
+            val k = if (scale > 0f && scale.isFinite()) scale else 1f
+            val pivotX = (lay.pictureLeft + lay.pictureRight) / 2f
+            val pivotY = (lay.pictureTop + lay.pictureBottom) / 2f
+            val corners = floatArrayOf(
+                lay.pictureLeft, lay.pictureTop,
+                lay.pictureRight, lay.pictureTop,
+                lay.pictureLeft, lay.pictureBottom,
+                lay.pictureRight, lay.pictureBottom,
+            )
+            var minX = Float.POSITIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            var i = 0
+            while (i < corners.size) {
+                val p = pictureSource(
+                    corners[i], corners[i + 1],
+                    originX, originY, centerX, centerY,
+                    k, turnDeg, pivotX, pivotY,
+                )
+                if (!p.x.isFinite() || !p.y.isFinite()) return null
+                if (p.x < minX) minX = p.x
+                if (p.x > maxX) maxX = p.x
+                if (p.y < minY) minY = p.y
+                if (p.y > maxY) maxY = p.y
+                i += 2
+            }
+            val growX = max(SECTION_CAP_PX, (maxX - minX) * SECTION_GROW)
+            val growY = max(SECTION_CAP_PX, (maxY - minY) * SECTION_GROW)
+            val left = minX - growX
+            val top = minY - growY
+            val right = maxX + growX
+            val bottom = maxY + growY
+            if (!(right > left && bottom > top)) return null
+            val covers = left <= lay.pictureLeft && right >= lay.pictureRight &&
+                top <= lay.pictureTop && bottom >= lay.pictureBottom
+            if (covers) return null
+            return floatArrayOf(left, top, right, bottom)
+        }
+
+        /** True when any sample sits outside this picture. A fitted walk is false. */
+        internal fun lineLeavesPicture(): Boolean {
+            pastPicture?.let { return it }
+            val lay = layout
+            val outside = cullBox(lay.pictureLeft, lay.pictureTop, lay.pictureRight, lay.pictureBottom) != null
+            pastPicture = outside
+            return outside
+        }
+
+        /** Segment indexes that meet the clip, or null when the walk is straight. */
+        internal fun indexedSegments(left: Float, top: Float, right: Float, bottom: Float): IntArray? {
+            val box = cullBox(left, top, right, bottom) ?: return null
+            return ground.segmentHits(box)
+        }
+
+        @Volatile private var pastPicture: Boolean? = null
 
         /** Ground box of the clip, or null when the line is already inside it. */
         private fun cullBox(left: Float, top: Float, right: Float, bottom: Float): DoubleArray? {
@@ -1123,6 +1356,17 @@ object SitPathPlot {
 
     private const val M_PER_DEG_LON = 111_320.0
     private const val M_PER_DEG_LAT = 110_540.0
+
+    /** Ground cells for a long sit. A short sit walks the line. */
+    private const val GRID_CELL_M = 400.0
+    private const val GRID_MIN_SAMPLES = 400
+    private const val GRID_MAX_SIDE = 48
+    private const val GRID_MAX_CELLS = 400
+    private const val GRID_SEG_SIDE = 8
+
+    /** Room past the screen so a round cap stays outside the clip, and the next drag is already drawn. */
+    private const val SECTION_CAP_PX = 20f
+    private const val SECTION_GROW = 0.28f
 
     /**
      * Pieces of [points] that sit on the map. A point far past the edge is cut

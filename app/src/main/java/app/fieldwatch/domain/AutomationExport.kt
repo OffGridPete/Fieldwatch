@@ -18,7 +18,13 @@ object AutomationExport {
         tag: String,
         callsign: String,
         sitName: String,
+        collection: List<CollectionSpan> = emptyList(),
+        startAt: Long = 0L,
+        endAt: Long = now,
     ): ByteArray {
+        if (kind == LogExportKind.COLLECTION) {
+            return CollectionHealth.jsonl(collection, startAt, endAt).toByteArray(Charsets.UTF_8)
+        }
         if (kind == LogExportKind.ATAK) {
             val packed = SitTakPackage.pack(
                 devices, radios, path, gnss, fleets, watchlist, now, tag, callsign,

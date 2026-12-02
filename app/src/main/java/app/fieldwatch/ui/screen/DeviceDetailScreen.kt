@@ -618,9 +618,8 @@ fun DeviceDetailScreen(
             if (device.kind == RadioKind.BLE) {
                 StickyHeight(device.key to "ble") {
                 Section(LanguageText.text("ui.bluetooth.advertisement"))
-                facts.primaryPhy?.let {
-                    val phys = listOfNotNull(it, facts.secondaryPhy).distinct()
-                    Meta(LanguageText.text("ui.radio.phy"), phys.joinToString(" / ") { phy -> DeviceExplain.phyExplain(phy) })
+                DeviceExplain.radioPhy(facts.primaryPhy, facts.secondaryPhy)?.let {
+                    Meta(LanguageText.text("ui.radio.phy"), it)
                 }
                 facts.connectable?.let {
                     Meta(
@@ -628,6 +627,9 @@ fun DeviceDetailScreen(
                         if (it) LanguageText.text("ui.yes.phone.could.open")
                         else LanguageText.text("ui.no.broadcast.only.can"),
                     )
+                }
+                DeviceExplain.advertisementMeta(facts).forEach { (label, value) ->
+                    Meta(label, value)
                 }
                 facts.advertisingIntervalMs?.let {
                     Meta(

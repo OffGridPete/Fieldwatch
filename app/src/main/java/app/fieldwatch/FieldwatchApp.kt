@@ -21,6 +21,7 @@ import app.fieldwatch.radio.GnssMonitor
 import app.fieldwatch.data.AircraftStore
 import app.fieldwatch.data.AssetLanguageFiles
 import app.fieldwatch.data.CellStore
+import app.fieldwatch.data.CollectionStore
 import app.fieldwatch.data.ConfigStore
 import app.fieldwatch.data.FlockFiles
 import app.fieldwatch.data.SensorList
@@ -112,6 +113,7 @@ class FieldwatchApp : Application() {
     lateinit var logs: LogStore
         private set
     lateinit var sits: SitStore
+    lateinit var collection: CollectionStore
         private set
     lateinit var places: PlaceStore
     lateinit var aircraft: AircraftStore
@@ -168,6 +170,9 @@ class FieldwatchApp : Application() {
 
     /** Null until onCreate has loaded the language file. */
     fun loadedLanguage(): LanguageStore? = if (::language.isInitialized) language else null
+
+    /** Null until startUp has opened the collection history. Config and sits are already open. */
+    fun collectionHistory(): CollectionStore? = if (::collection.isInitialized) collection else null
 
     /** Bluetooth bursts, Wi-Fi bursts, or both in time order. */
     fun floodBursts(): List<FloodBurst> {
@@ -846,6 +851,8 @@ class FieldwatchApp : Application() {
         devices = DeviceStore()
         logs = LogStore(this)
         sits = SitStore(this, scope)
+        collection = CollectionStore(File(filesDir, "collection-health.json"))
+        collection.resume(System.currentTimeMillis())
         sits.watchPathCameras { cameraReport()?.near }
         places = PlaceStore(File(filesDir, "place-memory.json"))
         aircraft = AircraftStore(File(filesDir, "aircraft-history.json"))

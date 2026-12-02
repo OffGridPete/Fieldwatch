@@ -76,6 +76,8 @@ data class ScanPhoneFacts(
     val showOnly: Boolean = false,
     val movingWithYou: Boolean = false,
     val seenAtPlaces: Boolean = false,
+    val hideNearOwner: Boolean = false,
+    val hideAwayOwner: Boolean = false,
     val showWifi: Boolean = true,
     val showBle: Boolean = true,
     val nameFilter: Boolean = false,
@@ -289,7 +291,8 @@ object ScanStatus {
 
     private fun filterHiding(phone: ScanPhoneFacts): Boolean =
         phone.arrivalsOnly || phone.watchedOnly || phone.customNamesOnly || phone.showOnly ||
-            phone.movingWithYou || phone.seenAtPlaces || !phone.showWifi || !phone.showBle ||
+            phone.movingWithYou || phone.seenAtPlaces || phone.hideNearOwner || phone.hideAwayOwner ||
+            !phone.showWifi || !phone.showBle ||
             phone.nameFilter || phone.ouiFilter
 
     private fun filtersLabel(phone: ScanPhoneFacts): String {
@@ -300,6 +303,8 @@ object ScanStatus {
             if (phone.showOnly) add(LanguageText.text("ui.show.only"))
             if (phone.movingWithYou) add(LanguageText.text("ui.moving.label"))
             if (phone.seenAtPlaces) add(LanguageText.text("ui.seen.more.than.one"))
+            if (phone.hideNearOwner) add(LanguageText.text("ui.hide.near.owner"))
+            if (phone.hideAwayOwner) add(LanguageText.text("ui.hide.away.owner"))
             if (!phone.showWifi) add(LanguageText.text("ui.wi.fi.hidden"))
             if (!phone.showBle) add(LanguageText.text("ui.ble.hidden"))
             if (phone.nameFilter) add(LanguageText.text("ui.name.filter"))

@@ -65,6 +65,21 @@ class TrackerWatchTest {
     }
 
     @Test
+    fun otherFindMyLengthsFollowTheOwnerBit() {
+        val away = TrackerMonitor()
+        val notice = walk(away, findMy("03", "000000"), name = "AirTag")
+        assertEquals(TrackerWatch.Kind.FOLLOW, notice!!.kind)
+        val seen = TrackerMonitor()
+        assertNull(walk(seen, findMy("03", "040000"), name = "AirTag"))
+        val clear = TrackerMonitor()
+        step(clear, 0, P1, findMy("03", "000000"), name = "AirTag")
+        step(clear, 15 * MINUTE, P2, findMy("03", "000000"), name = "AirTag")
+        assertNull(step(clear, 20 * MINUTE, P2, findMy("03", "040000"), name = "AirTag"))
+        assertNull(step(clear, 50 * MINUTE, P3, findMy("03", "000000"), name = "AirTag"))
+        assertNull(walk(TrackerMonitor(), findMy("00", "")))
+    }
+
+    @Test
     fun findMyAccessoryUuidStillCountsBesideContinuity() {
         val monitor = TrackerMonitor()
         val packet = RadioFacts(

@@ -14,6 +14,8 @@ data class SignatureCandidate(
     val extraCount: Int,
     val notes: String,
     val colorIndex: Int,
+    /** Radios in this family. The card shows two examples. Export uses the list. */
+    val radios: List<LogRadio> = emptyList(),
 ) {
     val ruleLabel: String
         get() = rules.joinToString("  ·  ") { ruleShortLabel(it) }
@@ -52,6 +54,7 @@ internal fun ruleShortLabel(rule: MatchRule): String = when (rule.kind) {
         else "UUID ${rule.text} ${rule.dataPrefixHex}"
     RuleKind.MANUFACTURER_DATA -> "mfg 0x%04X %s".format(rule.companyId, rule.dataPrefixHex)
     RuleKind.MANUFACTURER_ID -> "mfg 0x%04X".format(rule.companyId)
+    RuleKind.APPEARANCE -> "appearance ${rule.text}"
     else -> rule.kind.name
 }
 
@@ -544,6 +547,7 @@ object SignatureCandidates {
             extraCount = extraN,
             notes = "${members.size} $word in the log matched ${ruleShortLabel(primary)}. Shared on-air ID, not a one-radio MAC. Change the name or class, then Save.",
             colorIndex = colorFor(kind),
+            radios = radios,
         )
     }
 

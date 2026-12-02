@@ -144,9 +144,8 @@ object DeviceDetailText {
 
         if (device.kind == RadioKind.BLE) {
             section(LanguageText.text("ui.bluetooth.advertisement"))
-            facts.primaryPhy?.let {
-                val phys = listOfNotNull(it, facts.secondaryPhy).distinct()
-                line(LanguageText.text("ui.radio.phy"), phys.joinToString(" / ") { phy -> DeviceExplain.phyExplain(phy) })
+            DeviceExplain.radioPhy(facts.primaryPhy, facts.secondaryPhy)?.let {
+                line(LanguageText.text("ui.radio.phy"), it)
             }
             facts.connectable?.let {
                 line(
@@ -154,6 +153,9 @@ object DeviceDetailText {
                     if (it) LanguageText.text("ui.yes.phone.could.open")
                     else LanguageText.text("ui.no.broadcast.only.can"),
                 )
+            }
+            for ((label, value) in DeviceExplain.advertisementMeta(facts)) {
+                line(label, value)
             }
             facts.advertisingIntervalMs?.let {
                 line(

@@ -1187,6 +1187,157 @@ class SitTest {
         assertFalse(tip == session.pictureStamp())
     }
 
+    @Test
+    fun savedSitKeepsTheAdvertisingLinesFromTheSession() {
+        val session = SitSession.start(
+            name = "plaza",
+            now = 1L,
+            heard = emptyList(),
+            fleets = fleets,
+            watchDeviceKeys = emptySet(),
+            watchedFleetIds = emptySet(),
+        )
+        val mac = "AA:BB:CC:DD:EE:11"
+        val key = "BLE:$mac"
+        fun hear(
+            sid: Int? = null,
+            legacy: Boolean? = null,
+            cut: Boolean? = null,
+            at: Long = 1L,
+            hits: Int = 1,
+        ) = radio(key, mac = mac, lastSeen = at).copy(
+            hitCount = hits,
+            facts = RadioFacts(
+                advertisingSid = sid,
+                legacyAdvertising = legacy,
+                advertisementCutShort = cut,
+            ),
+        )
+        assertTrue(session.ingest(hear(sid = 0, legacy = false, cut = false), fleets, emptySet(), emptySet()))
+        assertEquals(
+            listOf(
+                "Advertising set" to "0",
+                "Advertising type" to "Extended",
+                "Advertisement data" to "Complete",
+            ),
+            DeviceExplain.advertisementMeta(session.sightings().single().facts),
+        )
+        assertTrue(session.ingest(hear(at = 2L, hits = 2), fleets, emptySet(), emptySet()))
+        assertEquals(0, session.sightings().single().facts.advertisingSid)
+        assertEquals(false, session.sightings().single().facts.legacyAdvertising)
+        assertEquals(false, session.sightings().single().facts.advertisementCutShort)
+        assertTrue(
+            session.ingest(
+                hear(sid = 4, legacy = true, cut = true, at = 3L, hits = 3),
+                fleets,
+                emptySet(),
+                emptySet(),
+            ),
+        )
+        assertEquals(4, session.sightings().single().facts.advertisingSid)
+        assertEquals(true, session.sightings().single().facts.legacyAdvertising)
+        assertEquals(true, session.sightings().single().facts.advertisementCutShort)
+        assertTrue(
+            session.ingest(
+                hear(sid = 4, legacy = true, cut = false, at = 4L, hits = 4),
+                fleets,
+                emptySet(),
+                emptySet(),
+            ),
+        )
+        assertEquals(true, session.sightings().single().facts.advertisementCutShort)
+        val writing = Json { encodeDefaults = true }
+        val reading = Json { ignoreUnknownKeys = true }
+        val stored = SitRadio.from(session.sightings().single(), fleets)
+        val text = writing.encodeToString(stored)
+        assertTrue(text.contains("\"advertisingSid\":4"))
+        assertTrue(text.contains("\"advertisementCutShort\":true"))
+        assertFalse(text.contains("\"rawHex\""))
+        val back = reading.decodeFromString<SitRadio>(text)
+        assertEquals(
+            "Cut short",
+            DeviceExplain.advertisementMeta(back.toSighting().facts).last().second,
+        )
+        val older = reading.decodeFromString<SitRadio>(
+            """{"key":"$key","kind":"BLE","mac":"$mac","name":"","firstSeen":1,"lastSeen":1,"hitCount":1,"rssi":-60,"rssiMin":-60,"rssiMax":-60}""",
+        )
+        assertNull(older.advertisingSid)
+        assertEquals(emptyList<Pair<String, String>>(), DeviceExplain.advertisementMeta(older.toSighting().facts))
+    }
+
+    @Test
+    fun oldSitLoadsWithNoCollectionSection() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val legacy = json.decodeFromString<SitFile>(
+            """{"format":"fieldwatch-sit","formatVersion":1,"summary":{"id":"a","name":"lot","startAt":1000}}""",
+        )
+        assertTrue(legacy.collection.isEmpty())
+        assertNull(CollectionHealth.section(legacy.collection, 1000, 2000))
+    }
+
+    @Test
+    fun quietSitOmitsCollectionAndABlockFreezesAtTheEnd() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val session = SitSession.start(
+            name = "lot",
+            now = 1000L,
+            heard = emptyList(),
+            fleets = fleets,
+            watchDeviceKeys = emptySet(),
+            watchedFleetIds = emptySet(),
+        )
+        assertFalse(json.encodeToString(session.snapshot()).contains("collection"))
+        session.replaceCollection(
+            listOf(
+                CollectionSpan(CollectionHealth.WIFI, CollectionHealth.WAITING_ON_ANDROID, "", 1500L, 0L),
+                CollectionSpan(CollectionHealth.BLE, CollectionHealth.BLOCKED, CollectionHealth.LOCATION_OFF, 1500L, 0L),
+            ),
+        )
+        val open = json.encodeToString(session.snapshot())
+        assertTrue(open.contains("waiting_on_android"))
+        assertTrue(open.contains("blocked"))
+        val closed = session.end(5000L, fleets)
+        assertEquals(5000L, closed.collection[0].endAt)
+        assertEquals(5000L, closed.collection[1].endAt)
+    }
+
+    @Test
+    fun debriefAddsCollectionOnlyWhenTheWindowWasNotOrdinary() {
+        val now = 1_700_000_000_000L
+        val window = DebriefWindow(now - 60_000L, now, "lot")
+        val quiet = DebriefReport.document(
+            devices = emptyList(),
+            fleets = emptyList(),
+            settings = AppSettings(),
+            operatorPath = emptyList(),
+            now = now,
+            window = window,
+        )
+        assertTrue(quiet.sections.none { it.title == "Collection" })
+        val shown = DebriefReport.document(
+            devices = emptyList(),
+            fleets = emptyList(),
+            settings = AppSettings(),
+            operatorPath = emptyList(),
+            now = now,
+            window = window,
+            collection = listOf(
+                CollectionSpan(
+                    CollectionHealth.WIFI,
+                    CollectionHealth.WAITING_ON_ANDROID,
+                    "",
+                    now - 60_000L,
+                    now,
+                ),
+            ),
+        )
+        val section = shown.sections.single { it.title == "Collection" }
+        assertEquals("Where you were", shown.sections.map { it.title }[1])
+        assertTrue(section.body.contains("waiting on Android"))
+        assertTrue(section.body.contains("does not mean it was absent"))
+        assertFalse(section.body.lowercase().contains("throttl"))
+    }
+
     private fun radio(
         key: String,
         mac: String = key.substringAfter(':'),

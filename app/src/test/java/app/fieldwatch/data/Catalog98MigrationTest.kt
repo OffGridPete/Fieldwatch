@@ -1,5 +1,6 @@
 package app.fieldwatch.data
 
+import app.fieldwatch.domain.AppSettings
 import app.fieldwatch.domain.DefaultCatalog
 import app.fieldwatch.domain.Fleet
 import app.fieldwatch.domain.MatchRule
@@ -1391,5 +1392,373 @@ class Catalog130MigrationTest {
         assertEquals("My camera", kept.single { it.id == "fleet-hikvision" }.notes)
         assertEquals("My note", kept.single { it.id == "fleet-hikvision" }.attentionNote)
         assertTrue(keptWatches.isEmpty())
+    }
+}
+
+class Catalog131MigrationTest {
+    @Test
+    fun addsYamahaCcuWhenMissing() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 131)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-yamaha-av")
+        val added = catalog131Migrate(listOf(other), stock)
+        assertEquals(ADDED_IN_V131.size + 1, added.size)
+        assertEquals(listOf("Yamaha AV", "Yamaha CCU"), added.map { it.name })
+        val row = added.single { it.id == "fleet-yamaha-ccu" }
+        assertEquals(stock.getValue("fleet-yamaha-ccu").rules, row.rules)
+        assertTrue(row.builtIn)
+        assertTrue(row.attentionNote.isBlank())
+
+        val again = catalog131Migrate(added, stock)
+        assertEquals(added.map { it.id }, again.map { it.id })
+
+        val custom = stock.getValue("fleet-yamaha-ccu").copy(builtIn = false, name = "Mine")
+        val kept = catalog131Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-yamaha-ccu" }.name)
+        assertFalse(kept.single { it.id == "fleet-yamaha-ccu" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-yamaha-ccu" })
+        assertEquals(ADDED_IN_V131.size, kept.count { it.id in ADDED_IN_V131 })
+        assertEquals(ADDED_IN_V131.size + 1, kept.size)
+    }
+}
+
+class Catalog132MigrationTest {
+    @Test
+    fun addsContixoF22WhenMissingAndBookmarksItOnce() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 132)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-crazyflie")
+        val (added, watches) = catalog132Migrate(listOf(other), stock)
+        assertEquals(ADDED_IN_V132.size + 1, added.size)
+        assertEquals(listOf("Contixo F22", "Crazyflie"), added.map { it.name })
+        val row = added.single { it.id == "fleet-contixo-f22" }
+        assertEquals(stock.getValue("fleet-contixo-f22").rules, row.rules)
+        assertTrue(row.builtIn)
+        assertTrue(row.attentionNote.isBlank())
+        assertEquals(SignatureClass.DRONE, row.kind)
+        assertEquals(listOf("watch-fleet-contixo-f22"), watches.map { it.id })
+        assertEquals("Contixo F22", watches.single().label)
+
+        val (again, againWatches) = catalog132Migrate(added, stock, watches)
+        assertEquals(added.map { it.id }, again.map { it.id })
+        assertEquals(watches, againWatches)
+
+        val (_, dropped) = catalog132Migrate(added, stock, emptyList())
+        assertTrue(dropped.isEmpty())
+
+        val custom = stock.getValue("fleet-contixo-f22").copy(builtIn = false, name = "Mine")
+        val (kept, keptWatches) = catalog132Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-contixo-f22" }.name)
+        assertFalse(kept.single { it.id == "fleet-contixo-f22" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-contixo-f22" })
+        assertEquals(ADDED_IN_V132.size, kept.count { it.id in ADDED_IN_V132 })
+        assertEquals(ADDED_IN_V132.size + 1, kept.size)
+        assertTrue(keptWatches.isEmpty())
+    }
+}
+
+class Catalog133MigrationTest {
+    @Test
+    fun copiesLinksysNoteOnlyWhileItIsTheOldSentence() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 133)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val fresh = stock.getValue("fleet-linksys")
+        val saved = fresh.copy(notes = LINKSYS_NOTES_BEFORE_V133, rules = fresh.rules.dropLast(3))
+        val other = stock.getValue("fleet-eero")
+        val updated = catalog133Migrate(listOf(saved, other), stock)
+        assertEquals(fresh.notes, updated.single { it.id == "fleet-linksys" }.notes)
+        assertEquals(saved.rules, updated.single { it.id == "fleet-linksys" }.rules)
+        assertEquals(other, updated.single { it.id == "fleet-eero" })
+
+        val again = catalog133Migrate(updated, stock)
+        assertEquals(fresh.notes, again.single { it.id == "fleet-linksys" }.notes)
+
+        val edited = fresh.copy(notes = "My note")
+        val kept = catalog133Migrate(listOf(edited), stock)
+        assertEquals("My note", kept.single().notes)
+
+        val custom = fresh.copy(builtIn = false, notes = LINKSYS_NOTES_BEFORE_V133)
+        val left = catalog133Migrate(listOf(custom), stock)
+        assertEquals(LINKSYS_NOTES_BEFORE_V133, left.single().notes)
+        assertFalse(left.single().builtIn)
+    }
+}
+
+class Catalog134MigrationTest {
+    @Test
+    fun addsStarkeyWhenMissing() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 134)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-gn-hearing")
+        val added = catalog134Migrate(listOf(other), stock)
+        assertEquals(ADDED_IN_V134.size + 1, added.size)
+        assertEquals(listOf("GN Hearing", "Starkey"), added.map { it.name })
+        val row = added.single { it.id == "fleet-starkey" }
+        assertEquals(stock.getValue("fleet-starkey").rules, row.rules)
+        assertTrue(row.builtIn)
+        assertTrue(row.attentionNote.isBlank())
+        assertEquals(SignatureClass.HEALTH, row.kind)
+
+        val again = catalog134Migrate(added, stock)
+        assertEquals(added.map { it.id }, again.map { it.id })
+
+        val custom = stock.getValue("fleet-starkey").copy(builtIn = false, name = "Mine")
+        val kept = catalog134Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-starkey" }.name)
+        assertFalse(kept.single { it.id == "fleet-starkey" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-starkey" })
+        assertEquals(ADDED_IN_V134.size, kept.count { it.id in ADDED_IN_V134 })
+        assertEquals(ADDED_IN_V134.size + 1, kept.size)
+    }
+}
+
+class Catalog135MigrationTest {
+    @Test
+    fun addsHearingAidWhenMissing() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 135)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-gn-hearing")
+        val added = catalog135Migrate(listOf(other), stock)
+        assertEquals(ADDED_IN_V135.size + 1, added.size)
+        assertEquals(listOf("GN Hearing", "Hearing aid"), added.map { it.name })
+        val row = added.single { it.id == "fleet-hearing-aid" }
+        assertEquals(stock.getValue("fleet-hearing-aid").rules, row.rules)
+        assertTrue(row.builtIn)
+        assertTrue(row.matchAny)
+        assertTrue(row.attentionNote.isBlank())
+        assertEquals(SignatureClass.HEALTH, row.kind)
+
+        val again = catalog135Migrate(added, stock)
+        assertEquals(added.map { it.id }, again.map { it.id })
+
+        val custom = stock.getValue("fleet-hearing-aid").copy(builtIn = false, name = "Mine")
+        val kept = catalog135Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-hearing-aid" }.name)
+        assertFalse(kept.single { it.id == "fleet-hearing-aid" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-hearing-aid" })
+        assertEquals(ADDED_IN_V135.size, kept.count { it.id in ADDED_IN_V135 })
+        assertEquals(ADDED_IN_V135.size + 1, kept.size)
+    }
+}
+
+class Catalog136MigrationTest {
+    @Test
+    fun shortensTheFindMyNameWhenItIsStillTheStockName() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 136)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val fresh = stock.getValue("fleet-airtag")
+        assertEquals("AirTag / Find My", fresh.name)
+        val old = fresh.copy(name = AIRTAG_NAME_BEFORE_V136)
+        val other = stock.getValue("fleet-tile")
+        val bookmark = WatchTarget(
+            id = "w-air",
+            fleetId = "fleet-airtag",
+            label = AIRTAG_NAME_BEFORE_V136,
+        )
+        val keptLabel = WatchTarget(id = "w-mine", fleetId = "fleet-airtag", label = "My tag")
+        val (renamed, watch) = catalog136Migrate(listOf(old, other), stock, listOf(bookmark, keptLabel))
+        assertEquals("AirTag / Find My", renamed.single { it.id == "fleet-airtag" }.name)
+        assertEquals(other.name, renamed.single { it.id == "fleet-tile" }.name)
+        assertEquals("AirTag / Find My", watch.single { it.id == "w-air" }.label)
+        assertEquals("My tag", watch.single { it.id == "w-mine" }.label)
+
+        val edited = fresh.copy(name = "Edited")
+        val stays = catalog136Migrate(listOf(edited), stock, emptyList()).first
+        assertEquals("Edited", stays.single().name)
+
+        val custom = fresh.copy(builtIn = false, name = AIRTAG_NAME_BEFORE_V136)
+        val left = catalog136Migrate(listOf(custom), stock, emptyList()).first
+        assertEquals(AIRTAG_NAME_BEFORE_V136, left.single().name)
+        assertFalse(left.single().builtIn)
+
+        val again = catalog136Migrate(renamed, stock, watch)
+        assertEquals(renamed.map { it.name }, again.first.map { it.name })
+        assertEquals(watch.map { it.label }, again.second.map { it.label })
+    }
+}
+
+class Catalog137MigrationTest {
+    @Test
+    fun addsPhonakWhenMissing() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 137)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-gn-hearing")
+        val added = catalog137Migrate(listOf(other), stock)
+        assertEquals(ADDED_IN_V137.size + 1, added.size)
+        assertEquals(listOf("GN Hearing", "Phonak"), added.map { it.name })
+        val row = added.single { it.id == "fleet-phonak" }
+        assertEquals(stock.getValue("fleet-phonak").rules, row.rules)
+        assertTrue(row.builtIn)
+        assertTrue(row.matchAny)
+        assertTrue(row.attentionNote.isBlank())
+        assertEquals(SignatureClass.HEALTH, row.kind)
+
+        val again = catalog137Migrate(added, stock)
+        assertEquals(added.map { it.id }, again.map { it.id })
+
+        val custom = stock.getValue("fleet-phonak").copy(builtIn = false, name = "Mine")
+        val kept = catalog137Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-phonak" }.name)
+        assertFalse(kept.single { it.id == "fleet-phonak" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-phonak" })
+        assertEquals(ADDED_IN_V137.size, kept.count { it.id in ADDED_IN_V137 })
+        assertEquals(ADDED_IN_V137.size + 1, kept.size)
+    }
+}
+
+class Catalog138MigrationTest {
+    @Test
+    fun addsMaxtrackWhenMissingAndBookmarksItOnce() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 138)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val (added, watches) = catalog138Migrate(listOf(other), stock)
+        assertEquals(ADDED_IN_V138.size + 1, added.size)
+        assertEquals(listOf("Maxtrack MXT-144", "Mazda"), added.map { it.name })
+        val row = added.single { it.id == "fleet-mxt144" }
+        assertEquals(stock.getValue("fleet-mxt144").rules, row.rules)
+        assertTrue(row.builtIn)
+        assertFalse(row.matchAny)
+        assertTrue(row.attentionNote.isNotBlank())
+        assertEquals(SignatureClass.VEHICLE, row.kind)
+        assertEquals(listOf("watch-fleet-mxt144"), watches.map { it.id })
+        assertEquals("Maxtrack MXT-144", watches.single().label)
+
+        val (again, againWatches) = catalog138Migrate(added, stock, watches)
+        assertEquals(added.map { it.id }, again.map { it.id })
+        assertEquals(watches, againWatches)
+
+        val (_, dropped) = catalog138Migrate(added, stock, emptyList())
+        assertTrue(dropped.isEmpty())
+
+        val custom = stock.getValue("fleet-mxt144").copy(builtIn = false, name = "Mine")
+        val (kept, keptWatches) = catalog138Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-mxt144" }.name)
+        assertFalse(kept.single { it.id == "fleet-mxt144" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-mxt144" })
+        assertEquals(ADDED_IN_V138.size, kept.count { it.id in ADDED_IN_V138 })
+        assertEquals(ADDED_IN_V138.size + 1, kept.size)
+        assertTrue(keptWatches.isEmpty())
+    }
+}
+
+class Catalog139MigrationTest {
+    @Test
+    fun replacesShortMeshtasticUuidAndLeavesAnEdit() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 139)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val fresh = stock.getValue("fleet-meshtastic")
+        val oldRules = fresh.rules.map { rule ->
+            if (rule.kind == RuleKind.SERVICE_UUID) rule.copy(text = "6ba1b218") else rule
+        }
+        val stored = fresh.copy(rules = oldRules, notes = MESHTASTIC_NOTES_BEFORE_V139)
+        val patched = stored.copy(rules = oldRules + fresh.rules.filter { it !in oldRules })
+        val migrated = catalog139Migrate(listOf(stored, patched), stock)
+        assertEquals(fresh.rules, migrated[0].rules)
+        assertEquals(fresh.notes, migrated[0].notes)
+        assertEquals(fresh.rules, migrated[1].rules)
+        assertFalse(migrated[0].rules.any { it.text == "6ba1b218" })
+
+        val again = catalog139Migrate(migrated, stock)
+        assertEquals(fresh.rules, again[0].rules)
+        assertEquals(fresh.notes, again[0].notes)
+
+        val custom = fresh.copy(builtIn = false, name = "Mine", rules = oldRules)
+        val kept = catalog139Migrate(listOf(custom), stock).single()
+        assertEquals("Mine", kept.name)
+        assertEquals(oldRules, kept.rules)
+        assertFalse(kept.builtIn)
+
+        val edited = stored.copy(rules = oldRules + MatchRule(RuleKind.NAME_CONTAINS, text = "Mine"))
+        val left = catalog139Migrate(listOf(edited), stock).single()
+        assertTrue(left.rules.any { it.text == "6ba1b218" })
+        assertEquals(fresh.notes, left.notes)
+    }
+}
+
+class Catalog140MigrationTest {
+    @Test
+    fun addsRound5RowsAndRefreshesNotes() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 140)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val estimote = stock.getValue("fleet-estimote").copy(notes = NOTES_BEFORE_V140.getValue("fleet-estimote"))
+        val added = catalog140Migrate(listOf(other, estimote), stock)
+        assertEquals(ADDED_IN_V140.size + 2, added.size)
+        assertEquals(
+            listOf(
+                "Estimote",
+                "Gentex",
+                "Johnson Controls",
+                "MartinLogan",
+                "Mazda",
+                "Monster",
+                "Polara",
+                "Segway-Ninebot",
+                "Tribit",
+            ),
+            added.map { it.name },
+        )
+        assertEquals(stock.getValue("fleet-estimote").notes, added.single { it.id == "fleet-estimote" }.notes)
+        ADDED_IN_V140.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertTrue(row.builtIn)
+            assertTrue(row.matchAny)
+            assertTrue(row.attentionNote.isBlank())
+        }
+
+        val again = catalog140Migrate(added, stock)
+        assertEquals(added.map { it.id }, again.map { it.id })
+        assertEquals(added.map { it.notes }, again.map { it.notes })
+
+        val custom = stock.getValue("fleet-polara").copy(builtIn = false, name = "Mine")
+        val kept = catalog140Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-polara" }.name)
+        assertFalse(kept.single { it.id == "fleet-polara" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-polara" })
+
+        val edited = estimote.copy(notes = "Mine")
+        val left = catalog140Migrate(listOf(edited), stock).single { it.id == "fleet-estimote" }
+        assertEquals("Mine", left.notes)
+    }
+}
+
+class Catalog141MigrationTest {
+    @Test
+    fun addsPacificTrackWhenMissing() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 141)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val tpms = stock.getValue("fleet-pacific-tpms")
+        val added = catalog141Migrate(listOf(other, tpms), stock)
+        assertEquals(ADDED_IN_V141.size + 2, added.size)
+        assertEquals(listOf("Mazda", "Pacific TPMS", "Pacific Track"), added.map { it.name })
+        val row = added.single { it.id == "fleet-pacific-track" }
+        assertEquals(stock.getValue("fleet-pacific-track").rules, row.rules)
+        assertTrue(row.builtIn)
+        assertTrue(row.matchAny)
+        assertTrue(row.attentionNote.isBlank())
+        assertEquals(SignatureClass.VEHICLE, row.kind)
+
+        val again = catalog141Migrate(added, stock)
+        assertEquals(added.map { it.id }, again.map { it.id })
+
+        val off = AppSettings(alertVoiceWifiName = false, alertVoiceWifiHidden = false)
+        val turnedOn = catalog141Settings(off)
+        assertTrue(turnedOn.alertVoiceWifiName)
+        assertTrue(turnedOn.alertVoiceWifiHidden)
+        val oneOff = catalog141Settings(AppSettings(alertVoiceWifiHidden = false))
+        assertTrue(oneOff.alertVoiceWifiName)
+        assertTrue(oneOff.alertVoiceWifiHidden)
+        val stayed = catalog141Settings(turnedOn)
+        assertTrue(stayed.alertVoiceWifiName)
+        assertTrue(stayed.alertVoiceWifiHidden)
+
+        val custom = stock.getValue("fleet-pacific-track").copy(builtIn = false, name = "Mine")
+        val kept = catalog141Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-pacific-track" }.name)
+        assertFalse(kept.single { it.id == "fleet-pacific-track" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-pacific-track" })
     }
 }

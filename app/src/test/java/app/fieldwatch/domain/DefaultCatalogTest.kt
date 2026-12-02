@@ -11,6 +11,12 @@ import app.fieldwatch.data.ADDED_IN_V127
 import app.fieldwatch.data.ADDED_IN_V128
 import app.fieldwatch.data.ADDED_IN_V129
 import app.fieldwatch.data.ADDED_IN_V130
+import app.fieldwatch.data.ADDED_IN_V131
+import app.fieldwatch.data.ADDED_IN_V132
+import app.fieldwatch.data.ADDED_IN_V134
+import app.fieldwatch.data.ADDED_IN_V135
+import app.fieldwatch.data.ADDED_IN_V137
+import app.fieldwatch.data.ADDED_IN_V138
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -228,7 +234,10 @@ class DefaultCatalogTest {
         val flock = stock.single { it.id == "fleet-flock-cameras" }
 
         assertFalse(ray.matchAny)
-        assertEquals(listOf("fleet-sidewalk", "fleet-rayneo"), stock.filter { !it.matchAny }.map { it.id })
+        assertEquals(
+            listOf("fleet-sidewalk", "fleet-mxt144", "fleet-rayneo"),
+            stock.filter { !it.matchAny }.map { it.id },
+        )
         assertEquals(SignatureClass.GLASSES, ray.kind)
         assertTrue(ray.attentionNote.isNotBlank())
         assertEquals(0x0BC6, ray.rules.single { it.kind == RuleKind.MANUFACTURER_ID }.companyId)
@@ -677,7 +686,7 @@ class DefaultCatalogTest {
         assertTrue(chipolo.rules.any { it.kind == RuleKind.SERVICE_UUID && it.text.equals("FE33", true) })
         assertFalse(chipolo.rules.any { it.text.equals("FE65", true) || it.text.equals("FE34", true) })
         assertTrue(DeviceExplain.uuidGloss("FE33")!!.contains("Chipolo"))
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
 
         val unnamed = ble(name = "", serviceUuids = listOf("FE33"))
             .copy(key = "BLE:c1", mac = "AA:BB:CC:DD:EE:41")
@@ -955,7 +964,7 @@ class DefaultCatalogTest {
             "fleet-irobot",
         )
         assertEquals(added.toSet(), stock.map { it.id }.filter { it in added }.toSet())
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         added.forEach { id ->
             val row = stock.single { it.id == id }
@@ -2067,7 +2076,7 @@ class DefaultCatalogTest {
     fun catalog116AddsLednetwfEzLynkTrackunitAndOontz() {
         val stock = DefaultCatalog.fleets()
         val added = listOf("fleet-lednetwf", "fleet-ez-lynk", "fleet-trackunit", "fleet-oontz")
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(added.toSet(), stock.map { it.id }.filter { it in added }.toSet())
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         added.forEach { id ->
@@ -2188,7 +2197,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog117AddsItagViofoAndTheUfoDrone() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         val tag = stock.single { it.id == "fleet-itag" }
         val cam = stock.single { it.id == "fleet-viofo" }
@@ -2262,7 +2271,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog118AddsSetupAndSerialNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         val tuya = stock.single { it.id == "fleet-tuya" }
         val unifi = stock.single { it.id == "fleet-unifi" }
@@ -2341,7 +2350,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog118AddsProductNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(ADDED_IN_V118.size, 29)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         ADDED_IN_V118.forEach { id ->
@@ -2461,7 +2470,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog119AddsEightNamesOnExistingRows() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         val ids = listOf(
             "fleet-govee",
@@ -2570,7 +2579,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog120AddsTheFitRows() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(18, ADDED_IN_V120.size)
         assertEquals(ADDED_IN_V120.toSet(), stock.map { it.id }.filter { it in ADDED_IN_V120 }.toSet())
@@ -2612,7 +2621,10 @@ class DefaultCatalogTest {
         assertEquals(listOf("Amazfit*" to RadioKind.BLE), rules("fleet-amazfit").map { it.text to it.radio })
         assertEquals(listOf("LMU_*" to RadioKind.BLE), rules("fleet-calamp").map { it.text to it.radio })
         assertEquals(listOf("COROS *" to RadioKind.BLE), rules("fleet-coros").map { it.text to it.radio })
-        assertEquals(listOf("Dual iPlug*" to RadioKind.BLE), rules("fleet-dual-iplug").map { it.text to it.radio })
+        assertEquals(
+            listOf("Dual iPlug*" to RadioKind.BLE, "SmartBT iPlug*" to RadioKind.BLE),
+            rules("fleet-dual-iplug").map { it.text to it.radio },
+        )
         assertEquals(0x0BB0, rules("fleet-ecolab").single().companyId)
         assertEquals(listOf("T8502_*" to RadioKind.BLE), rules("fleet-eufy-lock").map { it.text to it.radio })
         assertEquals(0x0AB1, rules("fleet-invue").single().companyId)
@@ -2628,6 +2640,7 @@ class DefaultCatalogTest {
                 "SKDY *" to RadioKind.BLE,
                 "Crusher Evo" to RadioKind.BLE,
                 "SMOKIN' BUDS 360-BLE" to RadioKind.BLE,
+                "DIME 360-BLE" to RadioKind.BLE,
             ),
             rules("fleet-skullcandy").map { it.text to it.radio },
         )
@@ -2649,7 +2662,7 @@ class DefaultCatalogTest {
         assertEquals(SignatureClass.ISP, stock.single { it.id == "fleet-toast" }.kind)
         listOf(
             "fleet-hubspace", "fleet-ge-appliances", "fleet-milwaukee", "fleet-gozio",
-            "fleet-wiliot", "fleet-trackonomy", "fleet-polara", "fleet-drivewell",
+            "fleet-wiliot", "fleet-trackonomy", "fleet-drivewell",
         ).forEach { id -> assertFalse(id, stock.any { it.id == id }) }
         val bannedCompany = setOf(0x02D2, 0x0929, 0x0165, 0x01FA, 0x0157, 0x03FD, 0x07C9, 0xB10A, 0x0EF7)
         stock.forEach { fleet ->
@@ -2657,7 +2670,7 @@ class DefaultCatalogTest {
                 assertFalse("${fleet.id} ${rule.companyId}", rule.companyId in bannedCompany)
                 assertFalse(
                     "${fleet.id} ${rule.text}",
-                    listOf("FDF5", "FCC6", "F3B3DC00", "8C850001", "60054001", "5EE1B93C", "333E15DD")
+                    listOf("FDF5", "FCC6", "F3B3DC00", "8C850001", "333E15DD")
                         .any { banned -> rule.text.contains(banned, true) || rule.dataPrefixHex.contains(banned, true) },
                 )
             }
@@ -2852,7 +2865,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog121AddsTheHeardNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(6, ADDED_IN_V121.size)
         assertEquals(ADDED_IN_V121.toSet(), stock.map { it.id }.filter { it in ADDED_IN_V121 }.toSet())
@@ -3023,7 +3036,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog122AddsNamesOnExistingRows() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         val ids = listOf(
             "fleet-levoit",
@@ -3242,7 +3255,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog123AddsConcept2AndKeiser() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(2, ADDED_IN_V123.size)
         assertEquals(ADDED_IN_V123.toSet(), stock.map { it.id }.filter { it in ADDED_IN_V123 }.toSet())
@@ -3359,7 +3372,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog124AddsLifeFitness() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-life-fitness"), ADDED_IN_V124)
         val row = stock.single { it.id == "fleet-life-fitness" }
@@ -3437,7 +3450,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog125AddsRainBirdAndTheTwoNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-rain-bird"), ADDED_IN_V125)
         val row = stock.single { it.id == "fleet-rain-bird" }
@@ -3539,7 +3552,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog126AddsTwoRowsAndThreeNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-rockford-fosgate", "fleet-veepeak"), ADDED_IN_V126)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
@@ -3684,7 +3697,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog127AddsTheCut() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(41, ADDED_IN_V127.size)
         assertEquals(ADDED_IN_V127, ADDED_IN_V127.distinct())
@@ -3775,13 +3788,23 @@ class DefaultCatalogTest {
         )
         expect("fleet-quietcool", "QuietCool", SignatureClass.HOME, listOf(bleGlob("ATTICFAN_*")))
         expect("fleet-winix", "Winix", SignatureClass.HOME, listOf(wifiGlob("AT_401_WIN_*")))
-        expect("fleet-brother", "Brother", SignatureClass.HOME, listOf(wifiGlob("DIRECT-??MFC-*")))
+        expect(
+            "fleet-brother",
+            "Brother",
+            SignatureClass.HOME,
+            listOf(wifiGlob("DIRECT-??MFC-*"), bleGlob("RJ-4230B_*")),
+        )
         expect("fleet-scansnap", "ScanSnap", SignatureClass.HOME, listOf(wifiGlob("iX500-*")))
         expect("fleet-kodak-instant", "Kodak", SignatureClass.HOME, listOf(bleGlob("Kodak Instant-*")))
         expect("fleet-dbit", "Dbit", SignatureClass.ISP, listOf(wifiGlob("Dbit_2.4G_*"), wifiGlob("Dbit_5G_*")))
         expect("fleet-ryoko", "Ryoko", SignatureClass.ISP, listOf(wifiGlob("Ryoko_????")))
         expect("fleet-razer", "Razer", SignatureClass.AUDIO, listOf(bleGlob("Razer *")))
-        expect("fleet-ion-audio", "ION Audio", SignatureClass.AUDIO, listOf(bleGlob("Total PA *")))
+        expect(
+            "fleet-ion-audio",
+            "ION Audio",
+            SignatureClass.AUDIO,
+            listOf(bleGlob("Total PA *"), bleGlob("Power Glow 300_Ble")),
+        )
 
         val motive = stock.single { it.id == "fleet-motive" }
         assertTrue(motive.rules.any { it.text == "ADBV32*" && it.kind == RuleKind.NAME_GLOB && it.radio == RadioKind.BLE })
@@ -4084,7 +4107,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog128AddsTheCut() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(5, ADDED_IN_V128.size)
         assertEquals(ADDED_IN_V128, ADDED_IN_V128.distinct())
@@ -4310,7 +4333,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog129AddsTheCameraSetupNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(5, ADDED_IN_V129.size)
         assertEquals(ADDED_IN_V129, ADDED_IN_V129.distinct())
@@ -4420,7 +4443,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog130AddsVigiAndTheHikvisionSetupName() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(446, stock.size)
+        assertEquals(460, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-vigi"), ADDED_IN_V130)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
@@ -4488,6 +4511,630 @@ class DefaultCatalogTest {
         assertEquals(setOf("fleet-tapo"), ids(tapo))
         assertFalse("Tapo is not VIGI", "fleet-vigi" in ids(tapo))
     }
+
+    @Test
+    fun catalog131AddsYamahaCcu() {
+        val stock = DefaultCatalog.fleets()
+        assertEquals(460, stock.size)
+        assertEquals(stock.size, stock.map { it.id }.distinct().size)
+        assertEquals(listOf("fleet-yamaha-ccu"), ADDED_IN_V131)
+        val row = stock.single { it.id == "fleet-yamaha-ccu" }
+        val av = stock.single { it.id == "fleet-yamaha-av" }
+        assertEquals("Yamaha CCU", row.name)
+        assertEquals(SignatureClass.VEHICLE, row.kind)
+        assertTrue(row.builtIn)
+        assertTrue(row.enabled)
+        assertTrue(row.attentionNote.isBlank())
+        assertTrue(row.matchAny)
+        assertTrue(row.decode == null)
+        assertFalse("fleet-yamaha-ccu" in DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId })
+        assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        assertEquals(listOf(MatchRule(RuleKind.NAME_GLOB, text = "YSCCU_*", radio = RadioKind.BLE)), row.rules)
+        assertEquals(SignatureClass.AUDIO, av.kind)
+
+        var n = 0
+        fun heard(
+            name: String = "",
+            serviceUuids: List<String> = emptyList(),
+            wifiName: String? = null,
+        ): Sighting {
+            n += 1
+            val address = "02:11:22:33:C1:%02X".format(n)
+            return if (wifiName != null) {
+                wifi(address, wifiName)
+            } else {
+                ble(name, serviceUuids = serviceUuids).copy(key = "BLE:$address", mac = address)
+            }
+        }
+        val bike = heard(name = "YSCCU_ABC123")
+        val lower = heard(name = "ysccu_9")
+        val prefix = heard(name = "YSCCU_")
+        val bare = heard(name = "YSCCU")
+        val hyphen = heard(name = "YSCCU-1")
+        val avName = heard(name = "YamahaAV1")
+        val word = heard(name = "Yamaha")
+        val wifiName = heard(wifiName = "YSCCU_ABC123")
+        val ancs = heard(serviceUuids = listOf("7905F431-B5CE-4E99-A40F-4B1E122D00D0"))
+        val sdk = heard(serviceUuids = listOf("7905FFF0-B5CE-4E99-A40F-4B1E122D00D0"))
+        val hits = SignatureEngine().match(
+            listOf(bike, lower, prefix, bare, hyphen, avName, word, wifiName, ancs, sdk),
+            stock,
+        )
+        fun ids(radio: Sighting) = hits.getValue(radio.key)
+        assertEquals(setOf("fleet-yamaha-ccu"), ids(bike))
+        assertEquals(setOf("fleet-yamaha-ccu"), ids(lower))
+        assertEquals(setOf("fleet-yamaha-ccu"), ids(prefix))
+        assertFalse("YSCCU", "fleet-yamaha-ccu" in ids(bare))
+        assertFalse("hyphen", "fleet-yamaha-ccu" in ids(hyphen))
+        assertFalse("Yamaha AV name", "fleet-yamaha-ccu" in ids(avName))
+        assertEquals(setOf("fleet-yamaha-av"), ids(avName))
+        assertFalse("bare Yamaha", "fleet-yamaha-ccu" in ids(word))
+        assertFalse("bare Yamaha is not AV", "fleet-yamaha-av" in ids(word))
+        assertFalse("Wi-Fi name", "fleet-yamaha-ccu" in ids(wifiName))
+        assertFalse("ANCS", "fleet-yamaha-ccu" in ids(ancs))
+        assertFalse("shared SDK UUID", "fleet-yamaha-ccu" in ids(sdk))
+    }
+
+    @Test
+    fun catalog132AddsContixoF22() {
+        val stock = DefaultCatalog.fleets()
+        assertEquals(460, stock.size)
+        assertEquals(stock.size, stock.map { it.id }.distinct().size)
+        assertEquals(listOf("fleet-contixo-f22"), ADDED_IN_V132)
+        val row = stock.single { it.id == "fleet-contixo-f22" }
+        val ufo = stock.single { it.id == "fleet-ufo-drone" }
+        assertEquals("Contixo F22", row.name)
+        assertEquals(SignatureClass.DRONE, row.kind)
+        assertTrue(row.builtIn)
+        assertTrue(row.enabled)
+        assertTrue(row.attentionNote.isBlank())
+        assertTrue(row.matchAny)
+        assertTrue(row.decode == null)
+        assertFalse(row.rules.any { it.kind == RuleKind.OUI })
+        assertTrue("fleet-contixo-f22" in DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId })
+        assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        assertEquals(listOf(MatchRule(RuleKind.NAME_GLOB, text = "Contixo-F22-*", radio = RadioKind.WIFI)), row.rules)
+        assertEquals(SignatureClass.DRONE, ufo.kind)
+
+        val heard = wifi("02:11:22:33:C2:01", "Contixo-F22-5828ff")
+        val lower = wifi("02:11:22:33:C2:02", "contixo-f22-abc")
+        val prefix = wifi("02:11:22:33:C2:03", "Contixo-F22-")
+        val bare = wifi("02:11:22:33:C2:04", "Contixo-F22")
+        val otherModel = wifi("02:11:22:33:C2:05", "Contixo-F24-5828ff")
+        val word = wifi("02:11:22:33:C2:06", "Contixo")
+        val spaced = wifi("02:11:22:33:C2:07", "Contixo - F22 - ABCD")
+        val bleName = ble(name = "Contixo-F22-5828ff").copy(key = "BLE:contixo", mac = "02:11:22:33:C2:08")
+        val ufoName = wifi("02:11:22:33:C2:09", "WIFI_UFO_123")
+        val hits = SignatureEngine().match(
+            listOf(heard, lower, prefix, bare, otherModel, word, spaced, bleName, ufoName),
+            stock,
+        )
+        fun ids(radio: Sighting) = hits.getValue(radio.key)
+        assertEquals(setOf("fleet-contixo-f22"), ids(heard))
+        assertEquals(setOf("fleet-contixo-f22"), ids(lower))
+        assertEquals(setOf("fleet-contixo-f22"), ids(prefix))
+        assertFalse("no hyphen", "fleet-contixo-f22" in ids(bare))
+        assertFalse("other model", "fleet-contixo-f22" in ids(otherModel))
+        assertFalse("brand only", "fleet-contixo-f22" in ids(word))
+        assertFalse("spaced manual form", "fleet-contixo-f22" in ids(spaced))
+        assertFalse("Bluetooth name", "fleet-contixo-f22" in ids(bleName))
+        assertFalse("UFO name", "fleet-contixo-f22" in ids(ufoName))
+        assertEquals(setOf("fleet-ufo-drone"), ids(ufoName))
+    }
+
+    @Test
+    fun catalog133MatchesLinksysBluetoothName() {
+        val stock = DefaultCatalog.fleets()
+        assertEquals(460, stock.size)
+        val row = stock.single { it.id == "fleet-linksys" }
+        assertEquals("Linksys", row.name)
+        assertEquals(SignatureClass.ISP, row.kind)
+        assertTrue(row.builtIn)
+        assertTrue(row.matchAny)
+        assertTrue(row.attentionNote.isBlank())
+        assertFalse("fleet-linksys" in DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId })
+        assertTrue(row.notes.contains("A Bluetooth name Linksys is the setup beacon."))
+        assertFalse(row.rules.any { it.kind == RuleKind.MANUFACTURER_ID && it.companyId == 0x005C })
+        assertFalse(row.rules.any { it.kind == RuleKind.SERVICE_UUID })
+        assertTrue(row.rules.any {
+            it.kind == RuleKind.NAME_GLOB && it.text == "Linksys*" && it.radio == RadioKind.BLE
+        })
+        assertTrue(row.rules.any {
+            it.kind == RuleKind.NAME_GLOB && it.text == "linksys*" && it.radio == RadioKind.BLE
+        })
+        assertTrue(row.rules.any {
+            it.kind == RuleKind.NAME_CONTAINS && it.text == "Linksys" && it.radio == RadioKind.BLE
+        })
+        assertFalse(row.rules.any {
+            it.kind == RuleKind.NAME_GLOB && it.text == "Velop*" && it.radio == RadioKind.BLE
+        })
+        assertTrue(row.rules.any {
+            it.kind == RuleKind.NAME_GLOB && it.text == "Velop*" && it.radio == RadioKind.WIFI
+        })
+
+        val exact = ble(name = "Linksys").copy(key = "BLE:linksys", mac = "D8:EC:5E:11:22:01")
+        val lower = ble(name = "linksys-setup").copy(key = "BLE:linksys-lower", mac = "D8:EC:5E:11:22:02")
+        val suffix = ble(name = "Linksys01234").copy(key = "BLE:linksys-suffix", mac = "D8:EC:5E:11:22:03")
+        val other = ble(name = "Netgear").copy(key = "BLE:other", mac = "D8:EC:5E:11:22:04")
+        val velop = ble(name = "Velop").copy(key = "BLE:velop", mac = "D8:EC:5E:11:22:05")
+        val wifiName = wifi("D8:EC:5E:11:22:06", "Linksys")
+        val belkin = ble(manufacturerId = 0x005C).copy(key = "BLE:belkin-id", mac = "D8:EC:5E:11:22:07")
+        val hits = SignatureEngine().match(
+            listOf(exact, lower, suffix, other, velop, wifiName, belkin),
+            stock,
+        )
+        fun ids(radio: Sighting) = hits.getValue(radio.key)
+        assertEquals(setOf("fleet-linksys"), ids(exact))
+        assertEquals(setOf("fleet-linksys"), ids(lower))
+        assertEquals(setOf("fleet-linksys"), ids(suffix))
+        assertFalse("other name", "fleet-linksys" in ids(other))
+        assertFalse("Velop Bluetooth", "fleet-linksys" in ids(velop))
+        assertTrue("Wi-Fi Linksys", "fleet-linksys" in ids(wifiName))
+        assertFalse("Belkin company id", "fleet-linksys" in ids(belkin))
+    }
+
+    @Test
+    fun catalog134AddsStarkey() {
+        val stock = DefaultCatalog.fleets()
+        assertEquals(460, stock.size)
+        assertEquals(stock.size, stock.map { it.id }.distinct().size)
+        assertEquals(listOf("fleet-starkey"), ADDED_IN_V134)
+        val row = stock.single { it.id == "fleet-starkey" }
+        val gn = stock.single { it.id == "fleet-gn-hearing" }
+        assertEquals("Starkey", row.name)
+        assertEquals(SignatureClass.HEALTH, row.kind)
+        assertTrue(row.builtIn)
+        assertTrue(row.enabled)
+        assertTrue(row.attentionNote.isBlank())
+        assertTrue(row.matchAny)
+        assertTrue(row.decode == null)
+        assertFalse("fleet-starkey" in DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId })
+        assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        assertEquals(listOf(MatchRule(RuleKind.MANUFACTURER_ID, companyId = 0x00BA, radio = RadioKind.BLE)), row.rules)
+        assertFalse(row.rules.any { it.kind == RuleKind.NAME_CONTAINS || it.kind == RuleKind.NAME_GLOB })
+        assertFalse(row.rules.any { it.kind == RuleKind.SERVICE_UUID })
+
+        val company = ble(manufacturerId = 0x00BA).copy(key = "BLE:starkey", mac = "7C:42:62:11:22:01")
+        val named = ble(name = "Example Hearing Aids").copy(key = "BLE:named", mac = "7C:42:62:11:22:02")
+        val both = ble(name = "Example Hearing Aids", manufacturerId = 0x00BA)
+            .copy(key = "BLE:both", mac = "7C:42:62:11:22:03")
+        val access = ble(serviceUuids = listOf("1854")).copy(key = "BLE:has", mac = "7C:42:62:11:22:04")
+        val asha = ble(serviceUuids = listOf("FDF0")).copy(key = "BLE:asha", mac = "7C:42:62:11:22:05")
+        val gnOnly = ble(manufacturerId = 0x0089).copy(key = "BLE:gn-only", mac = "7C:42:62:11:22:06")
+        val wifiCompany = wifi("7C:42:62:11:22:07").copy(manufacturerId = 0x00BA)
+        val hits = SignatureEngine().match(
+            listOf(company, named, both, access, asha, gnOnly, wifiCompany),
+            stock,
+        )
+        fun ids(radio: Sighting) = hits.getValue(radio.key)
+        assertEquals(setOf("fleet-starkey"), ids(company))
+        assertFalse("advertised name", "fleet-starkey" in ids(named))
+        assertEquals(setOf("fleet-starkey"), ids(both))
+        assertFalse("Hearing Access", "fleet-starkey" in ids(access))
+        assertFalse("ASHA", "fleet-starkey" in ids(asha))
+        assertFalse("GN company id", "fleet-starkey" in ids(gnOnly))
+        assertEquals(setOf("fleet-gn-hearing"), ids(gnOnly))
+        assertFalse("Wi-Fi", "fleet-starkey" in ids(wifiCompany))
+        assertTrue(gn.rules.any { it.companyId == 0x0089 })
+    }
+
+    @Test
+    fun catalog135AddsHearingAid() {
+        val stock = DefaultCatalog.fleets()
+        assertEquals(460, stock.size)
+        assertEquals(stock.size, stock.map { it.id }.distinct().size)
+        assertEquals(listOf("fleet-hearing-aid"), ADDED_IN_V135)
+        val row = stock.single { it.id == "fleet-hearing-aid" }
+        assertEquals("Hearing aid", row.name)
+        assertEquals(SignatureClass.HEALTH, row.kind)
+        assertTrue(row.builtIn)
+        assertTrue(row.enabled)
+        assertTrue(row.matchAny)
+        assertTrue(row.attentionNote.isBlank())
+        assertTrue(row.decode == null)
+        assertFalse("fleet-hearing-aid" in DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId })
+        assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        assertFalse(row.rules.any { it.kind == RuleKind.NAME_CONTAINS || it.kind == RuleKind.NAME_GLOB })
+        assertEquals(
+            listOf(
+                MatchRule(RuleKind.APPEARANCE, text = "0A40", radio = RadioKind.BLE),
+                MatchRule(RuleKind.SERVICE_UUID, text = "1854", radio = RadioKind.BLE),
+            ),
+            row.rules,
+        )
+
+        val live = appearance("7C:42:62:11:22:0A", 0x0A40, serviceUuids = listOf("1853", "184E"))
+        val inEar = appearance("7C:42:62:11:22:0B", 0x0A41)
+        val behind = appearance("7C:42:62:11:22:0C", 0x0A42)
+        val cochlear = appearance("7C:42:62:11:22:0D", 0x0A43)
+        val earbuds = appearance("7C:42:62:11:22:0E", 0x0941)
+        val access = ble(serviceUuids = listOf("1854")).copy(key = "BLE:has", mac = "7C:42:62:11:22:04")
+        val common = ble(serviceUuids = listOf("1853")).copy(key = "BLE:cas", mac = "7C:42:62:11:22:11")
+        val stream = ble(serviceUuids = listOf("184E")).copy(key = "BLE:ascs", mac = "7C:42:62:11:22:12")
+        val asha = ble(serviceUuids = listOf("FDF0")).copy(key = "BLE:asha", mac = "7C:42:62:11:22:05")
+        val company = ble(manufacturerId = 0x00BA).copy(key = "BLE:starkey", mac = "7C:42:62:11:22:01")
+        val both = appearance("7C:42:62:11:22:13", 0x0A40, manufacturerId = 0x00BA)
+        val wifi = wifi("7C:42:62:11:22:07").copy(
+            facts = RadioFacts(appearance = 0x0A40),
+        )
+        val blank = Fleet(
+            id = "fleet-blank-appearance",
+            name = "Blank",
+            matchAny = true,
+            rules = listOf(MatchRule(RuleKind.APPEARANCE, text = " ", radio = RadioKind.BLE)),
+        )
+        val exact = Fleet(
+            id = "fleet-exact-appearance",
+            name = "Exact",
+            matchAny = true,
+            rules = listOf(MatchRule(RuleKind.APPEARANCE, text = "0A41", radio = RadioKind.BLE)),
+        )
+        val hits = SignatureEngine().match(
+            listOf(live, inEar, behind, cochlear, earbuds, access, common, stream, asha, company, both, wifi),
+            stock + blank + exact,
+        )
+        fun ids(radio: Sighting) = hits.getValue(radio.key)
+        assertEquals(setOf("fleet-hearing-aid"), ids(live))
+        assertEquals(setOf("fleet-hearing-aid", "fleet-exact-appearance"), ids(inEar))
+        assertEquals(setOf("fleet-hearing-aid"), ids(behind))
+        assertEquals(setOf("fleet-hearing-aid"), ids(cochlear))
+        assertFalse("earbuds", "fleet-hearing-aid" in ids(earbuds))
+        assertEquals(setOf("fleet-hearing-aid"), ids(access))
+        assertFalse("Starkey", "fleet-starkey" in ids(access))
+        assertFalse("Common Audio", "fleet-hearing-aid" in ids(common))
+        assertFalse("Audio Stream Control", "fleet-hearing-aid" in ids(stream))
+        assertFalse("ASHA", "fleet-hearing-aid" in ids(asha))
+        assertEquals(setOf("fleet-starkey"), ids(company))
+        assertFalse("company id alone", "fleet-hearing-aid" in ids(company))
+        assertEquals(setOf("fleet-hearing-aid", "fleet-starkey"), ids(both))
+        assertFalse("Wi-Fi", "fleet-hearing-aid" in ids(wifi))
+        assertFalse("blank appearance", "fleet-blank-appearance" in ids(live))
+        assertFalse("exact code is not the category", "fleet-exact-appearance" in ids(live))
+    }
+
+    @Test
+    fun catalog137AddsPhonak() {
+        val stock = DefaultCatalog.fleets()
+        assertEquals(460, stock.size)
+        assertEquals(stock.size, stock.map { it.id }.distinct().size)
+        assertEquals(listOf("fleet-phonak"), ADDED_IN_V137)
+        val row = stock.single { it.id == "fleet-phonak" }
+        assertEquals("Phonak", row.name)
+        assertEquals(SignatureClass.HEALTH, row.kind)
+        assertTrue(row.builtIn)
+        assertTrue(row.enabled)
+        assertTrue(row.matchAny)
+        assertTrue(row.attentionNote.isBlank())
+        assertTrue(row.decode == null)
+        assertFalse("fleet-phonak" in DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId })
+        assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        assertFalse(row.rules.any { it.kind == RuleKind.MANUFACTURER_ID })
+        assertFalse(row.rules.any { it.kind == RuleKind.SERVICE_UUID })
+        assertEquals(
+            listOf(
+                MatchRule(RuleKind.NAME_GLOB, text = "R-Phonak hearing aid", radio = RadioKind.BLE),
+                MatchRule(RuleKind.NAME_GLOB, text = "L-Phonak hearing aid", radio = RadioKind.BLE),
+            ),
+            row.rules,
+        )
+
+        val right = ble(name = "R-Phonak hearing aid").copy(key = "BLE:right", mac = "02:11:22:33:44:01")
+        val left = ble(name = "l-phonak hearing aid").copy(key = "BLE:left", mac = "02:11:22:33:44:02")
+        val renamed = ble(name = "Example Hearing Aids").copy(key = "BLE:renamed", mac = "02:11:22:33:44:03")
+        val appLink = ble(name = "LE_R-Phonak").copy(key = "BLE:le", mac = "02:11:22:33:44:04")
+        val longer = ble(name = "R-Phonak hearing aid extra").copy(key = "BLE:longer", mac = "02:11:22:33:44:05")
+        val otherSide = ble(name = "X-Phonak hearing aid").copy(key = "BLE:other", mac = "02:11:22:33:44:06")
+        val company = ble(manufacturerId = 0x0282).copy(key = "BLE:sonova", mac = "02:11:22:33:44:07")
+        val wifi = wifi("02:11:22:33:44:08", "R-Phonak hearing aid")
+        val both = appearance("02:11:22:33:44:09", 0x0A40).copy(name = "R-Phonak hearing aid")
+        val hits = SignatureEngine().match(
+            listOf(right, left, renamed, appLink, longer, otherSide, company, wifi, both),
+            stock,
+        )
+        fun ids(radio: Sighting) = hits.getValue(radio.key)
+        assertEquals(setOf("fleet-phonak"), ids(right))
+        assertEquals(setOf("fleet-phonak"), ids(left))
+        assertFalse("renamed", "fleet-phonak" in ids(renamed))
+        assertFalse("app link", "fleet-phonak" in ids(appLink))
+        assertFalse("longer name", "fleet-phonak" in ids(longer))
+        assertFalse("other side letter", "fleet-phonak" in ids(otherSide))
+        assertFalse("company id", "fleet-phonak" in ids(company))
+        assertFalse("Wi-Fi", "fleet-phonak" in ids(wifi))
+        assertEquals(setOf("fleet-phonak", "fleet-hearing-aid"), ids(both))
+    }
+
+    @Test
+    fun catalog138AddsMaxtrackMxt144() {
+        val stock = DefaultCatalog.fleets()
+        assertEquals(460, stock.size)
+        assertEquals(stock.size, stock.map { it.id }.distinct().size)
+        assertEquals(listOf("fleet-mxt144"), ADDED_IN_V138)
+        val row = stock.single { it.id == "fleet-mxt144" }
+        assertEquals("Maxtrack MXT-144", row.name)
+        assertEquals(SignatureClass.VEHICLE, row.kind)
+        assertTrue(row.builtIn)
+        assertTrue(row.enabled)
+        assertFalse(row.matchAny)
+        assertEquals(0, row.minPeers)
+        assertFalse(row.clusterByOui)
+        assertFalse(row.sequentialMac)
+        assertEquals(
+            "Maxtrack vehicle fleet management tracker. Fixed ID, so the same unit is recognizable across sessions. A match means this name pattern was heard, not who owns the vehicle. Follow local laws.",
+            row.attentionNote,
+        )
+        assertTrue("fleet-mxt144" in DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId })
+        assertEquals(
+            listOf(
+                MatchRule(RuleKind.NAME_GLOB, text = "MXT-144???????", radio = RadioKind.BLE),
+                MatchRule(RuleKind.OUI, text = "44:34:8F", radio = RadioKind.BLE),
+            ),
+            row.rules,
+        )
+
+        val heard = mxt("heard", "MXT-1440066552", "44:34:8F:11:DE:FD")
+        val lower = mxt("lower", "mxt-1440069730", "44:34:8F:11:F1:52")
+        val letters = mxt("letters", "MXT-144ABCDEFG", "44:34:8F:12:AE:35")
+        val otherModel = mxt("m130", "MXT-1308712864", "44:34:8F:11:DE:FD")
+        val retail = mxt("m140", "MXT-140", "44:34:8F:11:DE:FD")
+        val shortName = mxt("short", "MXT-144006655", "44:34:8F:11:DE:FD")
+        val longName = mxt("long", "MXT-14400665520", "44:34:8F:11:DE:FD")
+        val otherOui = mxt("other", "MXT-1440066552", "AA:BB:CC:11:DE:FD")
+        val addressOnly = mxt("bare", "", "44:34:8F:11:DE:FD")
+        val wifi = wifi("44:34:8F:11:DE:FD", "MXT-1440066552")
+        val hits = SignatureEngine().match(
+            listOf(heard, lower, letters, otherModel, retail, shortName, longName, otherOui, addressOnly, wifi),
+            stock,
+        )
+        fun ids(radio: Sighting) = hits.getValue(radio.key)
+        assertEquals(setOf("fleet-mxt144"), ids(heard))
+        assertEquals(setOf("fleet-mxt144"), ids(lower))
+        assertEquals(setOf("fleet-mxt144"), ids(letters))
+        assertFalse("other model", "fleet-mxt144" in ids(otherModel))
+        assertFalse("retail name", "fleet-mxt144" in ids(retail))
+        assertFalse("short name", "fleet-mxt144" in ids(shortName))
+        assertFalse("long name", "fleet-mxt144" in ids(longName))
+        assertFalse("other address", "fleet-mxt144" in ids(otherOui))
+        assertFalse("address only", "fleet-mxt144" in ids(addressOnly))
+        assertFalse("Wi-Fi", "fleet-mxt144" in ids(wifi))
+    }
+
+    @Test
+    fun catalog139MatchesRenamedMeshtasticByServiceUuid() {
+        val stock = DefaultCatalog.fleets()
+        assertEquals(460, stock.size)
+        val row = stock.single { it.id == "fleet-meshtastic" }
+        assertEquals(SignatureClass.MESH, row.kind)
+        assertTrue(row.matchAny)
+        assertTrue(row.builtIn)
+        assertTrue(row.attentionNote.isBlank())
+        assertFalse("fleet-meshtastic" in DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId })
+        assertEquals(
+            "6BA1B218-15A8-461F-9FA8-5DCAE273EAFD",
+            row.rules.single { it.kind == RuleKind.SERVICE_UUID }.text,
+        )
+        val uuid = "6BA1B218-15A8-461F-9FA8-5DCAE273EAFD"
+        val renamed = mesh("01", "ab12", listOf(uuid))
+        val compact = mesh("02", "", listOf("6BA1B21815A8461F9FA85DCAE273EAFD"))
+        val lower = mesh("03", "node", listOf(uuid.lowercase()))
+        val named = mesh("04", "Meshtastic_9cc6", emptyList())
+        val base = mesh("05", "", listOf("6BA1B218-0000-1000-8000-00805F9B34FB"))
+        val battery = mesh("06", "ab12", listOf("180F"))
+        val wifi = wifi("68:EE:8F:11:22:07", "Meshtastic_abcd")
+        val hits = SignatureEngine().match(
+            listOf(renamed, compact, lower, named, base, battery, wifi),
+            stock,
+        )
+        fun ids(radio: Sighting) = hits.getValue(radio.key)
+        assertEquals(setOf("fleet-meshtastic"), ids(renamed))
+        assertEquals(setOf("fleet-meshtastic"), ids(compact))
+        assertEquals(setOf("fleet-meshtastic"), ids(lower))
+        assertEquals(setOf("fleet-meshtastic"), ids(named))
+        assertFalse("bluetooth base", "fleet-meshtastic" in ids(base))
+        assertFalse("battery service", "fleet-meshtastic" in ids(battery))
+        assertEquals(setOf("fleet-meshtastic"), ids(wifi))
+    }
+
+    @Test
+    fun catalog140MatchesRound5Names() {
+        val stock = DefaultCatalog.fleets()
+        assertEquals(460, stock.size)
+        val watch = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        val added = listOf(
+            "fleet-polara",
+            "fleet-johnson-controls",
+            "fleet-gentex",
+            "fleet-monster",
+            "fleet-tribit",
+            "fleet-martinlogan",
+            "fleet-segway-ninebot",
+        )
+        assertTrue(added.all { it !in watch })
+        assertEquals(SignatureClass.OTHER, stock.single { it.id == "fleet-polara" }.kind)
+        assertEquals(SignatureClass.HOME, stock.single { it.id == "fleet-johnson-controls" }.kind)
+        assertEquals(SignatureClass.VEHICLE, stock.single { it.id == "fleet-gentex" }.kind)
+        assertEquals(SignatureClass.AUDIO, stock.single { it.id == "fleet-monster" }.kind)
+        assertEquals(SignatureClass.AUDIO, stock.single { it.id == "fleet-tribit" }.kind)
+        assertEquals(SignatureClass.AUDIO, stock.single { it.id == "fleet-martinlogan" }.kind)
+        assertEquals(SignatureClass.VEHICLE, stock.single { it.id == "fleet-segway-ninebot" }.kind)
+        assertTrue(added.all { stock.single { row -> row.id == it }.attentionNote.isBlank() })
+        assertTrue(added.all { stock.single { row -> row.id == it }.matchAny })
+
+        val estimote = hear(1, uuids = listOf("0000FE9A-0000-1000-8000-00805F9B34FB"))
+        val estimoteName = hear(2, name = "Estimote")
+        val battery = hear(3, uuids = listOf("180F"))
+        val brother = hear(4, name = "RJ-4230B_7634")
+        val brotherOther = hear(5, name = "RJ-4230A_7634")
+        val dual = hear(6, name = "SmartBT iPlug")
+        val dualOld = hear(7, name = "Dual iPlug X")
+        val dualBare = hear(8, name = "SmartBT")
+        val ion = hear(9, name = "Power Glow 300_Ble")
+        val ionOther = hear(10, name = "Power Glow 200_Ble")
+        val ionOld = hear(11, name = "Total PA Live BLE")
+        val skull = hear(12, name = "DIME 360-BLE")
+        val skullShort = hear(13, name = "DIME 360")
+        val govee = hear(14, name = "GV51114A5C")
+        val goveeOld = hear(15, name = "GV5108ABC")
+        val goveeOther = hear(16, name = "GV5110")
+        val air = hear(17, name = "airFiber 60 LR 1001 - Primar")
+        val airOther = hear(18, name = "airFiber 5XHD")
+        val samsara = hear(19, uuids = listOf("FCE5"))
+        val samsaraOther = hear(20, uuids = listOf("FCE4"))
+        val samsaraName = hear(21, name = "Samsara")
+        val samsaraBleOui = hear(22, mac = "FC:DB:21:00:00:22")
+        val polaraIns = hear(23, name = "NWCSB", uuids = listOf("60054001-F97C-C5A3-9941-1C799C307DDF"))
+        val polaraNav = hear(24, uuids = listOf("5EE1B93C3DF611E49D9F164230D1DF67"))
+        val polaraName = hear(25, name = "NWCSB")
+        val jci = hear(26, name = "JCI-SE-ED:6A:B2")
+        val jciBare = hear(27, name = "JCI")
+        val gentex = hear(28, name = "HomeLink Mirror")
+        val gentexShort = hear(29, name = "HomeLink")
+        val gentexLong = hear(30, name = "HomeLink Mirror 2")
+        val monster = hear(31, name = "RR270 APP")
+        val monsterBar = hear(32, name = "SBA36G APP")
+        val monsterShort = hear(33, name = "RR270")
+        val tribit = hear(34, name = "LE_Tribit StormBox Blast")
+        val tribitOther = hear(35, name = "LE_Tribit Micro")
+        val martin = hear(36, name = "DSW229|Dynamo 1100X")
+        val martinOther = hear(37, name = "Dynamo 800")
+        val ninebot = hear(38, name = "NBScooter0823")
+        val ninebotBare = hear(39, name = "NB")
+        val airWifi = wifi("24:5A:4C:00:00:40", "airFiber 60 LR 1001 - Second")
+        val samsaraWifi = wifi("FC:DB:21:00:00:41", "")
+        val radios = listOf(
+            estimote, estimoteName, battery, brother, brotherOther, dual, dualOld, dualBare,
+            ion, ionOther, ionOld, skull, skullShort, govee, goveeOld, goveeOther, air, airOther,
+            samsara, samsaraOther, samsaraName, samsaraBleOui, polaraIns, polaraNav, polaraName,
+            jci, jciBare, gentex, gentexShort, gentexLong, monster, monsterBar, monsterShort,
+            tribit, tribitOther, martin, martinOther, ninebot, ninebotBare, airWifi, samsaraWifi,
+        )
+        val hits = SignatureEngine().match(radios, stock)
+        fun ids(radio: Sighting) = hits.getValue(radio.key)
+        assertEquals(setOf("fleet-estimote"), ids(estimote))
+        assertEquals(setOf("fleet-estimote"), ids(estimoteName))
+        assertFalse("battery", "fleet-estimote" in ids(battery))
+        assertEquals(setOf("fleet-brother"), ids(brother))
+        assertFalse("other brother", "fleet-brother" in ids(brotherOther))
+        assertEquals(setOf("fleet-dual-iplug"), ids(dual))
+        assertEquals(setOf("fleet-dual-iplug"), ids(dualOld))
+        assertFalse("bare SmartBT", "fleet-dual-iplug" in ids(dualBare))
+        assertEquals(setOf("fleet-ion-audio"), ids(ion))
+        assertFalse("other glow", "fleet-ion-audio" in ids(ionOther))
+        assertEquals(setOf("fleet-ion-audio"), ids(ionOld))
+        assertEquals(setOf("fleet-skullcandy"), ids(skull))
+        assertFalse("short dime", "fleet-skullcandy" in ids(skullShort))
+        assertEquals(setOf("fleet-govee"), ids(govee))
+        assertEquals(setOf("fleet-govee"), ids(goveeOld))
+        assertFalse("other govee", "fleet-govee" in ids(goveeOther))
+        assertEquals(setOf("fleet-unifi"), ids(air))
+        assertFalse("other airFiber", "fleet-unifi" in ids(airOther))
+        assertEquals(setOf("fleet-samsara"), ids(samsara))
+        assertFalse("FCE4", "fleet-samsara" in ids(samsaraOther))
+        assertEquals(setOf("fleet-samsara"), ids(samsaraName))
+        assertFalse("BLE address", "fleet-samsara" in ids(samsaraBleOui))
+        assertEquals(setOf("fleet-polara"), ids(polaraIns))
+        assertEquals(setOf("fleet-polara"), ids(polaraNav))
+        assertFalse("intersection name", "fleet-polara" in ids(polaraName))
+        assertEquals(setOf("fleet-johnson-controls"), ids(jci))
+        assertFalse("bare JCI", "fleet-johnson-controls" in ids(jciBare))
+        assertEquals(setOf("fleet-gentex"), ids(gentex))
+        assertFalse("short HomeLink", "fleet-gentex" in ids(gentexShort))
+        assertFalse("longer HomeLink", "fleet-gentex" in ids(gentexLong))
+        assertEquals(setOf("fleet-monster"), ids(monster))
+        assertEquals(setOf("fleet-monster"), ids(monsterBar))
+        assertFalse("short monster", "fleet-monster" in ids(monsterShort))
+        assertEquals(setOf("fleet-tribit"), ids(tribit))
+        assertFalse("other tribit", "fleet-tribit" in ids(tribitOther))
+        assertEquals(setOf("fleet-martinlogan"), ids(martin))
+        assertFalse("other dynamo", "fleet-martinlogan" in ids(martinOther))
+        assertEquals(setOf("fleet-segway-ninebot"), ids(ninebot))
+        assertFalse("bare NB", "fleet-segway-ninebot" in ids(ninebotBare))
+        assertFalse("airFiber Wi-Fi", "fleet-unifi" in ids(airWifi))
+        assertEquals(setOf("fleet-samsara"), ids(samsaraWifi))
+    }
+
+    @Test
+    fun catalog141MatchesPacificTrack() {
+        val stock = DefaultCatalog.fleets()
+        assertEquals(460, stock.size)
+        val row = stock.single { it.id == "fleet-pacific-track" }
+        assertEquals("Pacific Track", row.name)
+        assertEquals(SignatureClass.VEHICLE, row.kind)
+        assertTrue(row.matchAny)
+        assertTrue(row.attentionNote.isBlank())
+        assertTrue(row.builtIn)
+        val rule = row.rules.single()
+        assertEquals(RuleKind.NAME_GLOB, rule.kind)
+        assertEquals("PT30_????", rule.text)
+        assertEquals(RadioKind.BLE, rule.radio)
+        assertFalse(DefaultCatalog.defaultWatchlist().any { it.fleetId == "fleet-pacific-track" })
+
+        val heard = hear(40, name = "PT30_B04C")
+        val lower = hear(41, name = "pt30_b04c")
+        val short = hear(42, name = "PT30_B04")
+        val long = hear(43, name = "PT30_B04C1")
+        val bare = hear(44, name = "PT30B04C")
+        val wide = hear(45, name = "PT30")
+        val address = hear(46, mac = "C1:44:B5:00:00:46")
+        val uart = hear(47, uuids = listOf("6E400001-B5A3-F393-E0A9-E50E24DCCA9E"))
+        val wifiName = wifi("C1:44:B5:00:00:48", "PT30_B04C")
+        val tpms = hear(49).copy(manufacturerId = 0x0E32)
+        val hits = SignatureEngine().match(
+            listOf(heard, lower, short, long, bare, wide, address, uart, wifiName, tpms),
+            stock,
+        )
+        fun ids(radio: Sighting) = hits.getValue(radio.key)
+        assertEquals(setOf("fleet-pacific-track"), ids(heard))
+        assertEquals(setOf("fleet-pacific-track"), ids(lower))
+        assertFalse("three characters", "fleet-pacific-track" in ids(short))
+        assertFalse("five characters", "fleet-pacific-track" in ids(long))
+        assertFalse("no underscore", "fleet-pacific-track" in ids(bare))
+        assertFalse("PT30", "fleet-pacific-track" in ids(wide))
+        assertFalse("address", "fleet-pacific-track" in ids(address))
+        assertFalse("nordic uart", "fleet-pacific-track" in ids(uart))
+        assertFalse("wifi", "fleet-pacific-track" in ids(wifiName))
+        assertEquals(setOf("fleet-pacific-tpms"), ids(tpms))
+        assertFalse("tpms name", "fleet-pacific-track" in ids(tpms))
+    }
+
+    private fun hear(
+        n: Int,
+        name: String = "",
+        uuids: List<String> = emptyList(),
+        mac: String = "68:EE:8F:14:%02X:%02X".format(n / 256, n % 256),
+    ) = ble(name = name, serviceUuids = uuids).copy(
+        key = "BLE:r$n",
+        mac = mac,
+        randomized = false,
+    )
+
+    private fun mesh(id: String, name: String, uuids: List<String>) = ble(
+        name = name,
+        serviceUuids = uuids,
+    ).copy(
+        key = "BLE:$id",
+        mac = "68:EE:8F:11:22:$id",
+        randomized = false,
+    )
+
+    private fun mxt(id: String, name: String, mac: String) = ble(name = name).copy(
+        key = "BLE:$id",
+        mac = mac,
+        randomized = false,
+    )
+
+    private fun appearance(
+        mac: String,
+        code: Int,
+        serviceUuids: List<String> = emptyList(),
+        manufacturerId: Int? = null,
+    ) = ble(manufacturerId = manufacturerId, serviceUuids = serviceUuids).copy(
+        key = "BLE:$mac",
+        mac = mac,
+        facts = RadioFacts(
+            appearance = code,
+            mfgRecords = if (manufacturerId != null) listOf(MfgRecord(manufacturerId, "")) else emptyList(),
+        ),
+    )
 
     private fun bleGlobText(pattern: String) = pattern to RadioKind.BLE
 
