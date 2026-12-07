@@ -5241,9 +5241,6 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val file = File(dir, SitExport.suggestedName(kind, win.name, stamp, exportPickSlug(_sitExportPick.value)))
         withContext(Dispatchers.IO) {
             file.writeBytes(bytes)
-            app.getExternalFilesDir(null)?.let { ext ->
-                runCatching { file.copyTo(File(ext, file.name), overwrite = true) }
-            }
         }
         return file to win.name
     }
@@ -5389,9 +5386,6 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                     LogExportKind.GEOJSON, LogExportKind.ATAK, LogExportKind.COLLECTION ->
                         error(LanguageText.text("ui.format.sit.export"))
                 }
-                app.getExternalFilesDir(null)?.let { ext ->
-                    runCatching { file.copyTo(File(ext, file.name), overwrite = true) }
-                }
                 val uri: Uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
                 Intent(Intent.ACTION_SEND).apply {
                     type = exportMime()
@@ -5475,9 +5469,6 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val file = File(dir, GeoExport.suggestedName(fmt, stamp, exportPickSlug(pick)))
         withContext(Dispatchers.IO) {
             file.writeText(text)
-            app.getExternalFilesDir(null)?.let { ext ->
-                runCatching { file.copyTo(File(ext, file.name), overwrite = true) }
-            }
         }
         return file
     }
