@@ -1202,6 +1202,15 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Allow other apps", Modifier.weight(1f))
+                FieldwatchSwitch(settings.automationAllowed, { on -> vm.updateSettings { it.copy(automationAllowed = on) } })
+            }
+            Text(
+                "Lets Tasker and similar apps start and stop the scan, start and stop a sit, and write log and sit files into this app's folder. Off by default.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             StickyHeight("log-stats") {
                 Text(
                     LanguageText.text(

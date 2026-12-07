@@ -4384,7 +4384,7 @@ def story():
             "Open goes to the activity <font face='Courier'>app.fieldwatch.MainActivity</font>. "
             "A broadcast of a service action is forwarded when the phone allows it. "
             "On Android 12 and later a broadcast from the background can fail to start the work, so the service is the sure path. "
-            "The scan service stays private. Any app can send these actions."
+            "The scan service stays private. Other apps can send these actions only after Allow other apps is on, under Settings → Logging. It is off until you turn it on. Until then each action writes the error Other apps are not allowed."
         ),
         P(
             "Stop uses a stop, including when the scan is not running. "

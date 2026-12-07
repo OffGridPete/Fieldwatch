@@ -1513,6 +1513,11 @@ data class AppSettings(
     val loggingEnabled: Boolean = true,
     val logFormat: LogFormat = LogFormat.CSV,
     val logRotateKb: Int = 1024,
+    /**
+     * Let other apps (Tasker and similar) start and stop the scan, start and stop a sit, and write exports.
+     * Off until chosen. A settings file never changes it.
+     */
+    val automationAllowed: Boolean = false,
     val staleSec: Int = 45,
     val alertsEnabled: Boolean = true,
     val alertBeep: Boolean = true,

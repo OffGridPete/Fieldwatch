@@ -94,6 +94,24 @@ class SettingsExchangeTest {
         assertTrue(stock.showSeenTimes)
     }
 
+    @Test
+    fun importNeverTurnsOnOtherApps() {
+        val local = localConfig(settings = AppSettings(automationAllowed = false))
+        val pack = SettingsExchange.pack(
+            settings = AppSettings(automationAllowed = true),
+            filter = FilterState(),
+            presets = stockPresets,
+            watchlist = emptyList(),
+            hiddenPresetIds = emptySet(),
+            appVersion = "1.2.6",
+            exportedAt = "2026-12-07T00:00:00Z",
+        )
+        val (next, _) = SettingsExchange.apply(local, pack)
+        assertFalse(next.settings.automationAllowed)
+        val on = localConfig(settings = AppSettings(automationAllowed = true))
+        assertTrue(SettingsExchange.apply(on, pack).first.settings.automationAllowed)
+    }
+
     private val stockFleets = DefaultCatalog.fleets()
     private val stockPresets = FilterEngine().defaultPresets(stockFleets)
 

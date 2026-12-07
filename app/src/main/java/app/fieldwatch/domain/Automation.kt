@@ -27,6 +27,7 @@ object Automation {
     const val NONE_OPEN = "No sit is open."
     const val NONE_SAVED = "No saved sit."
     const val UNKNOWN_ACTION = "Unknown action."
+    const val NOT_ALLOWED = "Other apps are not allowed. Turn on Allow other apps in Settings."
     const val UNKNOWN_FORMAT = "Unknown format."
     const val SIT_FORMAT = "That format is for a sit."
     const val NO_LOG_GPS = "No GPS-tagged radios in the log."

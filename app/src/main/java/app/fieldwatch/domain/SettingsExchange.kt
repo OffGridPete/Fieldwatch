@@ -114,6 +114,7 @@ object SettingsExchange {
                     disclaimerRev = local.settings.disclaimerRev,
                     liveTourDone = local.settings.liveTourDone,
                     liveTourRev = local.settings.liveTourRev,
+                    automationAllowed = local.settings.automationAllowed,
                     darkTheme = true,
                     scanControlsExpanded = false,
                     takCallsign = TakInstall.storedCallsign(pack.settings.takCallsign),

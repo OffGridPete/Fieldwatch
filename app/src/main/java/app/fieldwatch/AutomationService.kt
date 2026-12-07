@@ -87,6 +87,7 @@ class AutomationService : LifecycleService() {
             saved = app.sits.newestSavedFile()?.summary?.name.orEmpty(),
         )
         if (parsed == null) return base.copy(error = Automation.UNKNOWN_ACTION)
+        if (!app.config.settings.automationAllowed) return base.copy(error = Automation.NOT_ALLOWED)
         return when (parsed) {
             Automation.Action.CLOSE -> {
                 val closed = withContext(Dispatchers.Main.immediate) { MainActivity.closeScreen() }

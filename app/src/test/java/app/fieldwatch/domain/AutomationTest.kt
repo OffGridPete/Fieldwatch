@@ -1,6 +1,7 @@
 package app.fieldwatch.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +20,11 @@ class AutomationTest {
         assertEquals(Automation.Action.EXPORT_LOG, Automation.action(Automation.EXPORT_LOG))
         assertNull(Automation.action("app.fieldwatch.INCLUDE_LOCATION"))
         assertEquals("app.fieldwatch.STOP_SCAN", Automation.STOP_SCAN)
+    }
+
+    @Test
+    fun otherAppsAreOffUntilChosen() {
+        assertFalse(AppSettings().automationAllowed)
     }
 
     @Test
