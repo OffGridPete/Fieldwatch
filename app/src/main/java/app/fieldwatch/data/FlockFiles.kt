@@ -49,7 +49,7 @@ enum class SensorList(
     OTHER(
         "https://raw.githubusercontent.com/OffGridPete/Fieldwatch/main/dist/fieldwatch-sensors.geojson.gz",
         "road-sensors.bin",
-        627_143L,
+        897_653L,
         false,
     ),
 }

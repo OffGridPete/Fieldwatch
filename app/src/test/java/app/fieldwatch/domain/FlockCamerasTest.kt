@@ -335,11 +335,11 @@ class FlockCamerasTest {
         val parsed = GZIPInputStream(FileInputStream(file)).use { stream ->
             parseFlock(InputStreamReader(stream, Charsets.UTF_8))
         }
-        assertEquals(40743, parsed.size)
-        assertEquals(1832, parsed.count { it.kind == SensorKind.SPEED })
-        assertEquals(681, parsed.count { it.kind == SensorKind.RED })
-        assertEquals(4126, parsed.count { it.kind == SensorKind.GUNSHOT })
-        assertEquals(34104, parsed.count { it.kind == SensorKind.CAMERA })
+        assertEquals(41220, parsed.size)
+        assertEquals(1863, parsed.count { it.kind == SensorKind.SPEED })
+        assertEquals(687, parsed.count { it.kind == SensorKind.RED })
+        assertEquals(4178, parsed.count { it.kind == SensorKind.GUNSHOT })
+        assertEquals(34492, parsed.count { it.kind == SensorKind.CAMERA })
         assertTrue(parsed.none { it.kind == SensorKind.PLATE })
     }
 
