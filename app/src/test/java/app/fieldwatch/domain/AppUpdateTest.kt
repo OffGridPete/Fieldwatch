@@ -26,19 +26,19 @@ class AppUpdateTest {
     @Test
     fun thePublishedNotesFileIsThisVersion() {
         val published = listOf(
-            "Alerts no longer take over Android Auto. The beep plays as a system sound, and a spoken announcement plays as navigation guidance. The music ducks and then comes back.",
-            "Added previously in 1.2.4",
-            "Japanese is now a standard language, used automatically on phones set to Japanese.",
-            "Alerts can now say a Wi-Fi radio's advertised name (a hidden network says \"hidden\"), with new switches under Signature watchlist alerts.",
-            "Find My tags show an owner status on the row: Owner seen recently, Owner not seen in the current key window, or Often near owner. You can hide the near ones or the away ones under Keep or hide.",
-            "Maps scroll smoother. USGS Imagery Topo is gone because USGS retired it, and phones that used it switch to USGS Imagery.",
-            "A cell connection warning can now send its hit to TAK when TAK is on and Privacy mode is off. The mark shows where this phone was.",
-            "Bluetooth radios show more detail: advertising set, legacy or extended, complete or cut short, plus PHY, connectable, transmit power, and periodic interval in the log.",
-            "A sit now shows the gaps when Bluetooth, Wi-Fi, or GPS wasn't collecting.",
-            "The catalog grew to 460 signatures, up from 446, including a truck logging device, a fleet tracker, a scooter, a pedestrian button, hearing aids, a connected mirror, and speakers.",
+            "Plug Fieldwatch into your own setup. Name an app you already run, like Tasker, and Fieldwatch hands it an alert the moment a warning fires, with the signature, its class, the time, and signal strength. That app can also start or stop a scan, ask what watched radios are on the air, and save a sit or the log. It all stays on the phone and nothing goes over the network. If you use Tasker, turn on Let other apps control Fieldwatch in the new Automation menu under Settings.",
+            "Bring your own map. Load a map you made before you left, like USGS topo sheets, and see real terrain under your path even with no signal.",
+            "NOTE: If you are using Tasker, turn on Let other apps control Fieldwatch. It is in the new Automation menu under Settings, and it stays off until you turn it on.",
+            "Auto night mode turns the red display on at dusk and off at dawn.",
+            "Tracker sensitivity lets you choose how early tracker warnings speak up, and like all of these warnings, it's a guide, not proof.",
+            "A new mute on the live map quiets a watched radio without hiding it.",
+            "Longest heard puts the radio that's been with you the longest at the top.",
+            "Camera cards now show when a known camera was last checked, who runs it, and what it watches.",
+            "Exports can leave out the radios you marked Mine, so the file you share doesn't list your own gear.",
+            "508 signatures, up from 460, including a FlightWall display, bikes, hearing aids, locks, printers, speakers, and mowers.",
         ).joinToString("\n\n")
         val file = listOf(File("dist/app-update.json"), File("../dist/app-update.json")).first { it.isFile }
-        assertEquals(AppUpdateNote(60, "1.2.5", published), AppUpdate.parse(file.readText()))
+        assertEquals(AppUpdateNote(61, "1.2.6", published), AppUpdate.parse(file.readText()))
     }
 
     @Test
