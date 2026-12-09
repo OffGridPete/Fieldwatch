@@ -49,6 +49,10 @@ object RadioBookmarks {
             if (row.mine) key else null
         }.toSet()
 
+    /** Device keys an export drops. Empty when Leave out Mine is off. */
+    fun exportOmitKeys(on: Boolean, watchlist: List<WatchTarget>): Set<String> =
+        if (on) mineKeys(watchlist) else emptySet()
+
     /** Device keys muted. Fleet rows are not included. Mine is separate. */
     fun muteKeys(watchlist: List<WatchTarget>): Set<String> =
         watchlist.mapNotNull { row ->

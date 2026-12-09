@@ -20,6 +20,7 @@ import app.fieldwatch.domain.AppUpdateNote
 import app.fieldwatch.domain.AppUpdatePrompt
 import app.fieldwatch.domain.AppUpdateSkip
 import app.fieldwatch.domain.AircraftTrail
+import app.fieldwatch.domain.AlertFeed
 import app.fieldwatch.domain.AppSettings
 import app.fieldwatch.domain.MapBasemap
 import app.fieldwatch.domain.MapOverlay
@@ -30,6 +31,8 @@ import app.fieldwatch.domain.MapKey
 import app.fieldwatch.domain.MapKeyNotice
 import app.fieldwatch.domain.MapKeyProblem
 import app.fieldwatch.domain.anySensorAlert
+import app.fieldwatch.domain.knownCameraAlertsOn
+import app.fieldwatch.domain.knownCameraAlertsSet
 import app.fieldwatch.domain.attentionNotes
 import app.fieldwatch.domain.signatureNotes
 import app.fieldwatch.domain.detectionPolicy
@@ -42,8 +45,13 @@ import app.fieldwatch.data.FlockFiles
 import app.fieldwatch.data.ImportFileException
 import app.fieldwatch.data.ImportFiles
 import app.fieldwatch.data.SensorList
+import app.fieldwatch.data.OfflineImport
+import app.fieldwatch.data.OfflineMapEntry
 import app.fieldwatch.data.PathTiles
 import app.fieldwatch.data.PlaceLookup
+import app.fieldwatch.domain.OfflineMapDraw
+import app.fieldwatch.domain.OfflineMapRefusal
+import app.fieldwatch.domain.OfflineMapRules
 import app.fieldwatch.domain.DeviceDetailPrompt
 import app.fieldwatch.domain.DeviceDetailText
 import app.fieldwatch.domain.DebriefDoc
@@ -90,6 +98,7 @@ import app.fieldwatch.domain.RadioKind
 import app.fieldwatch.domain.Rssi
 import app.fieldwatch.domain.RssiSample
 import app.fieldwatch.domain.Sighting
+import app.fieldwatch.domain.Solar
 import app.fieldwatch.domain.SignatureCandidate
 import app.fieldwatch.domain.SignatureCandidates
 import app.fieldwatch.domain.SignatureFamilyHint
@@ -121,6 +130,7 @@ import app.fieldwatch.domain.AircraftHistory
 import app.fieldwatch.domain.PlaceMemory
 import app.fieldwatch.domain.PlaceReport
 import app.fieldwatch.domain.ListSort
+import app.fieldwatch.domain.heardForMs
 import app.fieldwatch.domain.StrengthSort
 import app.fieldwatch.domain.ViewMode
 import app.fieldwatch.domain.WatchTarget
@@ -210,6 +220,7 @@ data class ExportUi(
 data class AircraftMapTiles(
     val tiles: List<app.fieldwatch.data.PathTiles.Tile> = emptyList(),
     val zoomIn: Boolean = false,
+    val uncovered: Boolean = false,
 )
 
 data class FlockLayerUi(
@@ -226,6 +237,10 @@ data class FlockLayerUi(
     val confirmUpdate: Boolean = false,
     /** False when the saved file is the older Flock-only list. */
     val fullList: Boolean = true,
+    /** False when the saved file has no per-camera edit date. */
+    val dated: Boolean = true,
+    /** Newest map edit in the saved file, in milliseconds. 0 means the file has none. */
+    val newestEditedMs: Long = 0L,
 )
 
 data class FieldwatchUi(
@@ -267,6 +282,8 @@ data class FieldwatchUi(
     /** This phone now. Null when the latest fix is older than 30 seconds. */
     val phoneLat: Double? = null,
     val phoneLon: Double? = null,
+    /** True from dusk until dawn at the last phone fix good enough for the sun. */
+    val darkOut: Boolean = false,
     /** Degrees clockwise from north. NaN until GPS has shown a direction. */
     val travelDeg: Double = Double.NaN,
 )
@@ -283,6 +300,18 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     private val _mapNotice = MutableStateFlow<MapKeyNotice?>(null)
     val mapNotice: StateFlow<MapKeyNotice?> = _mapNotice
     private var silencedMapNotice: MapKeyNotice? = null
+    private val _offlineNotice = MutableStateFlow<OfflineMapRefusal?>(null)
+    val offlineNotice: StateFlow<OfflineMapRefusal?> = _offlineNotice.asStateFlow()
+    /** Copy progress. Null is hidden. -1 is unknown length. 0 to 1 is the fraction copied. */
+    private val _offlineProgress = MutableStateFlow<Float?>(null)
+    val offlineProgress: StateFlow<Float?> = _offlineProgress.asStateFlow()
+    private val _offlineMaps = MutableStateFlow<List<OfflineMapEntry>>(emptyList())
+    val offlineMaps: StateFlow<List<OfflineMapEntry>> = _offlineMaps.asStateFlow()
+    private val _offlineRevision = MutableStateFlow(0)
+    val offlineRevision: StateFlow<Int> = _offlineRevision.asStateFlow()
+    private var offlineImportJob: Job? = null
+    /** One open-failure popup per file, until that file is chosen again. */
+    private val offlineTold = HashSet<String>()
     private val filters = FilterEngine()
     private val signatures = SignatureEngine()
     private val selectedKey = MutableStateFlow<String?>(null)
@@ -335,12 +364,16 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         ),
     )
     val sitExportPick: StateFlow<ExportPick> = _sitExportPick
+    private val _exportOmitMine = MutableStateFlow(app.config.config.value.exportOmitMine)
+    val exportOmitMine: StateFlow<Boolean> = _exportOmitMine
     private val _sitPath = MutableStateFlow<SitPathPlot.Model?>(null)
     val sitPath: StateFlow<SitPathPlot.Model?> = _sitPath
     private val _pathTiles = MutableStateFlow<List<PathTiles.Tile>>(emptyList())
     val pathTiles: StateFlow<List<PathTiles.Tile>> = _pathTiles
     private val _pathZoomIn = MutableStateFlow(false)
     val pathZoomIn: StateFlow<Boolean> = _pathZoomIn
+    private val _pathUncovered = MutableStateFlow(false)
+    val pathUncovered: StateFlow<Boolean> = _pathUncovered
     private val _livePathTiles = MutableStateFlow<List<PathTiles.Tile>>(emptyList())
     val livePathTiles: StateFlow<List<PathTiles.Tile>> = _livePathTiles
     /** Zoom or compass tap. Shown at once. The settings file catches up after. */
@@ -348,13 +381,21 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     val shownMapFrame: StateFlow<Int?> = _shownMapFrame.asStateFlow()
     private val _shownMapCameras = MutableStateFlow<MapCameraMarks?>(null)
     val shownMapCameras: StateFlow<MapCameraMarks?> = _shownMapCameras.asStateFlow()
+    private val _shownCameraAlerts = MutableStateFlow<Boolean?>(null)
+    val shownCameraAlerts: StateFlow<Boolean?> = _shownCameraAlerts.asStateFlow()
+    private val _shownAlertSoundMuted = MutableStateFlow<Boolean?>(null)
+    val shownAlertSoundMuted: StateFlow<Boolean?> = _shownAlertSoundMuted.asStateFlow()
     private val _livePathZoomIn = MutableStateFlow(false)
     val livePathZoomIn: StateFlow<Boolean> = _livePathZoomIn
+    private val _livePathUncovered = MutableStateFlow(false)
+    val livePathUncovered: StateFlow<Boolean> = _livePathUncovered
     private val liveFlight = MapFlight()
     private val _huntTiles = MutableStateFlow<List<PathTiles.Tile>>(emptyList())
     val huntTiles: StateFlow<List<PathTiles.Tile>> = _huntTiles
     private val _huntZoomIn = MutableStateFlow(false)
     val huntZoomIn: StateFlow<Boolean> = _huntZoomIn
+    private val _huntUncovered = MutableStateFlow(false)
+    val huntUncovered: StateFlow<Boolean> = _huntUncovered
     private val huntFlight = MapFlight()
     private val pathFlight = MapFlight()
     /** A finger is holding Reports → Path. The fitted tile load must not replace that picture. */
@@ -830,6 +871,9 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 ListSort.NEWEST ->
                     compareByDescending<Sighting> { it.lastSeen }
                         .thenByDescending { it.sortRssi(config.settings.strengthSort, windowMs, now) }
+                ListSort.LONGEST ->
+                    compareByDescending<Sighting> { it.heardForMs() }
+                        .thenByDescending { it.lastSeen }
                 ListSort.NEWEST_ALERT ->
                     compareByDescending<Sighting> { alerts[it.key] ?: 0L }
                         .thenByDescending { it.lastSeen }
@@ -919,6 +963,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             livePathRadios = pathRadios,
             phoneLat = phone?.first,
             phoneLon = phone?.second,
+            darkOut = Solar.isDark(app.nightLat, app.nightLon, now),
             travelDeg = app.travelDeg,
         )
     }.flowOn(Dispatchers.Default)
@@ -1036,12 +1081,24 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 val header = FlockFiles.peek(app.filesDir, SensorList.PLATES)
                 if (header != null) {
                     _flockLayer.update {
-                        it.copy(savedAt = header.savedAt, fullList = header.version >= FlockFiles.ALL_PLATES)
+                        it.copy(
+                            savedAt = header.savedAt,
+                            fullList = header.version >= FlockFiles.ALL_PLATES,
+                            dated = header.version >= FlockFiles.FORMAT,
+                            newestEditedMs = header.newestEditedSec * 1000L,
+                        )
                     }
                 }
                 val other = FlockFiles.peek(app.filesDir, SensorList.OTHER)
                 if (other != null) {
-                    _sensorLayer.update { it.copy(savedAt = other.savedAt, fullList = true) }
+                    _sensorLayer.update {
+                        it.copy(
+                            savedAt = other.savedAt,
+                            fullList = true,
+                            dated = other.version >= FlockFiles.FORMAT,
+                            newestEditedMs = other.newestEditedSec * 1000L,
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1050,6 +1107,10 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             }
         }
         armLivePath()
+        viewModelScope.launch(Dispatchers.IO) {
+            publishOfflineMaps()
+            noteMissingMapFile()
+        }
         app.loadedLanguage()?.let { store ->
             _language.value = LanguageUiState(store.current())
         }
@@ -1276,6 +1337,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         huntFlight.key = null
         _huntTiles.value = emptyList()
         _huntZoomIn.value = false
+        _huntUncovered.value = false
     }
 
     fun resetHunt() {
@@ -1417,6 +1479,27 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    /** Live-map choice. Every known-camera voice on, or off when any is already on. */
+    fun toggleKnownCameraAlerts() {
+        val settings = app.config.settings
+        val current = _shownCameraAlerts.value ?: settings.knownCameraAlertsOn()
+        val next = !current
+        _shownCameraAlerts.value = next
+        updateSettings { it.knownCameraAlertsSet(next) }
+    }
+
+    /** Live-map choice and the watchlist page. Covers beep and voice. Flash and jump stay. */
+    fun toggleAlertSoundMuted() {
+        val settings = app.config.settings
+        val current = _shownAlertSoundMuted.value ?: settings.alertSoundMuted
+        setAlertSoundMuted(!current)
+    }
+
+    fun setAlertSoundMuted(on: Boolean) {
+        _shownAlertSoundMuted.value = on
+        updateSettings { it.copy(alertSoundMuted = on) }
+    }
+
     /** Compass button. North-up or direction of travel. Zoom stays. No Settings row. */
     fun cycleMapFrame() {
         val settings = app.config.settings
@@ -1469,25 +1552,38 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         basemap: MapBasemap,
         overlays: Set<MapOverlay> = emptySet(),
     ) {
-        if (!online || samples.isEmpty()) {
+        val offline = chosenFile()
+        if (offline == null && (!online || samples.isEmpty()) || samples.isEmpty()) {
             cancelFlight(liveFlight, live = true)
             if (_livePathTiles.value.isNotEmpty()) _livePathTiles.value = emptyList()
             _livePathZoomIn.value = false
+            _livePathUncovered.value = false
             return
         }
-        if (missingMapKey(basemap)) {
+        if (offline?.missing == true) {
+            cancelFlight(liveFlight, live = true)
+            _livePathTiles.value = emptyList()
+            _livePathZoomIn.value = false
+            _livePathUncovered.value = false
+            noteOfflineOnce(offline.id, OfflineMapRefusal.MISSING)
+            return
+        }
+        if (offline == null && missingMapKey(basemap)) {
             cancelFlight(liveFlight, live = true)
             liveFlight.key = "missing:${basemap.name}:${app.mapKeys.revision.value}"
             _livePathTiles.value = emptyList()
             _livePathZoomIn.value = false
+            _livePathUncovered.value = false
             noteMapTiles(basemap, MapKeyProblem.MISSING)
             return
         }
+        val layers = drawnOverlays(offline, overlays)
         val end = samples.last()
         val key = tileRequestKey(
             basemap,
-            overlays,
+            layers,
             "${samples.size / 4}:${(end.lat * 1000.0).roundToInt()}:${(end.lon * 1000.0).roundToInt()}",
+            offline,
         )
         if (key == liveFlight.key) return
         liveFlight.pending = null
@@ -1499,21 +1595,20 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             val batch = try {
                 PathTiles.load(
                     app, samples,
-                    onlineLookup = true,
+                    onlineLookup = online,
                     basemap = basemap,
-                    mapKey = keyFor(basemap),
-                    overlays = overlays,
-                    margin = true,
+                    mapKey = if (offline == null) keyFor(basemap) else null,
+                    overlays = layers,
+                    margin = offline == null,
+                    offline = offline,
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                PathTiles.Batch(problem = if (basemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE)
+                PathTiles.Batch(problem = if (offline == null && basemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE)
             }
             if (isActive && liveFlight.key == key) {
-                noteMapTiles(basemap, batch.problem)
-                _livePathZoomIn.value = batch.zoomIn
-                _livePathTiles.value = if (batch.zoomIn) emptyList() else batch.tiles
+                showBatch(basemap, offline, batch, _livePathTiles, _livePathZoomIn, _livePathUncovered)
             }
         }
     }
@@ -1552,7 +1647,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         held: Boolean = false,
     ) {
         refreshArea(
-            liveFlight, _livePathTiles, _livePathZoomIn, live = true,
+            liveFlight, _livePathTiles, _livePathZoomIn, _livePathUncovered, live = true,
             south, north, west, east, online, basemap, overlays, held,
         )
     }
@@ -1564,25 +1659,38 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         basemap: MapBasemap,
         overlays: Set<MapOverlay> = emptySet(),
     ) {
-        if (!online || samples.isEmpty()) {
+        val offline = chosenFile()
+        if (offline == null && (!online || samples.isEmpty()) || samples.isEmpty()) {
             cancelFlight(huntFlight, live = false)
             if (_huntTiles.value.isNotEmpty()) _huntTiles.value = emptyList()
             _huntZoomIn.value = false
+            _huntUncovered.value = false
             return
         }
-        if (missingMapKey(basemap)) {
+        if (offline?.missing == true) {
+            cancelFlight(huntFlight, live = false)
+            _huntTiles.value = emptyList()
+            _huntZoomIn.value = false
+            _huntUncovered.value = false
+            noteOfflineOnce(offline.id, OfflineMapRefusal.MISSING)
+            return
+        }
+        if (offline == null && missingMapKey(basemap)) {
             cancelFlight(huntFlight, live = false)
             huntFlight.key = "missing:${basemap.name}:${app.mapKeys.revision.value}"
             _huntTiles.value = emptyList()
             _huntZoomIn.value = false
+            _huntUncovered.value = false
             noteMapTiles(basemap, MapKeyProblem.MISSING)
             return
         }
+        val layers = drawnOverlays(offline, overlays)
         val end = samples.last()
         val key = tileRequestKey(
             basemap,
-            overlays,
+            layers,
             "${samples.size / 4}:${(end.lat * 1000.0).roundToInt()}:${(end.lon * 1000.0).roundToInt()}",
+            offline,
         )
         if (key == huntFlight.key) return
         huntFlight.pending = null
@@ -1594,21 +1702,20 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             val batch = try {
                 PathTiles.load(
                     app, samples,
-                    onlineLookup = true,
+                    onlineLookup = online,
                     basemap = basemap,
-                    mapKey = keyFor(basemap),
-                    overlays = overlays,
-                    margin = true,
+                    mapKey = if (offline == null) keyFor(basemap) else null,
+                    overlays = layers,
+                    margin = offline == null,
+                    offline = offline,
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                PathTiles.Batch(problem = if (basemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE)
+                PathTiles.Batch(problem = if (offline == null && basemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE)
             }
             if (isActive && huntFlight.key == key) {
-                noteMapTiles(basemap, batch.problem)
-                _huntZoomIn.value = batch.zoomIn
-                _huntTiles.value = if (batch.zoomIn) emptyList() else batch.tiles
+                showBatch(basemap, offline, batch, _huntTiles, _huntZoomIn, _huntUncovered)
             }
         }
     }
@@ -1638,7 +1745,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         held: Boolean = false,
     ) {
         refreshArea(
-            huntFlight, _huntTiles, _huntZoomIn, live = false,
+            huntFlight, _huntTiles, _huntZoomIn, _huntUncovered, live = false,
             south, north, west, east, online, basemap, overlays, held,
         )
     }
@@ -1675,6 +1782,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val overlays: Set<MapOverlay>,
         val key: String,
         val held: Boolean,
+        val sourceKey: String = "",
+        val offline: OfflineMapDraw? = null,
     )
 
     /**
@@ -1718,6 +1827,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         flight: MapFlight,
         tiles: MutableStateFlow<List<PathTiles.Tile>>,
         zoomIn: MutableStateFlow<Boolean>,
+        uncovered: MutableStateFlow<Boolean>,
         live: Boolean,
         south: Double,
         north: Double,
@@ -1730,31 +1840,56 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         prefetch: Boolean = true,
         forPath: Boolean = false,
     ) {
-        if (!online) {
+        val offline = chosenFile()
+        if (offline == null && !online) {
             cancelFlight(flight, live, prefetch, forPath)
             tiles.value = emptyList()
             zoomIn.value = false
+            uncovered.value = false
             return
         }
-        if (missingMapKey(basemap)) {
+        if (offline?.missing == true) {
+            cancelFlight(flight, live, prefetch, forPath)
+            tiles.value = emptyList()
+            zoomIn.value = false
+            uncovered.value = false
+            noteOfflineOnce(offline.id, OfflineMapRefusal.MISSING)
+            return
+        }
+        val layers = drawnOverlays(offline, overlays)
+        if (offline == null && missingMapKey(basemap)) {
             cancelFlight(flight, live, prefetch, forPath)
             flight.key = "missing:${basemap.name}:${app.mapKeys.revision.value}"
             tiles.value = emptyList()
             zoomIn.value = false
+            uncovered.value = false
             noteMapTiles(basemap, MapKeyProblem.MISSING)
             return
         }
-        val coverage = PathTiles.coverageKey(south, north, west, east, basemap)
-        val key = tileRequestKey(basemap, overlays, "v:$coverage")
+        val coverage = PathTiles.coverageKey(south, north, west, east, basemap, offline)
+        val key = tileRequestKey(basemap, layers, "v:$coverage", offline)
         if (coverage == "zoom") {
             cancelFlight(flight, live, prefetch, forPath)
             flight.key = key
             tiles.value = emptyList()
             zoomIn.value = true
+            uncovered.value = false
             return
         }
-        if (key.endsWith(":off")) return
-        val ticket = AreaTicket(south, north, west, east, basemap, overlays, key, held)
+        if (coverage == "gap") {
+            cancelFlight(flight, live, prefetch, forPath)
+            flight.key = key
+            tiles.value = emptyList()
+            zoomIn.value = false
+            uncovered.value = true
+            return
+        }
+        if (coverage == "off") return
+        val ticket = AreaTicket(
+            south, north, west, east, basemap, layers, key, held,
+            sourceKey = fileSource(offline),
+            offline = offline,
+        )
         // Pictures already shown at this zoom, including the sections around it, come back now.
         restoreSeenTiles(tiles, ticket)
         if (key == flight.key) {
@@ -1781,8 +1916,9 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 paintBounds(
                     live, forPath,
                     south, north, west, east,
-                    basemap, overlays,
+                    ticket.basemap, ticket.overlays,
                     unionWindow(ticket, flight.from),
+                    ticket.offline,
                 )
             }
             return
@@ -1791,13 +1927,14 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             flight.job?.cancel()
             flight.job = null
         }
-        beginArea(flight, tiles, zoomIn, live, ticket, prefetch, forPath)
+        beginArea(flight, tiles, zoomIn, uncovered, live, ticket, prefetch, forPath)
     }
 
     private fun beginArea(
         flight: MapFlight,
         tiles: MutableStateFlow<List<PathTiles.Tile>>,
         zoomIn: MutableStateFlow<Boolean>,
+        uncovered: MutableStateFlow<Boolean>,
         live: Boolean,
         ticket: AreaTicket,
         prefetch: Boolean = true,
@@ -1816,15 +1953,17 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                     north = ticket.north,
                     west = ticket.west,
                     east = ticket.east,
-                    onlineLookup = true,
+                    onlineLookup = ticket.offline == null,
                     basemap = ticket.basemap,
-                    mapKey = keyFor(ticket.basemap),
+                    mapKey = if (ticket.offline == null) keyFor(ticket.basemap) else null,
                     overlays = ticket.overlays,
                     margin = false,
+                    offline = ticket.offline,
                     onTile = { tile ->
                         withContext(Dispatchers.Main.immediate) {
                             if (flight.key != ticket.key) return@withContext
                             zoomIn.value = false
+                            uncovered.value = false
                             tiles.value = mergeShown(tiles.value, ticket, listOf(tile))
                         }
                     },
@@ -1833,30 +1972,49 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 throw e
             } catch (_: Exception) {
                 PathTiles.Batch(
-                    problem = if (ticket.basemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE,
+                    problem = if (ticket.offline == null && ticket.basemap.needsKey) {
+                        MapKeyProblem.FAILED
+                    } else {
+                        MapKeyProblem.NONE
+                    },
                 )
             }
             if (!isActive || flight.key != ticket.key) return@launch
             withContext(Dispatchers.Main.immediate) {
                 if (!isActive || flight.key != ticket.key) return@withContext
-                noteMapTiles(ticket.basemap, batch.problem)
-                zoomIn.value = batch.zoomIn
-                if (batch.zoomIn) {
-                    tiles.value = emptyList()
-                } else if (batch.tiles.isNotEmpty() || tiles.value.firstOrNull()?.basemap != ticket.basemap) {
-                    tiles.value = mergeShown(tiles.value, ticket, batch.tiles)
+                if (ticket.offline != null) {
+                    noteFileTrouble(ticket.offline, batch)
+                    uncovered.value = batch.uncovered
+                    zoomIn.value = batch.zoomIn
+                    if (batch.zoomIn || batch.uncovered || batch.unreadable) {
+                        tiles.value = emptyList()
+                    } else if (
+                        batch.tiles.isNotEmpty() ||
+                        tiles.value.firstOrNull()?.sourceKey != ticket.sourceKey
+                    ) {
+                        tiles.value = mergeShown(tiles.value, ticket, batch.tiles)
+                    }
+                } else {
+                    noteMapTiles(ticket.basemap, batch.problem)
+                    uncovered.value = false
+                    zoomIn.value = batch.zoomIn
+                    if (batch.zoomIn) {
+                        tiles.value = emptyList()
+                    } else if (batch.tiles.isNotEmpty() || tiles.value.firstOrNull()?.basemap != ticket.basemap) {
+                        tiles.value = mergeShown(tiles.value, ticket, batch.tiles)
+                    }
                 }
                 val next = flight.pending
                 flight.pending = null
                 val to = doubleArrayOf(ticket.south, ticket.north, ticket.west, ticket.east)
-                val pan = if (next == null && flight.held) {
+                val pan = if (next == null && flight.held && ticket.offline == null) {
                     MapLookAhead.panCourse(flight.from, to)
                 } else {
                     null
                 }
                 flight.from = to
                 if (next != null) {
-                    beginArea(flight, tiles, zoomIn, live, next, prefetch, forPath)
+                    beginArea(flight, tiles, zoomIn, uncovered, live, next, prefetch, forPath)
                     return@withContext
                 }
                 if (prefetch && pan != null) prefetchPan(live, ticket, pan, forPath)
@@ -1873,10 +2031,17 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         tiles: MutableStateFlow<List<PathTiles.Tile>>,
         ticket: AreaTicket,
     ) {
+        if (ticket.offline != null) {
+            flight.margin?.cancel()
+            flight.margin = null
+            flight.ring = null
+            return
+        }
         val running = flight.ring
         if (flight.margin?.isActive == true && running != null &&
             running.basemap == ticket.basemap &&
             running.overlays == ticket.overlays &&
+            running.sourceKey == ticket.sourceKey &&
             PathTiles.neighborhoodCovers(
                 running.south, running.north, running.west, running.east,
                 ticket.south, ticket.north, ticket.west, ticket.east,
@@ -1960,8 +2125,10 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         incoming: List<PathTiles.Tile>,
     ): List<PathTiles.Tile> {
         if (incoming.isEmpty()) {
-            val shownMap = shown.firstOrNull()?.basemap
-            return if (shownMap != null && shownMap != window.basemap) emptyList() else shown
+            val shownTile = shown.firstOrNull()
+            val different = shownTile != null &&
+                (shownTile.basemap != window.basemap || shownTile.sourceKey != window.sourceKey)
+            return if (different) emptyList() else shown
         }
         val latSpan = (window.north - window.south).coerceAtLeast(0.0)
         val lonSpan = (window.east - window.west).coerceAtLeast(0.0)
@@ -1981,7 +2148,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         }
         val kept = ArrayList<PathTiles.Tile>(shown.size + incoming.size)
         for (old in shown) {
-            if (old.basemap != fresh.basemap || old.overlays != fresh.overlays) continue
+            if (old.basemap != fresh.basemap || old.overlays != fresh.overlays || old.sourceKey != fresh.sourceKey) continue
             val inPad = old.north > keepSouth && old.south < keepNorth &&
                 old.east > keepWest && old.west < keepEast
             val covered = incoming.any { covers(it, old) }
@@ -2016,7 +2183,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     private fun rememberTiles(list: List<PathTiles.Tile>) {
         for (tile in list) {
             val overlays = MapOverlay.key(tile.overlays)
-            seenTiles["${tile.basemap.name}:$overlays:${tile.west}:${tile.south}:${tile.east}:${tile.north}"] = tile
+            seenTiles["${tile.sourceKey}:${tile.basemap.name}:$overlays:${tile.west}:${tile.south}:${tile.east}:${tile.north}"] = tile
         }
     }
 
@@ -2027,12 +2194,13 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     ) {
         if (seenTiles.isEmpty()) return
         val span = PathTiles.longitudeSpan(
-            ticket.south, ticket.north, ticket.west, ticket.east, ticket.basemap,
+            ticket.south, ticket.north, ticket.west, ticket.east, ticket.basemap, ticket.offline,
         ) ?: return
         val overlays = MapOverlay.key(ticket.overlays)
         val around = ArrayList<PathTiles.Tile>()
         for (tile in seenTiles.values) {
-            if (tile.basemap != ticket.basemap || MapOverlay.key(tile.overlays) != overlays) continue
+            if (tile.basemap != ticket.basemap || tile.sourceKey != ticket.sourceKey) continue
+            if (MapOverlay.key(tile.overlays) != overlays) continue
             if (PathTiles.inShownNeighborhood(
                     tile.west, tile.east, tile.south, tile.north,
                     ticket.south, ticket.north, ticket.west, ticket.east,
@@ -2084,10 +2252,12 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         basemap: MapBasemap,
         overlays: Set<MapOverlay>,
         keep: AreaTicket,
+        offline: OfflineMapDraw? = null,
     ) {
-        val coverage = PathTiles.coverageKey(south, north, west, east, basemap)
-        if (coverage == "zoom" || coverage == "off") return
-        val key = tileRequestKey(basemap, overlays, "pan:$coverage")
+        val file = offline ?: keep.offline
+        val coverage = PathTiles.coverageKey(south, north, west, east, basemap, file)
+        if (coverage == "zoom" || coverage == "off" || coverage == "gap") return
+        val key = tileRequestKey(basemap, overlays, "pan:$coverage", file)
         val currentKey = when {
             forPath -> pathPrefetchKey
             live -> livePrefetchKey
@@ -2126,11 +2296,12 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                     north = north,
                     west = west,
                     east = east,
-                    onlineLookup = true,
+                    onlineLookup = file == null,
                     basemap = basemap,
-                    mapKey = keyFor(basemap),
+                    mapKey = if (file == null) keyFor(basemap) else null,
                     overlays = overlays,
                     margin = false,
+                    offline = file,
                     onTile = { tile ->
                         withContext(Dispatchers.Main.immediate) {
                             val still = when {
@@ -2242,7 +2413,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         basemap: MapBasemap,
         overlays: Set<MapOverlay>,
     ) {
-        if (!online || !courseDeg.isFinite() || missingMapKey(basemap)) {
+        if (chosenFile() != null || !online || !courseDeg.isFinite() || missingMapKey(basemap)) {
             if (live) stopLivePrefetch() else stopHuntPrefetch()
             return
         }
@@ -2331,16 +2502,111 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         return app.mapKeys.read(service).orEmpty()
     }
 
-    /** Picks the map. A keyed map with nothing saved asks for the key. */
+    /** Picks an online map and leaves any loaded file. A keyed map with nothing saved asks for the key. */
     fun selectMap(choice: MapBasemap) {
         viewModelScope.launch {
-            val prev = app.config.settings.mapBasemap
-            if (choice != prev) {
-                app.config.update { it.copy(settings = it.settings.copy(mapBasemap = choice)) }
+            app.config.update {
+                it.copy(
+                    settings = it.settings.copy(
+                        mapBasemap = choice,
+                        offlineMapId = "",
+                        offlineMapName = "",
+                    ),
+                )
             }
             silencedMapNotice = null
             _mapNotice.value = null
+            _offlineNotice.value = null
             if (missingMapKey(choice)) noteMapTiles(choice, MapKeyProblem.MISSING)
+        }
+    }
+
+    /** The loaded files. Null when none is chosen. [OfflineMapDraw.missing] when the copy is gone. */
+    fun offlineDraw(): OfflineMapDraw? = chosenFile()
+
+    /** Picks a file already on this phone. The online map stays for when the file is removed. */
+    fun selectOfflineMap(id: String) {
+        val entry = app.offlineMaps.get(id) ?: return
+        viewModelScope.launch {
+            app.config.update {
+                it.copy(
+                    settings = it.settings.copy(
+                        offlineMapId = entry.id,
+                        offlineMapName = entry.label,
+                    ),
+                )
+            }
+            silencedMapNotice = null
+            _mapNotice.value = null
+            _offlineNotice.value = null
+        }
+    }
+
+    /** Copies a file the user picked. A failure names the reason and keeps the current map. */
+    fun loadOfflineMap(uri: Uri) {
+        offlineImportJob?.cancel()
+        offlineImportJob = viewModelScope.launch(Dispatchers.IO) {
+            _offlineProgress.value = -1f
+            try {
+                when (val result = app.offlineMaps.import(app, uri) { copied, total ->
+                    _offlineProgress.value = if (total > 0L) {
+                        (copied.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        -1f
+                    }
+                }) {
+                    is OfflineImport.Kept -> {
+                        app.config.update {
+                            it.copy(
+                                settings = it.settings.copy(
+                                    offlineMapId = result.entry.id,
+                                    offlineMapName = result.entry.label,
+                                ),
+                            )
+                        }
+                        publishOfflineMaps()
+                        _offlineNotice.value = null
+                    }
+                    is OfflineImport.Refused -> _offlineNotice.value = result.reason
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                _offlineProgress.value = null
+            }
+        }
+    }
+
+    /** Stops a copy. The partial file is deleted. This is not an error. */
+    fun cancelOfflineImport() {
+        offlineImportJob?.cancel()
+        offlineImportJob = null
+        _offlineProgress.value = null
+    }
+
+    fun dismissOfflineNotice() {
+        _offlineNotice.value = null
+    }
+
+    /** XYZ rows, for a file that draws in the wrong place. */
+    fun setOfflineRowsFlipped(id: String, flipped: Boolean) {
+        if (!OfflineMapRules.validId(id)) return
+        app.offlineMaps.setRowsFlipped(id, flipped)
+        publishOfflineMaps()
+    }
+
+    /** Deletes the copy Fieldwatch made. The file the user loaded it from stays. */
+    fun removeOfflineMap(id: String) {
+        if (!OfflineMapRules.validId(id)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            app.offlineMaps.remove(id)
+            if (app.config.settings.offlineMapId == id) {
+                app.config.update {
+                    it.copy(settings = it.settings.copy(offlineMapId = "", offlineMapName = ""))
+                }
+            }
+            offlineTold.removeAll { it.startsWith("$id:") }
+            publishOfflineMaps()
         }
     }
 
@@ -2386,8 +2652,79 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun missingMapKey(basemap: MapBasemap): Boolean = basemap.needsKey && keyFor(basemap) == null
 
-    private fun tileRequestKey(basemap: MapBasemap, overlays: Set<MapOverlay>, body: String): String =
-        "${app.mapKeys.revision.value}:${basemap.name}:${MapOverlay.key(overlays)}:$body"
+    private fun tileRequestKey(
+        basemap: MapBasemap,
+        overlays: Set<MapOverlay>,
+        body: String,
+        offline: OfflineMapDraw? = null,
+    ): String {
+        val file = fileSource(offline)
+        return "${app.mapKeys.revision.value}:$file:${basemap.name}:${MapOverlay.key(overlays)}:$body"
+    }
+
+    /**
+     * A chosen file, or null when an online map is in use.
+     * Online place names and maps off leaves this null, so a loaded file stays blank too.
+     */
+    private fun chosenFile(): OfflineMapDraw? {
+        if (!app.config.settings.onlineLookup) return null
+        return app.offlineMaps.draw(app.config.settings.offlineMapId)
+    }
+
+    private fun fileSource(offline: OfflineMapDraw?): String {
+        if (offline == null || offline.missing) return ""
+        return "${offline.id}:${offline.rowsFlipped}"
+    }
+
+    private fun drawnOverlays(offline: OfflineMapDraw?, overlays: Set<MapOverlay>): Set<MapOverlay> {
+        if (offline != null && !offline.missing) return emptySet()
+        return overlays
+    }
+
+    private fun publishOfflineMaps() {
+        _offlineMaps.value = app.offlineMaps.list()
+        _offlineRevision.value = _offlineRevision.value + 1
+    }
+
+    private fun noteMissingMapFile() {
+        val draw = chosenFile() ?: return
+        if (draw.missing) noteOfflineOnce(draw.id, OfflineMapRefusal.MISSING)
+    }
+
+    private fun noteOfflineOnce(id: String, reason: OfflineMapRefusal) {
+        if (!offlineTold.add("$id:$reason")) return
+        _offlineNotice.value = reason
+    }
+
+    private fun noteFileTrouble(offline: OfflineMapDraw, batch: PathTiles.Batch) {
+        if (offline.missing) noteOfflineOnce(offline.id, OfflineMapRefusal.MISSING)
+        else if (batch.unreadable) noteOfflineOnce(offline.id, OfflineMapRefusal.OPEN)
+    }
+
+    private fun showBatch(
+        basemap: MapBasemap,
+        offline: OfflineMapDraw?,
+        batch: PathTiles.Batch,
+        tiles: MutableStateFlow<List<PathTiles.Tile>>,
+        zoomIn: MutableStateFlow<Boolean>,
+        uncovered: MutableStateFlow<Boolean>,
+    ) {
+        if (offline != null) {
+            noteFileTrouble(offline, batch)
+            zoomIn.value = batch.zoomIn
+            uncovered.value = batch.uncovered && !offline.missing
+            tiles.value = if (batch.zoomIn || batch.uncovered || batch.unreadable || offline.missing) {
+                emptyList()
+            } else {
+                batch.tiles
+            }
+            return
+        }
+        noteMapTiles(basemap, batch.problem)
+        zoomIn.value = batch.zoomIn
+        uncovered.value = false
+        tiles.value = if (batch.zoomIn) emptyList() else batch.tiles
+    }
 
     private fun noteMapTiles(basemap: MapBasemap, problem: MapKeyProblem) {
         if (problem == MapKeyProblem.NONE || !basemap.needsKey) return
@@ -3097,7 +3434,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                     return@launch
                 }
                 val header = withContext(Dispatchers.IO) { FlockFiles.peek(app.filesDir, list) }
-                if (list.refillFlockOnly && header != null && header.version < FlockFiles.ALL_PLATES) {
+                if (header != null && header.version < FlockFiles.FORMAT) {
                     flow.update { it.note(null, confirm = true, confirmUpdate = true) }
                     return@launch
                 }
@@ -3134,6 +3471,9 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 }
                 when (result) {
                     is FlockFiles.Fetch.Saved -> {
+                        val newestMs = withContext(Dispatchers.IO) {
+                            (FlockFiles.peek(app.filesDir, list)?.newestEditedSec ?: 0L) * 1000L
+                        }
                         flow.update {
                             it.note(null).copy(
                                 busy = false,
@@ -3141,6 +3481,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                                 percent = 100,
                                 savedAt = result.savedAt,
                                 fullList = true,
+                                dated = true,
+                                newestEditedMs = newestMs,
                             )
                         }
                         val already = if (list == SensorList.PLATES) {
@@ -3337,10 +3679,17 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch(Dispatchers.Default) {
             val settings = app.config.settings
             val pictures = AircraftHistory.pictures(record.passes)
-            if (!settings.onlineLookup || pictures.isEmpty()) {
+            val offline = chosenFile()
+            if ((offline == null && !settings.onlineLookup) || pictures.isEmpty()) {
                 if (gen == aircraftPathGen) _aircraftMapTiles.value = emptyList()
                 return@launch
             }
+            if (offline?.missing == true) {
+                noteOfflineOnce(offline.id, OfflineMapRefusal.MISSING)
+                if (gen == aircraftPathGen) _aircraftMapTiles.value = emptyList()
+                return@launch
+            }
+            val layers = drawnOverlays(offline, settings.mapOverlays)
             val loaded = pictures.map { picture ->
                 val samples = picture.model.frameSamples.ifEmpty {
                     picture.model.craft.flatMap { it.samples }
@@ -3348,18 +3697,18 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 val batch = runCatching {
                     PathTiles.load(
                         app, samples,
-                        onlineLookup = true,
+                        onlineLookup = settings.onlineLookup,
                         basemap = settings.mapBasemap,
-                        mapKey = keyFor(settings.mapBasemap),
-                        overlays = settings.mapOverlays,
+                        mapKey = if (offline == null) keyFor(settings.mapBasemap) else null,
+                        overlays = layers,
+                        offline = offline,
                     )
-                }.getOrDefault(
-                    PathTiles.Batch(problem = if (settings.mapBasemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE),
-                )
-                noteMapTiles(settings.mapBasemap, batch.problem)
+                }.getOrDefault(PathTiles.Batch())
+                if (offline != null) noteFileTrouble(offline, batch) else noteMapTiles(settings.mapBasemap, batch.problem)
                 AircraftMapTiles(
-                    tiles = if (batch.zoomIn) emptyList() else batch.tiles,
+                    tiles = if (batch.zoomIn || batch.uncovered || batch.unreadable) emptyList() else batch.tiles,
                     zoomIn = batch.zoomIn,
+                    uncovered = batch.uncovered,
                 )
             }
             if (gen == aircraftPathGen) _aircraftMapTiles.value = loaded
@@ -3911,7 +4260,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val cfg = app.config.config.value
         return SettingsExchange.encode(
             SettingsExchange.pack(
-                settings = cfg.settings,
+                settings = AlertFeed.forExport(cfg.settings),
                 filter = cfg.filter,
                 presets = cfg.presets,
                 watchlist = cfg.watchlist,
@@ -4297,6 +4646,11 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             app.syncTrackerShade(app.tracker.notice.value)
         }
         app.announceCell()
+        val restored = next.offlineMapId
+        if (restored.isNotBlank()) {
+            offlineTold.removeAll { it.startsWith("$restored:") }
+            noteMissingMapFile()
+        }
         if (layerAlertsChanged(prev, next)) {
             app.syncFlock(force = prev.flockLayer != next.flockLayer || prev.sensorLayer != next.sensorLayer)
         }
@@ -4350,6 +4704,14 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun setExportOmitMine(on: Boolean) {
+        if (_exportOmitMine.value == on) return
+        _exportOmitMine.value = on
+        viewModelScope.launch {
+            app.config.update { it.copy(exportOmitMine = on) }
+        }
+    }
+
     private suspend fun pathTilesForFigure(figure: SitPathPlot.Figure?): List<PathTiles.Tile> {
         if (figure == null || !figure.drawable) return emptyList()
         val phone = figure.tracks.filter { !it.aircraft }.flatMap { it.samples }
@@ -4357,15 +4719,23 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val samples = Geo.despikePath(phone).let { if (it.size >= 2) it else phone } + craft
         if (samples.isEmpty()) return emptyList()
         val settings = app.config.settings
+        val offline = chosenFile()
+        if (offline == null && !settings.onlineLookup) return emptyList()
+        if (offline?.missing == true) {
+            noteOfflineOnce(offline.id, OfflineMapRefusal.MISSING)
+            return emptyList()
+        }
         val batch = PathTiles.load(
             app, samples,
             onlineLookup = settings.onlineLookup,
             forPrint = true,
             basemap = settings.mapBasemap,
-            mapKey = keyFor(settings.mapBasemap),
-            overlays = settings.mapOverlays,
+            mapKey = if (offline == null) keyFor(settings.mapBasemap) else null,
+            overlays = drawnOverlays(offline, settings.mapOverlays),
+            offline = offline,
         )
-        noteMapTiles(settings.mapBasemap, batch.problem)
+        if (offline != null) noteFileTrouble(offline, batch) else noteMapTiles(settings.mapBasemap, batch.problem)
+        if (batch.zoomIn || batch.uncovered || batch.unreadable) return emptyList()
         return batch.tiles
     }
 
@@ -4413,7 +4783,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         if (!sitPathHeld && !dragging && !sitPathDragging) return
         val settings = app.config.settings
         refreshArea(
-            pathFlight, _pathTiles, _pathZoomIn, live = false,
+            pathFlight, _pathTiles, _pathZoomIn, _pathUncovered, live = false,
             south, north, west, east,
             settings.onlineLookup, settings.mapBasemap, settings.mapOverlays,
             held = dragging,
@@ -4451,13 +4821,25 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             }
             try {
                 val settings = app.config.settings
-                if (!settings.onlineLookup) {
+                val offline = chosenFile()
+                if (offline == null && !settings.onlineLookup) {
                     _pathTiles.value = emptyList()
                     _pathAircraftTiles.value = emptyList()
                     _pathZoomIn.value = false
+                    _pathUncovered.value = false
                     if (ticket == sitPathTicket) sitMapStamp = map
                     return@launch
                 }
+                if (offline?.missing == true) {
+                    _pathTiles.value = emptyList()
+                    _pathAircraftTiles.value = emptyList()
+                    _pathZoomIn.value = false
+                    _pathUncovered.value = false
+                    noteOfflineOnce(offline.id, OfflineMapRefusal.MISSING)
+                    if (ticket == sitPathTicket) sitMapStamp = map
+                    return@launch
+                }
+                val layers = drawnOverlays(offline, settings.mapOverlays)
                 var tilesOk = true
                 val phone = Geo.despikePath(model.samples).let { if (it.size >= 2) it else model.samples }
                 val walk = phone + model.craft.flatMap { it.samples }
@@ -4465,6 +4847,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                     if (!sitPathHeld && !sitPathDragging) {
                         _pathTiles.value = emptyList()
                         _pathZoomIn.value = false
+                        _pathUncovered.value = false
                     }
                 } else if (!sitPathHeld && !sitPathDragging) {
                     val batch = runCatching {
@@ -4472,9 +4855,10 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                             app, walk,
                             onlineLookup = settings.onlineLookup,
                             basemap = settings.mapBasemap,
-                            mapKey = keyFor(settings.mapBasemap),
-                            overlays = settings.mapOverlays,
+                            mapKey = if (offline == null) keyFor(settings.mapBasemap) else null,
+                            overlays = layers,
                             margin = false,
+                            offline = offline,
                             onTile = { tile ->
                                 withContext(Dispatchers.Main.immediate) {
                                     if (ticket != sitPathTicket || sitPathHeld || sitPathDragging) return@withContext
@@ -4484,14 +4868,27 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                                 }
                             },
                         )
-                    }.getOrDefault(PathTiles.Batch(problem = if (settings.mapBasemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE))
-                    noteMapTiles(settings.mapBasemap, batch.problem)
+                    }.getOrDefault(
+                        PathTiles.Batch(
+                            problem = if (offline == null && settings.mapBasemap.needsKey) {
+                                MapKeyProblem.FAILED
+                            } else {
+                                MapKeyProblem.NONE
+                            },
+                        ),
+                    )
+                    if (offline != null) noteFileTrouble(offline, batch) else noteMapTiles(settings.mapBasemap, batch.problem)
                     if (batch.problem == MapKeyProblem.FAILED) tilesOk = false
                     // A finger can take the map while this picture is still loading.
                     if (!sitPathHeld && !sitPathDragging) {
                         _pathZoomIn.value = batch.zoomIn
-                        _pathTiles.value = if (batch.zoomIn) emptyList() else batch.tiles
-                        if (!batch.zoomIn && batch.tiles.isNotEmpty()) {
+                        _pathUncovered.value = batch.uncovered
+                        _pathTiles.value = if (batch.zoomIn || batch.uncovered || batch.unreadable) {
+                            emptyList()
+                        } else {
+                            batch.tiles
+                        }
+                        if (offline == null && !batch.zoomIn && batch.tiles.isNotEmpty()) {
                             val box = PathTiles.expandToPlot(
                                 walk.minOf { it.lat },
                                 walk.maxOf { it.lat },
@@ -4510,7 +4907,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                                         onlineLookup = settings.onlineLookup,
                                         basemap = settings.mapBasemap,
                                         mapKey = mapKey,
-                                        overlays = settings.mapOverlays,
+                                        overlays = layers,
                                         onTile = { tile ->
                                             withContext(Dispatchers.Main.immediate) {
                                                 if (ticket != sitPathTicket || sitPathHeld || sitPathDragging) {
@@ -4537,13 +4934,14 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                                 app, samples,
                                 onlineLookup = settings.onlineLookup,
                                 basemap = settings.mapBasemap,
-                                mapKey = keyFor(settings.mapBasemap),
-                                overlays = settings.mapOverlays,
+                                mapKey = if (offline == null) keyFor(settings.mapBasemap) else null,
+                                overlays = layers,
+                                offline = offline,
                             )
-                        }.getOrDefault(PathTiles.Batch(problem = if (settings.mapBasemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE))
-                        noteMapTiles(settings.mapBasemap, batch.problem)
+                        }.getOrDefault(PathTiles.Batch())
+                        if (offline != null) noteFileTrouble(offline, batch) else noteMapTiles(settings.mapBasemap, batch.problem)
                         if (batch.problem == MapKeyProblem.FAILED) tilesOk = false
-                        batch.tiles
+                        if (batch.zoomIn || batch.uncovered || batch.unreadable) emptyList() else batch.tiles
                     }
                 }
                 if (tilesOk && ticket == sitPathTicket) sitMapStamp = map
@@ -4581,7 +4979,8 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
     private fun mapStamp(): String {
         val settings = app.config.settings
         val key = keyFor(settings.mapBasemap)?.hashCode() ?: 0
-        return "${settings.onlineLookup}|${settings.mapBasemap}|${settings.mapOverlays.hashCode()}|$key"
+        val file = fileSource(chosenFile())
+        return "${settings.onlineLookup}|${settings.offlineMapId}|$file|${settings.mapBasemap}|${settings.mapOverlays.hashCode()}|$key"
     }
 
     private fun buildSitPath(): SitPathPlot.Model {
@@ -5241,9 +5640,6 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val file = File(dir, SitExport.suggestedName(kind, win.name, stamp, exportPickSlug(_sitExportPick.value)))
         withContext(Dispatchers.IO) {
             file.writeBytes(bytes)
-            app.getExternalFilesDir(null)?.let { ext ->
-                runCatching { file.copyTo(File(ext, file.name), overwrite = true) }
-            }
         }
         return file to win.name
     }
@@ -5257,10 +5653,11 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         publishExport(0.4f, LanguageText.text("ui.writing.what", mapOf("what" to kind.label())))
         val fleets = app.config.fleets
         val pick = _sitExportPick.value
-        val rows = SitExport.rows(win.devices, radios, pick, fleets)
+        val devices = sitDevices(win.devices)
+        val rows = SitExport.rows(devices, radios, pick, fleets)
         val packed = withContext(Dispatchers.Default) {
             SitTakPackage.pack(
-                win.devices,
+                devices,
                 radios,
                 win.path,
                 win.gnss,
@@ -5271,7 +5668,7 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                 callsign = app.config.settings.takCallsign,
                 pick = pick,
             )
-        } ?: error(sitExportEmpty(kind, radios, pick, fleets, rows.isEmpty()))
+        } ?: error(sitExportEmpty(kind, radios, pick, fleets, rows.isEmpty(), win.devices))
         return withContext(Dispatchers.Default) {
             SitTakPackage.zip(packed, java.util.UUID.randomUUID().toString(), win.name, now)
         }
@@ -5295,10 +5692,11 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val mine = RadioBookmarks.mineKeys(app.config.watchlist)
         val fleets = app.config.fleets
         val pick = _sitExportPick.value
-        val extra = win.devices.filter { it.attentionNotes(fleets).isNotEmpty() }.map { it.key }.toSet()
-        val rows = SitExport.rows(win.devices, radios, pick, fleets)
+        val devices = sitDevices(win.devices)
+        val extra = devices.filter { it.attentionNotes(fleets).isNotEmpty() }.map { it.key }.toSet()
+        val rows = SitExport.rows(devices, radios, pick, fleets)
         if (kind == LogExportKind.LOG_CSV || kind == LogExportKind.LOG_JSONL) {
-            if (rows.isEmpty()) error(sitExportEmpty(kind, radios, pick, fleets, rowsEmpty = true))
+            if (rows.isEmpty()) error(sitExportEmpty(kind, radios, pick, fleets, rowsEmpty = true, win.devices))
             publishExport(
                 0.4f,
                 LanguageText.text(
@@ -5308,14 +5706,14 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
             )
             return withContext(Dispatchers.Default) {
                 if (kind == LogExportKind.LOG_CSV) {
-                    SitExport.csv(win.devices, radios, custom, notes, extra, fleets, mine, pick)
+                    SitExport.csv(devices, radios, custom, notes, extra, fleets, mine, pick)
                 } else {
-                    SitExport.jsonl(win.devices, radios, custom, notes, extra, fleets, mine, pick)
+                    SitExport.jsonl(devices, radios, custom, notes, extra, fleets, mine, pick)
                 }
             }
         }
-        val pins = SitExport.mapRadios(win.devices, radios, pick, fleets)
-        if (pins.isEmpty()) error(sitExportEmpty(kind, radios, pick, fleets, rows.isEmpty()))
+        val pins = SitExport.mapRadios(devices, radios, pick, fleets)
+        if (pins.isEmpty()) error(sitExportEmpty(kind, radios, pick, fleets, rows.isEmpty(), win.devices))
         val fmt = GeoExport.formatOf(kind) ?: error(LanguageText.text("ui.pick.map.format"))
         val info = listOf(
             "model=${android.os.Build.MODEL}",
@@ -5388,9 +5786,6 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
                     LogExportKind.GPX, LogExportKind.KML, LogExportKind.WIGLE -> writeMapExport(kind, radios, pick)
                     LogExportKind.GEOJSON, LogExportKind.ATAK, LogExportKind.COLLECTION ->
                         error(LanguageText.text("ui.format.sit.export"))
-                }
-                app.getExternalFilesDir(null)?.let { ext ->
-                    runCatching { file.copyTo(File(ext, file.name), overwrite = true) }
                 }
                 val uri: Uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
                 Intent(Intent.ACTION_SEND).apply {
@@ -5475,9 +5870,6 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val file = File(dir, GeoExport.suggestedName(fmt, stamp, exportPickSlug(pick)))
         withContext(Dispatchers.IO) {
             file.writeText(text)
-            app.getExternalFilesDir(null)?.let { ext ->
-                runCatching { file.copyTo(File(ext, file.name), overwrite = true) }
-            }
         }
         return file
     }
@@ -5491,8 +5883,9 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         val heard = readLogRadios()
         val fleets = app.config.fleets
         val resolved = pick.resolved(fleets)
-        val kept = keptLogRadios(heard, radios, resolved, fleets)
-        if (!resolved.isAll() && kept.isEmpty()) error(exportNoneNamed(resolved, fleets))
+        val matched = keptLogRadios(heard, radios, resolved, fleets)
+        if (!resolved.isAll() && matched.isEmpty()) error(exportNoneNamed(resolved, fleets))
+        val kept = withoutMine(matched)
         val pins = kept.filter { it.hasPosition }
         if (pins.isEmpty()) {
             val which = when (radios) {
@@ -5571,19 +5964,42 @@ class FieldwatchViewModel(application: Application) : AndroidViewModel(applicati
         pick: ExportPick,
         fleets: List<Fleet>,
         rowsEmpty: Boolean,
+        before: List<Sighting>,
     ): String {
         val resolved = pick.resolved(fleets)
-        return if (!resolved.isAll() && rowsEmpty) exportNoneNamed(resolved, fleets) else SitExport.emptyHint(kind, radios)
+        val had = if (rowsEmpty) SitExport.rows(before, radios, pick, fleets) else emptyList()
+        return when {
+            !resolved.isAll() && rowsEmpty && had.isEmpty() -> exportNoneNamed(resolved, fleets)
+            rowsEmpty && had.isNotEmpty() -> LanguageText.text("export.omit.mine.empty")
+            else -> SitExport.emptyHint(kind, radios)
+        }
     }
 
-    /** Null is All signatures. An empty set is refused before this returns. */
+    private fun sitDevices(devices: List<Sighting>): List<Sighting> {
+        val omit = exportOmitKeys()
+        return if (omit.isEmpty()) devices else devices.filter { it.key !in omit }
+    }
+
+    private fun exportOmitKeys(): Set<String> =
+        RadioBookmarks.exportOmitKeys(_exportOmitMine.value, app.config.watchlist)
+
+    /** Null is All signatures and Mine stays in the file. An empty set is refused before this returns. */
     private suspend fun logKeptKeys(radios: LogExportRadios, pick: ExportPick): Set<String>? {
+        val omit = exportOmitKeys()
         val fleets = app.config.fleets
         val resolved = pick.resolved(fleets)
-        if (resolved.isAll()) return null
-        val kept = keptLogRadios(readLogRadios(), radios, resolved, fleets)
-        if (kept.isEmpty()) error(exportNoneNamed(resolved, fleets))
-        return kept.map { it.key }.toSet()
+        if (resolved.isAll() && omit.isEmpty()) return null
+        val matched = keptLogRadios(readLogRadios(), radios, resolved, fleets)
+        if (!resolved.isAll() && matched.isEmpty()) error(exportNoneNamed(resolved, fleets))
+        return withoutMine(matched).map { it.key }.toSet()
+    }
+
+    private fun withoutMine(matched: List<LogRadio>): List<LogRadio> {
+        val omit = exportOmitKeys()
+        if (omit.isEmpty()) return matched
+        val kept = matched.filter { it.key !in omit }
+        if (kept.isEmpty() && matched.isNotEmpty()) error(LanguageText.text("export.omit.mine.empty"))
+        return kept
     }
 
     private suspend fun readLogRadios(): List<LogRadio> {

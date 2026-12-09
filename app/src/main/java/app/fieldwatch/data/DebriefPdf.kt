@@ -1363,7 +1363,9 @@ object DebriefPdf {
         cameras: Boolean,
     ) {
         val tile = tiles.firstOrNull()
+        val plain = tile?.creditText?.trim().orEmpty()
         val line = when {
+            plain.isNotEmpty() -> FlockCredit.append(plain, cameras)
             tile != null -> FlockCredit.append(tile.basemap.creditLine(tile.overlays), cameras)
             cameras -> FlockCredit.LINE
             else -> return

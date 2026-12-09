@@ -14,6 +14,7 @@ import app.fieldwatch.domain.AutomationExport
 import app.fieldwatch.domain.GeoExport
 import app.fieldwatch.domain.LogExportKind
 import app.fieldwatch.domain.LogExportRadios
+import app.fieldwatch.domain.RadioBookmarks
 import app.fieldwatch.domain.SitExport
 import app.fieldwatch.radio.ForegroundChoice
 import app.fieldwatch.radio.ScanService
@@ -30,8 +31,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Tasker and other apps send an explicit service intent. A broadcast with the
- * same action is forwarded here. The result is automation/status.txt.
+ * Tasker and other apps send an explicit service intent when Let other apps control Fieldwatch is on.
+ * A broadcast with the same action is forwarded here. The result is automation/status.txt.
  */
 class AutomationService : LifecycleService() {
     private val gate = Mutex()
@@ -85,9 +86,11 @@ class AutomationService : LifecycleService() {
             scanning = app.devices.stats.value.scanning,
             sit = app.sits.ui.value.open?.name.orEmpty(),
             saved = app.sits.newestSavedFile()?.summary?.name.orEmpty(),
+            watching = onAir(app),
         )
-        if (parsed == null) return base.copy(error = Automation.UNKNOWN_ACTION)
-        return when (parsed) {
+        val blocked = Automation.refusal(app.config.settings.automationAllowed, action)
+        if (blocked != null) return base.copy(error = blocked)
+        return when (checkNotNull(parsed)) {
             Automation.Action.CLOSE -> {
                 val closed = withContext(Dispatchers.Main.immediate) { MainActivity.closeScreen() }
                 snapshot(
@@ -123,12 +126,14 @@ class AutomationService : LifecycleService() {
                 )
             }
             Automation.Action.STOP_SIT -> {
-                val ended = app.endOpenSit()
+                val closed = app.endOpenSit()
                 snapshot(
                     app,
                     action.orEmpty(),
-                    ok = ended,
-                    error = if (ended) "" else Automation.NONE_OPEN,
+                    ok = closed.ended,
+                    file = closed.file,
+                    format = closed.format,
+                    error = if (closed.ended) "" else Automation.NONE_OPEN,
                 )
             }
             Automation.Action.EXPORT_SIT -> exportSit(app, action.orEmpty(), formatRaw, radiosRaw)
@@ -151,7 +156,14 @@ class AutomationService : LifecycleService() {
         saved = app.sits.newestSavedFile()?.summary?.name.orEmpty(),
         file = file,
         format = format,
+        watching = onAir(app),
         error = error,
+    )
+
+    private fun onAir(app: FieldwatchApp): String = Automation.watchedOnAir(
+        app.devices.devices.value,
+        app.config.watchlist,
+        app.config.fleets,
     )
 
     private suspend fun exportSit(
@@ -163,7 +175,7 @@ class AutomationService : LifecycleService() {
         val kind = Automation.format(formatRaw)
             ?: return snapshot(app, action, ok = false, error = Automation.UNKNOWN_FORMAT)
         val file = app.sits.newestSavedFile()
-            ?: return snapshot(app, action, ok = false, format = formatName(kind), error = Automation.NONE_SAVED)
+            ?: return snapshot(app, action, ok = false, format = Automation.formatName(kind), error = Automation.NONE_SAVED)
         val radios = Automation.radios(radiosRaw)
         val now = System.currentTimeMillis()
         val bytes = runCatching {
@@ -184,14 +196,18 @@ class AutomationService : LifecycleService() {
                 collection = file.collection,
                 startAt = file.summary.startAt,
                 endAt = file.summary.endAt ?: now,
+                omitKeys = RadioBookmarks.exportOmitKeys(
+                    app.config.config.value.exportOmitMine,
+                    app.config.watchlist,
+                ),
             )
         }
         val body = bytes.getOrElse { err ->
-            return snapshot(app, action, ok = false, format = formatName(kind), error = err.message.orEmpty())
+            return snapshot(app, action, ok = false, format = Automation.formatName(kind), error = err.message.orEmpty())
         }
         val name = SitExport.suggestedName(kind, file.summary.name, stamp())
         val out = writeBytes(name, body)
-        return snapshot(app, action, ok = true, file = out.absolutePath, format = formatName(kind))
+        return snapshot(app, action, ok = true, file = out.absolutePath, format = Automation.formatName(kind))
     }
 
     private suspend fun exportLog(
@@ -203,18 +219,29 @@ class AutomationService : LifecycleService() {
         val kind = Automation.format(formatRaw)
             ?: return snapshot(app, action, ok = false, error = Automation.UNKNOWN_FORMAT)
         if (!Automation.allowsLog(kind)) {
-            return snapshot(app, action, ok = false, format = formatName(kind), error = Automation.SIT_FORMAT)
+            return snapshot(app, action, ok = false, format = Automation.formatName(kind), error = Automation.SIT_FORMAT)
         }
         val radios = Automation.radios(radiosRaw)
         val out = runCatching { writeLog(app, kind, radios) }.getOrElse { err ->
-            return snapshot(app, action, ok = false, format = formatName(kind), error = err.message.orEmpty())
+            return snapshot(app, action, ok = false, format = Automation.formatName(kind), error = err.message.orEmpty())
         }
-        return snapshot(app, action, ok = true, file = out.absolutePath, format = formatName(kind))
+        return snapshot(app, action, ok = true, file = out.absolutePath, format = Automation.formatName(kind))
     }
 
     private suspend fun writeLog(app: FieldwatchApp, kind: LogExportKind, radios: LogExportRadios): File {
+        val omit = RadioBookmarks.exportOmitKeys(app.config.config.value.exportOmitMine, app.config.watchlist)
         if (kind == LogExportKind.LOG_CSV || kind == LogExportKind.LOG_JSONL) {
-            val made = app.logs.exportBundle(asJsonl = kind == LogExportKind.LOG_JSONL, radios = radios)
+            val keys = if (omit.isEmpty()) {
+                null
+            } else {
+                val heard = app.logs.readRadios().filter { radios.matches(it.kind) }
+                AutomationExport.logRadios(heard, omit).map { it.key }.toSet()
+            }
+            val made = app.logs.exportBundle(
+                asJsonl = kind == LogExportKind.LOG_JSONL,
+                radios = radios,
+                keys = keys,
+            )
             try {
                 val name = app.logs.suggestedExportName(asJsonl = kind == LogExportKind.LOG_JSONL)
                 return writeBytes(name, made.readBytes())
@@ -222,7 +249,10 @@ class AutomationService : LifecycleService() {
                 made.delete()
             }
         }
-        val pins = app.logs.readRadios().filter { radios.matches(it.kind) }
+        val pins = AutomationExport.logRadios(
+            app.logs.readRadios().filter { radios.matches(it.kind) },
+            omit,
+        )
         val text = AutomationExport.logMapText(kind, pins, BuildConfig.VERSION_NAME, deviceInfo())
         val fmt = GeoExport.formatOf(kind) ?: error(Automation.SIT_FORMAT)
         return writeBytes(GeoExport.suggestedName(fmt, stamp()), text.toByteArray(Charsets.UTF_8))
@@ -293,17 +323,6 @@ class AutomationService : LifecycleService() {
         "release=${Build.VERSION.RELEASE}",
         "device=${Build.DEVICE}",
     ).joinToString(",")
-
-    private fun formatName(kind: LogExportKind): String = when (kind) {
-        LogExportKind.LOG_CSV -> "csv"
-        LogExportKind.LOG_JSONL -> "jsonl"
-        LogExportKind.GPX -> "gpx"
-        LogExportKind.KML -> "kml"
-        LogExportKind.GEOJSON -> "geojson"
-        LogExportKind.WIGLE -> "wigle"
-        LogExportKind.ATAK -> "atak"
-        LogExportKind.COLLECTION -> "collection"
-    }
 
     private fun stamp(): String =
         SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())

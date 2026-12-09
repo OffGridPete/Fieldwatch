@@ -13,6 +13,10 @@ import app.fieldwatch.domain.MapKey
 import app.fieldwatch.domain.MapKeyProblem
 import app.fieldwatch.domain.MapOverlay
 import app.fieldwatch.domain.MapTileUrl
+import app.fieldwatch.domain.FlockCredit
+import app.fieldwatch.domain.OfflineMapDraw
+import app.fieldwatch.domain.OfflineMapRules
+import app.fieldwatch.domain.OfflineZoom
 import app.fieldwatch.domain.SitPathPlot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +31,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.coroutines.coroutineContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.absoluteValue
@@ -56,6 +61,10 @@ object PathTiles {
         val basemap: MapBasemap,
         /** Overlays this zoom can draw. The corner credit names these. */
         val overlays: List<MapOverlay> = emptyList(),
+        /** Plain credit from an offline file. No link. */
+        val creditText: String? = null,
+        /** Set for an offline file so its pictures are not mixed with an online map. */
+        val sourceKey: String = "",
     )
 
     /** Tiles plus why a keyed map produced none. OpenStreetMap, USGS, and FAA stay [MapKeyProblem.NONE]. */
@@ -64,7 +73,26 @@ object PathTiles {
         val problem: MapKeyProblem = MapKeyProblem.NONE,
         /** The view is coarser than this map allows, so nothing was requested. */
         val zoomIn: Boolean = false,
+        /** The view is outside an offline file. The path still draws. */
+        val uncovered: Boolean = false,
+        /** The offline copy could not be opened. */
+        val unreadable: Boolean = false,
     )
+
+    /** Corner lines. A file credit is plain text and has no link. */
+    fun creditLines(tile: Tile?, sensors: Boolean, caution: String?): List<String> {
+        val plain = tile?.creditText?.trim().orEmpty()
+        if (plain.isNotEmpty()) return listOf(FlockCredit.append(plain, sensors))
+        val map = tile?.basemap
+        if (map != null) return map.shownCreditLines(caution, tile.overlays, sensors)
+        return if (sensors) listOf(FlockCredit.LINE) else emptyList()
+    }
+
+    /** Null when the credit must not open a page. */
+    fun creditLink(tile: Tile?, sensors: Boolean): String? {
+        if (!tile?.creditText.isNullOrBlank()) return null
+        return tile?.basemap?.creditUrl ?: if (sensors) FlockCredit.URL else null
+    }
 
     suspend fun load(
         context: Context,
@@ -76,9 +104,10 @@ object PathTiles {
         overlays: Set<MapOverlay> = emptySet(),
         margin: Boolean = false,
         onTile: (suspend (Tile) -> Unit)? = null,
+        offline: OfflineMapDraw? = null,
     ): Batch = withContext(Dispatchers.IO) {
         try {
-            if (!onlineLookup) return@withContext Batch()
+            if (offline == null && !onlineLookup) return@withContext Batch()
             if (samples.isEmpty()) return@withContext Batch()
             val expanded = expandToPlot(
                 samples.minOf { it.lat },
@@ -97,13 +126,14 @@ object PathTiles {
                 mapKey,
                 overlays,
                 onTile = onTile,
-                allowNetwork = PlaceLookup.online(context),
-                margin = margin && !forPrint,
+                allowNetwork = offline == null && PlaceLookup.online(context),
+                margin = margin && !forPrint && offline == null,
+                offline = offline,
             )
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            Batch(problem = if (basemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE)
+            Batch(problem = if (offline == null && basemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE)
         }
     }
 
@@ -125,9 +155,10 @@ object PathTiles {
         overlays: Set<MapOverlay> = emptySet(),
         onTile: (suspend (Tile) -> Unit)? = null,
         margin: Boolean = true,
+        offline: OfflineMapDraw? = null,
     ): Batch = withContext(Dispatchers.IO) {
         try {
-            if (!onlineLookup) return@withContext Batch()
+            if (offline == null && !onlineLookup) return@withContext Batch()
             loadBox(
                 context,
                 south,
@@ -138,13 +169,14 @@ object PathTiles {
                 mapKey = mapKey,
                 overlays = overlays,
                 onTile = onTile,
-                allowNetwork = PlaceLookup.online(context),
-                margin = margin,
+                allowNetwork = offline == null && PlaceLookup.online(context),
+                margin = margin && offline == null,
+                offline = offline,
             )
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            Batch(problem = if (basemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE)
+            Batch(problem = if (offline == null && basemap.needsKey) MapKeyProblem.FAILED else MapKeyProblem.NONE)
         }
     }
 
@@ -163,9 +195,10 @@ object PathTiles {
         mapKey: String? = null,
         overlays: Set<MapOverlay> = emptySet(),
         onTile: (suspend (Tile) -> Unit)? = null,
+        offline: OfflineMapDraw? = null,
     ): Batch = withContext(Dispatchers.IO) {
         try {
-            if (!onlineLookup) return@withContext Batch()
+            if (offline == null && !onlineLookup) return@withContext Batch()
             loadBox(
                 context,
                 south,
@@ -176,9 +209,10 @@ object PathTiles {
                 mapKey = mapKey,
                 overlays = overlays,
                 onTile = onTile,
-                allowNetwork = PlaceLookup.online(context),
+                allowNetwork = offline == null && PlaceLookup.online(context),
                 screen = false,
-                margin = true,
+                margin = offline == null,
+                offline = offline,
             )
         } catch (e: CancellationException) {
             throw e
@@ -290,11 +324,16 @@ object PathTiles {
         west: Double,
         east: Double,
         basemap: MapBasemap = MapBasemap.OSM,
+        offline: OfflineMapDraw? = null,
     ): String {
-        return when (val planned = planFor(south, north, west, east, basemap = basemap)) {
+        return when (val planned = planFor(south, north, west, east, basemap = basemap, offline = offline)) {
             Plan.None -> "off"
             Plan.ZoomIn -> "zoom"
-            is Plan.Ready -> "${basemap.name}:${planned.plan.key}"
+            Plan.Outside -> "gap"
+            is Plan.Ready -> {
+                val name = offline?.let { "off:${it.id}" } ?: basemap.name
+                "$name:${planned.plan.key}"
+            }
         }
     }
 
@@ -312,11 +351,13 @@ object PathTiles {
         allowNetwork: Boolean = true,
         margin: Boolean = false,
         screen: Boolean = true,
+        offline: OfflineMapDraw? = null,
     ): Batch {
+        if (offline != null) return loadOffline(context, south, north, west, east, forPrint, offline, onTile, screen)
         val blocked = blockedKey(basemap, mapKey)
         if (blocked != null) return Batch(problem = blocked)
         val plan = when (val planned = planFor(south, north, west, east, forPrint, basemap)) {
-            Plan.None -> return Batch()
+            Plan.None, Plan.Outside -> return Batch()
             Plan.ZoomIn -> return Batch(zoomIn = true)
             is Plan.Ready -> planned.plan
         }
@@ -529,7 +570,94 @@ object PathTiles {
         }
     }
 
-    private data class TilePlan(val z: Int, val tiles: List<Pair<Int, Int>>, val key: String)
+    private data class TilePlan(
+        val z: Int,
+        val tiles: List<Pair<Int, Int>>,
+        val key: String,
+        val shift: Int = 0,
+    )
+
+    /** Tiles from a local file. No network, no overlay, no saved-picture cache. */
+    private suspend fun loadOffline(
+        context: Context,
+        south: Double,
+        north: Double,
+        west: Double,
+        east: Double,
+        forPrint: Boolean,
+        offline: OfflineMapDraw,
+        onTile: (suspend (Tile) -> Unit)?,
+        screen: Boolean,
+    ): Batch {
+        if (offline.missing) return Batch()
+        val plan = when (val planned = planFor(south, north, west, east, forPrint, offline = offline)) {
+            Plan.None -> return Batch()
+            Plan.ZoomIn -> return Batch(zoomIn = true)
+            Plan.Outside -> return Batch(uncovered = true)
+            is Plan.Ready -> planned.plan
+        }
+        if (!screen) return Batch()
+        val store = OfflineMapStore.create(context)
+        if (!store.canOpen(offline.id)) return Batch(unreadable = true)
+        val out = ArrayList<Tile>(plan.tiles.size)
+        for ((x, y) in plan.tiles) {
+            coroutineContext.ensureActive()
+            val tile = offlineTile(store, offline, plan.z, plan.shift, x, y) ?: continue
+            out += tile
+            onTile?.invoke(tile)
+        }
+        return Batch(out)
+    }
+
+    private fun offlineTile(
+        store: OfflineMapStore,
+        offline: OfflineMapDraw,
+        z: Int,
+        shift: Int,
+        x: Int,
+        y: Int,
+    ): Tile? {
+        if (shift > OfflineMapRules.OVERZOOM) return null
+        val source = if (shift == 0) {
+            OverlaySource(z, x, y, 1, 0, 0)
+        } else {
+            overlaySource(z, x, y, offline.maxZoom, offline.minZoom) ?: return null
+        }
+        val bounds = offline.bounds()
+        val north = tileLat(y, z)
+        val south = tileLat(y + 1, z)
+        val west = tileLon(x, z)
+        val east = tileLon(x + 1, z)
+        if (bounds != null && !bounds.covers(south, north, west, east)) return null
+        val bytes = store.readTile(offline, source.z, source.x, source.y) ?: return null
+        val decoded = decodeTile(bytes) ?: return null
+        val picture = if (source.scale == 1) {
+            decoded
+        } else {
+            val piece = cropOverlay(decoded, source)
+            if (piece !== decoded) decoded.recycle()
+            piece
+        }
+        return Tile(
+            bitmap = picture,
+            north = north,
+            south = south,
+            west = west,
+            east = east,
+            basemap = MapBasemap.OSM,
+            creditText = offline.credit,
+            sourceKey = "${offline.id}:${offline.rowsFlipped}",
+        )
+    }
+
+    private fun decodeTile(bytes: ByteArray): Bitmap? {
+        if (bytes.size < 32 || bytes.size > OfflineMapRules.MAX_TILE_BYTES) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth !in 1..OfflineMapRules.MAX_TILE_PX) return null
+        if (bounds.outHeight !in 1..OfflineMapRules.MAX_TILE_PX) return null
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }
 
     /**
      * Longitude width of one tile at the zoom [planFor] would use.
@@ -541,8 +669,9 @@ object PathTiles {
         west: Double,
         east: Double,
         basemap: MapBasemap = MapBasemap.OSM,
+        offline: OfflineMapDraw? = null,
     ): Double? {
-        val zoom = plannedZoom(south, north, west, east, basemap = basemap)
+        val zoom = plannedZoom(south, north, west, east, basemap = basemap, offline = offline)
         if (zoom < 0) return null
         return 360.0 / (1 shl zoom)
     }
@@ -577,7 +706,8 @@ object PathTiles {
         east: Double,
         forPrint: Boolean = false,
         basemap: MapBasemap = MapBasemap.OSM,
-    ): Int = when (val planned = planFor(south, north, west, east, forPrint, basemap)) {
+        offline: OfflineMapDraw? = null,
+    ): Int = when (val planned = planFor(south, north, west, east, forPrint, basemap, offline)) {
         is Plan.Ready -> planned.plan.z
         else -> -1
     }
@@ -585,6 +715,7 @@ object PathTiles {
     private sealed class Plan {
         data class Ready(val plan: TilePlan) : Plan()
         data object ZoomIn : Plan()
+        data object Outside : Plan()
         data object None : Plan()
     }
 
@@ -595,9 +726,11 @@ object PathTiles {
         east: Double,
         forPrint: Boolean = false,
         basemap: MapBasemap = MapBasemap.OSM,
+        offline: OfflineMapDraw? = null,
     ): Plan {
         if (!south.isFinite() || !north.isFinite() || !west.isFinite() || !east.isFinite()) return Plan.None
         if (north <= south || east <= west) return Plan.None
+        if (offline != null) return planOffline(south, north, west, east, forPrint, offline)
         val midLat = (south + north) / 2.0
         val spanM = app.fieldwatch.domain.Geo.meters(south, west, north, east).coerceAtLeast(40.0)
         val cap = if (forPrint) PRINT_TILE_CAP else SCREEN_TILE_CAP
@@ -618,6 +751,44 @@ object PathTiles {
         val y0 = tiles.minOf { it.second }
         val y1 = tiles.maxOf { it.second }
         return Plan.Ready(TilePlan(z, tiles, "$z:$x0:$x1:$y0:$y1"))
+    }
+
+    private fun planOffline(
+        south: Double,
+        north: Double,
+        west: Double,
+        east: Double,
+        forPrint: Boolean,
+        offline: OfflineMapDraw,
+    ): Plan {
+        if (offline.missing) return Plan.None
+        val box = offline.bounds()
+        if (box != null && !box.covers(south, north, west, east)) return Plan.Outside
+        val midLat = (south + north) / 2.0
+        val spanM = app.fieldwatch.domain.Geo.meters(south, west, north, east).coerceAtLeast(40.0)
+        val cap = if (forPrint) PRINT_TILE_CAP else SCREEN_TILE_CAP
+        val ideal = idealZoom(spanM, midLat) + if (forPrint) 2 else 0
+        val minZ = offline.minZoom.coerceIn(0, 22)
+        val maxZ = offline.maxZoom.coerceIn(0, 22)
+        var z = when (val zoom = OfflineMapRules.zoom(ideal, minZ, maxZ)) {
+            OfflineZoom.None -> return Plan.None
+            OfflineZoom.ZoomIn -> return Plan.ZoomIn
+            is OfflineZoom.Tiles -> zoom.z
+        }
+        var tiles = tileBox(south, north, west, east, z)
+        while (tiles.size > cap && z > minZ) {
+            z--
+            tiles = tileBox(south, north, west, east, z)
+        }
+        if (tiles.isEmpty()) return Plan.None
+        if (tiles.size > cap) return Plan.ZoomIn
+        val shift = (z - maxZ).coerceAtLeast(0)
+        if (shift > OfflineMapRules.OVERZOOM) return Plan.None
+        val x0 = tiles.minOf { it.first }
+        val x1 = tiles.maxOf { it.first }
+        val y0 = tiles.minOf { it.second }
+        val y1 = tiles.maxOf { it.second }
+        return Plan.Ready(TilePlan(z, tiles, "off:${offline.id}:$z:$x0:$x1:$y0:$y1", shift))
     }
 
     /** Grow the path bbox to the Path plot aspect so tiles fill the allotted box, not a skinny strip. */

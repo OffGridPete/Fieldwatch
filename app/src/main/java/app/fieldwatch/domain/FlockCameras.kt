@@ -3,6 +3,8 @@ package app.fieldwatch.domain
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import java.util.Calendar
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -31,6 +33,9 @@ enum class SensorKind {
  * [facings] are degrees clockwise from true north. Empty means the file had no direction.
  * [flock] is true when the brand or operator says Flock. [brand] is the company name to show.
  * [kind] says which mark and which alert switch apply. A gunshot detector stores no direction.
+ * [editedSec] is the map edit, in seconds. 0 means the list had none.
+ * [checkedDay] is days since 1970-01-01 UTC. 0 means none.
+ * [operatorName], [mount], and [zone] are the stored card words. Empty means none.
  */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -45,6 +50,16 @@ data class FlockCamera(
     val flock: Boolean = false,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val kind: SensorKind = SensorKind.PLATE,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val editedSec: Long = 0,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val checkedDay: Int = 0,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val operatorName: String = "",
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val mount: String = "",
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val zone: String = "",
 ) {
     fun forStore(): FlockCamera {
         if (kind != SensorKind.GUNSHOT || facings.isEmpty()) return this
@@ -190,6 +205,27 @@ fun AppSettings.alertsFor(kind: SensorKind): Boolean = when (kind) {
 fun AppSettings.anySensorAlert(): Boolean =
     (flockLayer && flockAlert) ||
         (sensorLayer && (speedAlert || redAlert || gunshotAlert || cameraAlert))
+
+/** Any known-camera voice switch. The map glyph uses the switches, not the layer files. */
+fun AppSettings.knownCameraAlertsOn(): Boolean =
+    flockAlert || speedAlert || redAlert || gunshotAlert || cameraAlert
+
+/** One tap turns every known-camera voice on, or off when any of them is already on. */
+fun AppSettings.knownCameraAlertsSet(on: Boolean): AppSettings = copy(
+    flockAlert = on,
+    speedAlert = on,
+    redAlert = on,
+    gunshotAlert = on,
+    cameraAlert = on,
+)
+
+/** A tap already showed [pending]. The saved switches replace it once the file catches up. */
+fun knownCameraAlertsOnScreen(pending: Boolean?, saved: Boolean): Boolean =
+    if (pending != null && pending != saved) pending else saved
+
+/** A tap already showed [pending]. The saved mute replaces it once the file catches up. */
+fun alertSoundMutedOnScreen(pending: Boolean?, saved: Boolean): Boolean =
+    if (pending != null && pending != saved) pending else saved
 
 /**
  * Ahead and looking-your-way. Fixed distances. The settings page does not ask for a range.
@@ -442,6 +478,11 @@ class FlockIndex {
         val brands: Array<String>,
         val flocks: BooleanArray,
         val kinds: ByteArray,
+        val editedSecs: LongArray,
+        val checkedDays: IntArray,
+        val operators: Array<String>,
+        val mounts: Array<String>,
+        val zones: Array<String>,
         val cells: Array<Cell>,
         val bands: IntArray,
     ) {
@@ -495,6 +536,11 @@ class FlockIndex {
                         brands[i],
                         flocks[i],
                         SensorKind.entries[kinds[i].toInt()],
+                        editedSecs[i],
+                        checkedDays[i],
+                        operators[i],
+                        mounts[i],
+                        zones[i],
                     ),
                 )
             }
@@ -531,6 +577,11 @@ class FlockIndex {
                 emptyArray(),
                 BooleanArray(0),
                 ByteArray(0),
+                LongArray(0),
+                IntArray(0),
+                emptyArray(),
+                emptyArray(),
+                emptyArray(),
                 emptyArray(),
                 IntArray(0),
             )
@@ -546,6 +597,11 @@ class FlockIndex {
                 val brands = Array(n) { sorted[it].brand }
                 val flocks = BooleanArray(n) { sorted[it].flock }
                 val kinds = ByteArray(n) { sorted[it].kind.ordinal.toByte() }
+                val editedSecs = LongArray(n) { sorted[it].editedSec }
+                val checkedDays = IntArray(n) { sorted[it].checkedDay }
+                val operators = Array(n) { sorted[it].operatorName }
+                val mounts = Array(n) { sorted[it].mount }
+                val zones = Array(n) { sorted[it].zone }
                 val acc = HashMap<Long, CellAcc>()
                 for (i in 0 until n) {
                     val cam = sorted[i]
@@ -559,7 +615,22 @@ class FlockIndex {
                 }
                 val cells = acc.values.map { it.seal() }.sortedBy { it.band }.toTypedArray()
                 val bands = IntArray(cells.size) { cells[it].band }
-                return Snap(lats, lons, keys, facings, brands, flocks, kinds, cells, bands)
+                return Snap(
+                    lats,
+                    lons,
+                    keys,
+                    facings,
+                    brands,
+                    flocks,
+                    kinds,
+                    editedSecs,
+                    checkedDays,
+                    operators,
+                    mounts,
+                    zones,
+                    cells,
+                    bands,
+                )
             }
         }
     }
@@ -854,17 +925,116 @@ fun cameraCard(mark: FlockMark, brand: String): CameraCard = CameraCard(
 )
 
 /**
- * Company on a single mark. The closest saved sensor of that kind within 15 m.
- * A crowd has no one company.
+ * The saved sensor behind a single mark. The closest of that kind within 15 m.
+ * A crowd has no one camera.
  */
-fun cameraBrand(index: FlockIndex, mark: FlockMark): String {
-    if (mark.count != 1) return ""
+fun cameraOnMark(index: FlockIndex, mark: FlockMark): FlockCamera? {
+    if (mark.count != 1) return null
     val same = index.near(mark.lat, mark.lon, 15.0)
         .filter { it.kind == mark.kind && it.flock == mark.flock }
     val faced = same.filter { it.facings == mark.facings }
     val pool = if (faced.isNotEmpty()) faced else same
-    val pick = pool.minByOrNull { Geo.meters(mark.lat, mark.lon, it.lat, it.lon) } ?: return ""
-    return pick.brand.trim()
+    return pool.minByOrNull { Geo.meters(mark.lat, mark.lon, it.lat, it.lon) }
+}
+
+/** Company on a single mark. A crowd has no one company. */
+fun cameraBrand(index: FlockIndex, mark: FlockMark): String =
+    cameraOnMark(index, mark)?.brand?.trim().orEmpty()
+
+/** Card lines for one camera. A crowd, or a mark with no saved camera, stays empty. */
+fun cameraCardFacts(
+    count: Int,
+    cam: FlockCamera?,
+    brand: String,
+    nowMs: Long,
+    year: Int,
+    date: (Long) -> String,
+): List<String> {
+    if (count != 1 || cam == null) return emptyList()
+    return cameraFactLines(cam, brand, nowMs, year, date)
+}
+
+/**
+ * Detail lines for one saved camera.
+ * [date] formats an instant in milliseconds. A check day is passed at noon UTC.
+ */
+fun cameraFactLines(
+    cam: FlockCamera,
+    brand: String,
+    nowMs: Long,
+    year: Int,
+    date: (Long) -> String,
+): List<String> {
+    val lines = ArrayList<String>(6)
+    if (cam.editedSec > 0L) {
+        lines.add(LanguageText.text("ui.cameras.edited", mapOf("date" to date(cam.editedSec * 1000L))))
+    }
+    val editDay = if (cam.editedSec > 0L) cam.editedSec / 86_400L else 0L
+    if (cam.checkedDay > 0 && (editDay == 0L || cam.checkedDay.toLong() > editDay)) {
+        val noon = cam.checkedDay.toLong() * 86_400_000L + 12L * 3_600_000L
+        lines.add(LanguageText.text("ui.cameras.checked", mapOf("date" to date(noon))))
+    }
+    val operatorName = cam.operatorName.trim()
+    if (operatorName.isNotEmpty() && !operatorName.equals(brand.trim(), ignoreCase = true)) {
+        lines.add(LanguageText.text("ui.cameras.run.by", mapOf("operator" to operatorName)))
+    }
+    if (cam.mount.isNotEmpty()) {
+        lines.add(LanguageText.text("ui.cameras.mount", mapOf("mount" to cameraMountWord(cam.mount))))
+    }
+    if (cam.zone.isNotEmpty()) {
+        lines.add(LanguageText.text("ui.cameras.watches", mapOf("zone" to cameraZoneWord(cam.zone))))
+    }
+    if (cameraDetailsStale(cam, nowMs, year)) lines.add(LanguageText.text("ui.cameras.stale"))
+    return lines
+}
+
+/**
+ * Whole UTC days from [savedAt] to [nowMs], when that gap is more than 30 days.
+ * A missing stamp, a future stamp, or a phone year before 2024 stays blank.
+ */
+fun cameraListAgeDays(savedAt: Long, nowMs: Long, year: Int): Int? {
+    if (savedAt <= 0L || year < 2024 || savedAt > nowMs) return null
+    val days = utcDay(nowMs) - utcDay(savedAt)
+    if (days <= 30L) return null
+    return days.toInt()
+}
+
+private fun cameraMountWord(stored: String): String = when (stored) {
+    "pole" -> LanguageText.text("ui.cameras.mount.pole")
+    "wall" -> LanguageText.text("ui.cameras.mount.wall")
+    "ceiling" -> LanguageText.text("ui.cameras.mount.ceiling")
+    "street_lamp" -> LanguageText.text("ui.cameras.mount.street.lamp")
+    else -> stored
+}
+
+private fun cameraZoneWord(stored: String): String = when (stored) {
+    "traffic" -> LanguageText.text("ui.cameras.zone.traffic")
+    "parking" -> LanguageText.text("ui.cameras.zone.parking")
+    "entrance" -> LanguageText.text("ui.cameras.zone.entrance")
+    "town" -> LanguageText.text("ui.cameras.zone.town")
+    "building" -> LanguageText.text("ui.cameras.zone.building")
+    "street" -> LanguageText.text("ui.cameras.zone.street")
+    "area" -> LanguageText.text("ui.cameras.zone.area")
+    else -> stored
+}
+
+private fun cameraDetailsStale(cam: FlockCamera, nowMs: Long, year: Int): Boolean {
+    if (year < 2024) return false
+    val editDay = if (cam.editedSec > 0L) cam.editedSec / 86_400L else 0L
+    val later = maxOf(editDay, cam.checkedDay.toLong())
+    if (later <= 0L) return false
+    val today = utcDay(nowMs)
+    if (later > today) return false
+    return later < utcDayMonthsBefore(nowMs, 24)
+}
+
+private fun utcDay(ms: Long): Long = Math.floorDiv(ms, 86_400_000L)
+
+private fun utcDayMonthsBefore(ms: Long, months: Int): Long {
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+    cal.timeInMillis = ms
+    cal.add(Calendar.MONTH, -months)
+    return utcDay(cal.timeInMillis)
 }
 
 /**

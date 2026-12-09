@@ -1,5 +1,6 @@
 package app.fieldwatch.domain
 
+import app.fieldwatch.radio.BleAdParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -709,7 +710,15 @@ class SignatureExchangeTest {
         assertEquals("fieldwatch-signatures", baseline.format)
         assertEquals(1, baseline.formatVersion)
         assertEquals(
-            listOf(MatchRule(RuleKind.SERVICE_UUID, text = "1854", radio = RadioKind.BLE)),
+            listOf(
+                MatchRule(RuleKind.SERVICE_UUID, text = "1854", radio = RadioKind.BLE),
+                MatchRule(
+                    RuleKind.SERVICE_UUID,
+                    text = "7D74F4BD-C74A-4431-862C-CCE884371592",
+                    radio = RadioKind.BLE,
+                ),
+                MatchRule(RuleKind.SERVICE_UUID, text = "FDF0", radio = RadioKind.BLE),
+            ),
             baseline.fleets.single().rules,
         )
         assertEquals("radio-signatures", rsi.format)
@@ -1698,7 +1707,7 @@ class SignatureExchangeTest {
         assertNull(row.decode)
         assertFalse("fleet-sidewalk" in DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId })
         assertEquals(RuleKind.SERVICE_UUID, row.rules[0].kind)
-        assertEquals("03FE", row.rules[0].text)
+        assertEquals("FE03", row.rules[0].text)
         assertEquals(RadioKind.BLE, row.rules[0].radio)
         assertEquals(RuleKind.MANUFACTURER_ID, row.rules[1].kind)
         assertEquals(0x0171, row.rules[1].companyId)
@@ -1706,15 +1715,16 @@ class SignatureExchangeTest {
         val amazon = stock.single { it.id == "fleet-amazon" }
         assertTrue(amazon.rules.any { it.kind == RuleKind.MANUFACTURER_ID && it.companyId == 0x0171 })
         assertTrue(amazon.notes.endsWith("is the Sidewalk row, not this one."))
+        assertTrue(amazon.notes.contains("UUID FE03"))
 
         val reg = sidewalkSighting("0433DEAD")
         val hits = SignatureEngine().match(listOf(reg), stock).getValue(reg.key)
         assertTrue("Sidewalk", "fleet-sidewalk" in hits)
         assertFalse("not Amazon", "fleet-amazon" in hits)
 
-        val longUuid = reg.copy(serviceUuids = listOf("000003FE-0000-1000-8000-00805F9B34FB"))
+        val longUuid = reg.copy(serviceUuids = listOf("0000FE03-0000-1000-8000-00805F9B34FB"))
         assertTrue(
-            "long-form 03FE",
+            "long-form FE03",
             "fleet-sidewalk" in SignatureEngine().match(listOf(longUuid), stock).getValue(longUuid.key),
         )
 
@@ -1723,7 +1733,7 @@ class SignatureExchangeTest {
         assertTrue("Echo stays Amazon", "fleet-amazon" in echoHits)
         assertFalse("no AMA UUID", "fleet-sidewalk" in echoHits)
 
-        val uuidOnly = ble(name = "").copy(serviceUuids = listOf("03FE"))
+        val uuidOnly = ble(name = "").copy(serviceUuids = listOf("FE03"))
         assertFalse(
             "UUID alone",
             "fleet-sidewalk" in SignatureEngine().match(listOf(uuidOnly), stock).getValue(uuidOnly.key),
@@ -1741,7 +1751,7 @@ class SignatureExchangeTest {
         assertFalse("not Amazon", "fleet-amazon" in ringHits)
 
         val wifi = sighting(RadioKind.WIFI, "AA:BB:CC:DD:EE:02").copy(
-            serviceUuids = listOf("03FE"),
+            serviceUuids = listOf("FE03"),
             manufacturerId = 0x0171,
             manufacturerDataHex = "0433",
             facts = RadioFacts(mfgRecords = listOf(MfgRecord(0x0171, "0433"))),
@@ -1750,11 +1760,37 @@ class SignatureExchangeTest {
             "Wi-Fi does not take the BLE rules",
             "fleet-sidewalk" in SignatureEngine().match(listOf(wifi), stock).getValue(wifi.key),
         )
+
+        val wireOrder = reg.copy(serviceUuids = listOf("03FE"))
+        assertFalse(
+            "stored byte order is FE03",
+            "fleet-sidewalk" in SignatureEngine().match(listOf(wireOrder), stock).getValue(wireOrder.key),
+        )
+        val raw = byteArrayOf(
+            3, 0x03, 0x03, 0xFE.toByte(),
+            5, 0xFF.toByte(), 0x71, 0x01, 0x04, 0x33,
+        )
+        val parsed = BleAdParser.parse(raw)
+        assertEquals(listOf("FE03"), parsed.uuids)
+        assertEquals(0x0171, parsed.mfg.single().companyId)
+        assertEquals("0433", parsed.mfg.single().dataHex)
+        val fromAir = ble(name = "", manufacturerId = 0x0171, manufacturerDataHex = "0433").copy(
+            serviceUuids = parsed.uuids,
+            facts = RadioFacts(
+                mfgRecords = parsed.mfg,
+                sidewalk = Sidewalk.read(parsed.mfg, parsed.uuids),
+            ),
+        )
+        assertEquals(SidewalkBeacon.REGISTRATION, fromAir.facts.sidewalk?.beacon)
+        assertTrue(
+            "raw AD 03 FE is Sidewalk",
+            "fleet-sidewalk" in SignatureEngine().match(listOf(fromAir), stock).getValue(fromAir.key),
+        )
     }
 
     private fun sidewalkSighting(payload: String): Sighting {
         val records = listOf(MfgRecord(0x0171, payload))
-        val uuids = listOf("03FE")
+        val uuids = listOf("FE03")
         return ble(name = "", manufacturerId = 0x0171, manufacturerDataHex = payload).copy(
             serviceUuids = uuids,
             facts = RadioFacts(mfgRecords = records, sidewalk = Sidewalk.read(records, uuids)),

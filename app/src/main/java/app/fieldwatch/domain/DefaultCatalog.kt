@@ -370,7 +370,6 @@ object DefaultCatalog {
         midea(),
         zebra(),
         jlab(),
-        scentAir(),
         escort(),
         gardPro(),
         chb(),
@@ -420,6 +419,7 @@ object DefaultCatalog {
         starkey(),
         hearingAid(),
         phonak(),
+        sonnet3(),
         grundfos(),
         hughesNet(),
         ifit(),
@@ -535,6 +535,54 @@ object DefaultCatalog {
         martinLogan(),
         segwayNinebot(),
         pacificTrack(),
+        marshall(),
+        blueDriver(),
+        oralB(),
+        furbo(),
+        mocreo(),
+        huami(),
+        movesense(),
+        windowsPc(),
+        switchBot(),
+        shellyBlu(),
+        hiLinkLd2410(),
+        aranet(),
+        airthings(),
+        teltonikaEye(),
+        allianceBt(),
+        qingping(),
+        mikrotikTag(),
+        hormann(),
+        sensirion(),
+        tilt(),
+        bleScale(),
+        chefIq(),
+        ela(),
+        pebble(),
+        sesame(),
+        hubble(),
+        zwiftController(),
+        feniex(),
+        vgate(),
+        canonPrinter(),
+        specializedTurbo(),
+        bm6(),
+        husqvarna(),
+        medcomInspector(),
+        improvWifi(),
+        eq3(),
+        pinecil(),
+        eufyScale(),
+        playerData(),
+        blinkCharging(),
+        rachio(),
+        pwrview(),
+        lgSc9s(),
+        flightWall(),
+        trane(),
+        narwal(),
+        dashCam(),
+        v100Dashcam(),
     ).sortedBy { it.name.lowercase() }
 
     private fun flockCameras() = Fleet(
@@ -701,11 +749,12 @@ object DefaultCatalog {
         colorIndex = Hue.TRACKER,
         kind = SignatureClass.BEACON,
         matchAny = true,
-        notes = "Store or venue location beacon. Decoded fields can show battery, TX, and whether it is moving.",
+        notes = "Store or venue location beacon. A tag that sends Kontakt's service still matches. Decoded fields can show battery, TX, and whether it is moving.",
         builtIn = true,
         decode = CatalogDecodes.kontakt,
         rules = listOf(
             mfg(0x01FD),
+            bleUuid("FE6A"),
             bleName("Kontakt"),
             bleGlob("Kontakt*"),
         ),
@@ -724,8 +773,6 @@ object DefaultCatalog {
             name("Tile"),
             uuid("FEED"),
             uuid("FEEC"),
-            uuid("FEDD"),
-            mfg(0x00C7),
         ),
     )
 
@@ -1118,7 +1165,7 @@ object DefaultCatalog {
         colorIndex = Hue.AUDIO,
         kind = SignatureClass.AUDIO,
         matchAny = true,
-        notes = "Sony headphones, TV, or camera. Bravia TVs also send a generic iBeacon for Cast — Fieldwatch keeps Sony.",
+        notes = "Sony headphones, TV, or camera. Bravia TVs also send a generic iBeacon for Cast — Fieldwatch keeps Sony. The Bluetooth name LE_SRS-XB23 is an XB speaker.",
         builtIn = true,
         rules = listOf(
             mfg(0x012D),
@@ -1130,6 +1177,7 @@ object DefaultCatalog {
             bleGlob("LE_WF-C*"),
             bleName("WH-XB"),
             bleName("ULT WEAR"),
+            bleGlob("LE_SRS-XB23"),
         ),
     )
 
@@ -1175,7 +1223,7 @@ object DefaultCatalog {
         colorIndex = Hue.HOME_CAM,
         kind = SignatureClass.HOME,
         matchAny = true,
-        notes = "Amazon Echo, Fire, or Kindle when it advertises. Not every AmazonBasics gadget. Amazon Sidewalk (UUID 03FE plus this company ID) is the Sidewalk row, not this one.",
+        notes = "Amazon Echo, Fire, or Kindle when it advertises. Not every AmazonBasics gadget. Amazon Sidewalk (UUID FE03 plus this company ID) is the Sidewalk row, not this one.",
         builtIn = true,
         rules = listOf(
             mfg(0x0171),
@@ -1195,7 +1243,7 @@ object DefaultCatalog {
         notes = "Amazon Sidewalk endpoint or accessory using the AMA UUID and Amazon's company ID. It can take part in Amazon's crowdsourced network. Not a proof of which Amazon product, and not by itself an Echo.",
         builtIn = true,
         rules = listOf(
-            MatchRule(RuleKind.SERVICE_UUID, text = "03FE", radio = RadioKind.BLE),
+            MatchRule(RuleKind.SERVICE_UUID, text = "FE03", radio = RadioKind.BLE),
             MatchRule(RuleKind.MANUFACTURER_ID, companyId = 0x0171, radio = RadioKind.BLE),
         ),
     )
@@ -1305,12 +1353,13 @@ object DefaultCatalog {
         colorIndex = Hue.CAMERA,
         kind = SignatureClass.CAMERA,
         matchAny = true,
-        notes = "GoPro action camera. Decoded fields can show whether it is awake, in Wi-Fi AP mode, or pairing. A Polar strap that also advertises a GoPro heart-rate service stays on Polar.",
+        notes = "GoPro action camera. The company id is GoPro's. Decoded fields can show whether it is awake, in Wi-Fi AP mode, or pairing. A Polar strap that also advertises a GoPro heart-rate service stays on Polar.",
         builtIn = true,
         decode = CatalogDecodes.gopro,
         rules = listOf(
             uuid("FEA5"),
             uuid("FEA6"),
+            bleMfg(0x02F2),
             bleName("GoPro"),
             bleGlob("GoPro*"),
         ),
@@ -2438,7 +2487,7 @@ object DefaultCatalog {
         colorIndex = Hue.HOME_CAM,
         kind = SignatureClass.HOME,
         matchAny = true,
-        notes = "Govee light or hygrometer. Lights usually only send a name; hygrometers can decode temp / humidity / battery below. A Bluetooth name that starts with GV5111 is a hygrometer.",
+        notes = "Govee light or hygrometer. Lights usually only send a name; hygrometers can decode temp / humidity / battery below. A Bluetooth name that starts with GV5111 is a hygrometer. A Bluetooth name that starts with GVH7126 is an air purifier.",
         builtIn = true,
         decode = CatalogDecodes.govee,
         rules = listOf(
@@ -2451,6 +2500,7 @@ object DefaultCatalog {
             bleGlob("GVH5*"),
             bleGlob("GVH5075*"),
             bleGlob("GVH6*"),
+            bleGlob("GVH7126*"),
         ),
     )
 
@@ -2501,7 +2551,7 @@ object DefaultCatalog {
         colorIndex = Hue.VEHICLE,
         kind = SignatureClass.VEHICLE,
         matchAny = true,
-        notes = "Motive (KeepTruckin) electronic logging device / fleet Wi-Fi in a truck. A Bluetooth name that starts with AABL or ADBV32 is a Vehicle Gateway serial. That name is only seen while the gateway advertises it.",
+        notes = "Motive (KeepTruckin) electronic logging device / fleet Wi-Fi in a truck. A Bluetooth name that starts with AABL or ADBV32, or ADBV52JG plus six characters, is a Vehicle Gateway serial. That name is only seen while the gateway advertises it.",
         builtIn = true,
         rules = listOf(
             wifiGlob("Motive *"),
@@ -2510,6 +2560,7 @@ object DefaultCatalog {
             wifiGlob("KeepTruckin*"),
             bleGlob("AABL*"),
             bleGlob("ADBV32*"),
+            bleGlob("ADBV52JG??????"),
         ),
     )
 
@@ -2610,16 +2661,16 @@ object DefaultCatalog {
         colorIndex = Hue.VEHICLE,
         kind = SignatureClass.VEHICLE,
         matchAny = true,
-        notes = "Aftermarket BLE valve-cap tire sensor (TPMS1 / FBB0 family). Decoded fields can show wheel, pressure, temperature, battery, and alarm. Pattern match, not that vehicle.",
+        notes = "Aftermarket BLE valve-cap tire sensor (TPMS1 / FBB0 family). A Bluetooth name that starts with TPMS, service FBB0, or manufacturer data that starts with 80EACA, 81EACA, 82EACA, or 83EACA on TomTom's company id. Decoded fields can show wheel, pressure, temperature, battery, and alarm. Pattern match, not that vehicle.",
         builtIn = true,
         decode = CatalogDecodes.tpmsAftermarket,
         rules = listOf(
             bleGlob("TPMS*"),
             uuid("FBB0"),
-            mfgData(0x0001, "80"),
-            mfgData(0x0001, "81"),
-            mfgData(0x0001, "82"),
-            mfgData(0x0001, "83"),
+            bleMfgData(0x0100, "80EACA"),
+            bleMfgData(0x0100, "81EACA"),
+            bleMfgData(0x0100, "82EACA"),
+            bleMfgData(0x0100, "83EACA"),
         ),
     )
 
@@ -4225,7 +4276,7 @@ object DefaultCatalog {
         colorIndex = Hue.HOME_CAM,
         kind = SignatureClass.HOME,
         matchAny = true,
-        notes = "Epson EcoTank, Expression, or WorkForce printer (Wi-Fi Direct or BLE). A Wi-Fi Direct name can contain EPSON-EP-. An Expression Bluetooth name starts with XP- and ends with Series.",
+        notes = "Epson EcoTank, Expression, or WorkForce printer (Wi-Fi Direct or BLE). A Wi-Fi Direct name can contain EPSON-EP-. An Expression Bluetooth name starts with XP- and ends with Series. An EcoTank Bluetooth name can be L3250 Series or L6270 Series.",
         builtIn = true,
         rules = listOf(
             wifiGlob("*EPSON-ET-*"),
@@ -4238,6 +4289,8 @@ object DefaultCatalog {
             bleGlob("ET-* Series"),
             wifiGlob("ET-* Series"),
             bleGlob("XP-* Series"),
+            bleGlob("L3250 Series"),
+            bleGlob("L6270 Series"),
         ),
     )
 
@@ -5373,7 +5426,7 @@ object DefaultCatalog {
         colorIndex = Hue.HOME_CAM,
         kind = SignatureClass.HOME,
         matchAny = true,
-        notes = "Samsung TV, soundbar, or Smart Monitor from the setup name. The name starts with [TV], [AV], or [Monitor] Samsung, or it says QLED, The Frame, Crystal UHD, CU7000, CU8000, Business TV, Hotel TV, or Smart Monitor. Phones, watches, and buds share Samsung's company id, so this row uses the name.",
+        notes = "Samsung TV, soundbar, or Smart Monitor from the setup name. The name starts with [TV], [AV], or [Monitor] Samsung, or it says QLED, The Frame, Crystal UHD, CU7000, CU8000, Business TV, Hotel TV, or Smart Monitor. Phones, watches, and buds share Samsung's company id, so this row uses the name. Manufacturer data that starts with 4204 is a TV or soundbar.",
         builtIn = true,
         rules = listOf(
             bleGlob("[TV]*"),
@@ -5387,6 +5440,7 @@ object DefaultCatalog {
             bleGlob("*Business TV*"),
             bleGlob("*Hotel TV*"),
             bleName("Smart Monitor"),
+            bleMfgData(0x0075, "4204"),
         ),
     )
 
@@ -5409,12 +5463,13 @@ object DefaultCatalog {
         colorIndex = Hue.HOME_CAM,
         kind = SignatureClass.HOME,
         matchAny = true,
-        notes = "Levoit air purifier or humidifier. The name starts with LAP-, Core300, Core200, or LUH-. Espressif's company id is shared, so this row uses the name.",
+        notes = "Levoit air purifier or humidifier. The name starts with LAP-, Core300, Core200, Core400, or LUH-. Espressif's company id is shared, so this row uses the name.",
         builtIn = true,
         rules = listOf(
             bleGlob("LAP-*"),
             bleGlob("Core300*"),
             bleGlob("Core200*"),
+            bleGlob("Core400*"),
             bleGlob("LUH-*"),
         ),
     )
@@ -5480,21 +5535,11 @@ object DefaultCatalog {
         colorIndex = Hue.AUDIO,
         kind = SignatureClass.AUDIO,
         matchAny = true,
-        notes = "JLab earbuds. The company id is JLab's. A model can leave the JLab name off.",
+        notes = "JLab earbuds. A Bluetooth name that contains JLab is this row. The chip company id is shared, so this row uses the name.",
         builtIn = true,
-        rules = listOf(bleMfg(0x05D6)),
-    )
-
-    private fun scentAir() = Fleet(
-        id = "fleet-scentair",
-        name = "ScentAir",
-        enabled = true,
-        colorIndex = Hue.HOME_CAM,
-        kind = SignatureClass.HOME,
-        matchAny = true,
-        notes = "ScentAir diffuser. The company id is ScentAir's. The generic alert service is not the rule.",
-        builtIn = true,
-        rules = listOf(bleMfg(0x02E5)),
+        rules = listOf(
+            bleName("JLab"),
+        ),
     )
 
     private fun escort() = Fleet(
@@ -6213,11 +6258,14 @@ object DefaultCatalog {
         colorIndex = Hue.HEALTH,
         kind = SignatureClass.HEALTH,
         matchAny = true,
-        notes = "Hearing aid. The appearance value says hearing aid. The Hearing Access service counts too. Pattern match, not a person.",
+        notes = "Hearing aid. The appearance value says hearing aid. The Hearing Access service, Apple's hearing aid service, and Android's hearing aid streaming service count too. Side and fit show when the streaming advertisement carries them. Pattern match, not a person.",
         builtIn = true,
+        decode = CatalogDecodes.hearingAid,
         rules = listOf(
             bleAppearance("0A40"),
             bleUuid("1854"),
+            bleUuid("7D74F4BD-C74A-4431-862C-CCE884371592"),
+            bleUuid("FDF0"),
         ),
     )
 
@@ -6234,6 +6282,18 @@ object DefaultCatalog {
             bleGlob("R-Phonak hearing aid"),
             bleGlob("L-Phonak hearing aid"),
         ),
+    )
+
+    private fun sonnet3() = Fleet(
+        id = "fleet-sonnet-3",
+        name = "SONNET 3",
+        enabled = true,
+        colorIndex = Hue.HEALTH,
+        kind = SignatureClass.HEALTH,
+        matchAny = true,
+        notes = "MED-EL SONNET 3 audio processor. The Bluetooth name is SONNET 3 while it accepts a new phone. A renamed processor does not match. Pattern match, not a person.",
+        builtIn = true,
+        rules = listOf(bleGlob("SONNET 3")),
     )
 
     private fun grundfos() = Fleet(
@@ -6612,10 +6672,11 @@ object DefaultCatalog {
         colorIndex = Hue.VEHICLE,
         kind = SignatureClass.VEHICLE,
         matchAny = true,
-        notes = "Victron solar controller, shunt, or GX monitor, common on an RV or a boat. The company id is Victron's, the Bluetooth name starts with SmartSolar, SmartShunt, or Cerbo GX, or the Wi-Fi name starts with venus-HQ.",
+        notes = "Victron solar controller, shunt, or GX monitor, common on an RV or a boat. The company id matches when the manufacturer data starts with 10. The Bluetooth name starts with SmartSolar, SmartShunt, or Cerbo GX, or the Wi-Fi name starts with venus-HQ.",
         builtIn = true,
         rules = listOf(
-            bleMfg(0x02E1),
+            // Instant-readout frames start with 10. The model id is later and is not decoded.
+            bleMfgData(0x02E1, "10"),
             bleGlob("SmartSolar *"),
             bleGlob("SmartShunt *"),
             bleGlob("Cerbo GX *"),
@@ -7262,9 +7323,13 @@ object DefaultCatalog {
         colorIndex = Hue.HOME_CAM,
         kind = SignatureClass.HOME,
         matchAny = true,
-        notes = "EcoFlow power station. The Bluetooth name starts with EF-R3.",
+        notes = "EcoFlow power station. The Bluetooth name starts with EF-R3, or the manufacturer data starts with 13. The model code shows.",
         builtIn = true,
-        rules = listOf(bleGlob("EF-R3*")),
+        decode = CatalogDecodes.ecoFlow,
+        rules = listOf(
+            bleGlob("EF-R3*"),
+            bleMfgData(0xB5B5, "13"),
+        ),
     )
 
     private fun thermoPro() = Fleet(
@@ -7736,6 +7801,662 @@ object DefaultCatalog {
         notes = "Pacific Track electronic logging device. The Bluetooth name is PT30_ plus four characters. The address is not the rule.",
         builtIn = true,
         rules = listOf(bleGlob("PT30_????")),
+    )
+
+    private fun marshall() = Fleet(
+        id = "fleet-marshall",
+        name = "Marshall",
+        enabled = true,
+        colorIndex = Hue.AUDIO,
+        kind = SignatureClass.AUDIO,
+        matchAny = true,
+        notes = "Marshall speaker. The Bluetooth name is STANMORE II, STANMORE III [LE], or ACTON III [LE].",
+        builtIn = true,
+        rules = listOf(
+            bleGlob("STANMORE II"),
+            bleGlob("STANMORE III [LE]"),
+            bleGlob("ACTON III [LE]"),
+        ),
+    )
+
+    private fun blueDriver() = Fleet(
+        id = "fleet-bluedriver",
+        name = "BlueDriver",
+        enabled = true,
+        colorIndex = Hue.VEHICLE,
+        kind = SignatureClass.VEHICLE,
+        matchAny = true,
+        notes = "BlueDriver OBD adapter. The Bluetooth name is BlueDriv.",
+        builtIn = true,
+        rules = listOf(bleGlob("BlueDriv")),
+    )
+
+    private fun oralB() = Fleet(
+        id = "fleet-oral-b",
+        name = "Oral-B",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Oral-B toothbrush. The Bluetooth name is Oral-B Toothbrush.",
+        builtIn = true,
+        rules = listOf(bleGlob("Oral-B Toothbrush")),
+    )
+
+    private fun furbo() = Fleet(
+        id = "fleet-furbo",
+        name = "Furbo",
+        enabled = true,
+        colorIndex = Hue.CAMERA,
+        kind = SignatureClass.CAMERA,
+        matchAny = true,
+        notes = "Furbo pet camera. The Bluetooth name is Furbo3-S3.",
+        builtIn = true,
+        rules = listOf(bleGlob("Furbo3-S3")),
+    )
+
+    private fun mocreo() = Fleet(
+        id = "fleet-mocreo",
+        name = "MOCREO",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "MOCREO temperature or leak sensor. The Bluetooth name is MOCREO.",
+        builtIn = true,
+        rules = listOf(bleGlob("MOCREO")),
+    )
+
+    private fun huami() = Fleet(
+        id = "fleet-huami",
+        name = "Huami band or watch",
+        enabled = true,
+        colorIndex = Hue.TRACKER,
+        kind = SignatureClass.WEARABLE,
+        matchAny = true,
+        notes = "Huami band or watch, including a Mi Band, Amazfit, or Zepp. Huami's company id. Heart rate shows only when activity heart-rate broadcast is on.",
+        builtIn = true,
+        decode = CatalogDecodes.huami,
+        rules = listOf(bleMfg(0x0157)),
+    )
+
+    private fun movesense() = Fleet(
+        id = "fleet-movesense",
+        name = "Movesense",
+        enabled = true,
+        colorIndex = Hue.TRACKER,
+        kind = SignatureClass.WEARABLE,
+        matchAny = true,
+        notes = "Movesense heart-rate or motion sensor. The Bluetooth name is Movesense plus a serial.",
+        builtIn = true,
+        rules = listOf(bleGlob("Movesense *")),
+    )
+
+    private fun windowsPc() = Fleet(
+        id = "fleet-windows-pc",
+        name = "Windows PC",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.PHONE,
+        matchAny = true,
+        notes = "Windows PC still using its factory name. That name is DESKTOP- or LAPTOP- plus random characters, on a Wi-Fi Direct group, a mobile hotspot, or Bluetooth.",
+        builtIn = true,
+        rules = listOf(
+            wifiGlob("DIRECT-??DESKTOP-*"),
+            wifiGlob("DIRECT-??LAPTOP-*"),
+            wifiGlob("DESKTOP-??????? ????"),
+            wifiGlob("LAPTOP-??????? ????"),
+            wifiGlob("LAPTOP-???????? ????"),
+            bleGlob("DESKTOP-???????"),
+            bleGlob("LAPTOP-???????"),
+            bleGlob("LAPTOP-????????"),
+        ),
+    )
+
+    private fun switchBot() = Fleet(
+        id = "fleet-switchbot",
+        name = "SwitchBot",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "SwitchBot button, meter, curtain, or other home device. The company id is SwitchBot's. The type is in the scan response. A newer model can leave that type blank.",
+        builtIn = true,
+        decode = CatalogDecodes.switchbot,
+        rules = listOf(
+            bleMfg(0x0969),
+            bleUuid("FD3D"),
+        ),
+    )
+
+    private fun shellyBlu() = Fleet(
+        id = "fleet-shelly-blu",
+        name = "Shelly BLU",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Shelly BLU sensor. The Bluetooth name is SBDW-002C, SBBT-002C, SBHT-003C, or SBMO-003Z. Readings on the shared sensor service stay on BTHome.",
+        builtIn = true,
+        rules = listOf(
+            bleGlob("SBDW-002C"),
+            bleGlob("SBBT-002C"),
+            bleGlob("SBHT-003C"),
+            bleGlob("SBMO-003Z"),
+        ),
+    )
+
+    private fun hiLinkLd2410() = Fleet(
+        id = "fleet-hilink-ld2410",
+        name = "Hi-Link LD2410 radar",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Hi-Link LD2410 presence radar. The Bluetooth name starts with HLK-LD2410. The chip company id is shared, so this row uses the name.",
+        builtIn = true,
+        rules = listOf(bleGlob("HLK-LD2410*")),
+    )
+
+    private fun aranet() = Fleet(
+        id = "fleet-aranet",
+        name = "Aranet",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Aranet4 air sensor. The company id is Aranet's. The Bluetooth name is Aranet4 plus a serial. Readings show when the advertisement is the long form.",
+        builtIn = true,
+        decode = CatalogDecodes.aranet,
+        rules = listOf(
+            bleMfg(0x0702),
+            bleUuid("FCE0"),
+            bleGlob("Aranet4 *"),
+        ),
+    )
+
+    private fun airthings() = Fleet(
+        id = "fleet-airthings",
+        name = "Airthings",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Airthings radon or air-quality monitor. The company id is Airthings'. The advertisement carries the serial only.",
+        builtIn = true,
+        decode = CatalogDecodes.airthings,
+        rules = listOf(bleMfg(0x0334)),
+    )
+
+    private fun teltonikaEye() = Fleet(
+        id = "fleet-teltonika-eye",
+        name = "Teltonika EYE",
+        enabled = true,
+        colorIndex = Hue.TRACKER,
+        kind = SignatureClass.BEACON,
+        matchAny = true,
+        notes = "Teltonika EYE sensor or beacon. Manufacturer data that starts with the EYE marker is this row. The company id alone is not the rule. Routers stay on the Teltonika row.",
+        builtIn = true,
+        rules = listOf(bleMfgData(0x089A, "01")),
+    )
+
+    private fun allianceBt() = Fleet(
+        id = "fleet-alliance-bt",
+        name = "Alliance bt",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Alliance outdoor light or range extender on the default network. The Bluetooth name is Fulife. A secured network uses the installer's name, so that name is not this row.",
+        builtIn = true,
+        rules = listOf(bleGlob("Fulife")),
+    )
+
+    private fun qingping() = Fleet(
+        id = "fleet-qingping",
+        name = "Qingping",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Qingping thermometer, hygrometer, air monitor, clock, or door sensor. Service FDCD is Qingping's. Some models also send Xiaomi's service and show on both rows.",
+        builtIn = true,
+        rules = listOf(bleUuid("FDCD")),
+    )
+
+    private fun mikrotikTag() = Fleet(
+        id = "fleet-mikrotik-tag",
+        name = "MikroTik BLE tag",
+        enabled = true,
+        colorIndex = Hue.TRACKER,
+        kind = SignatureClass.BEACON,
+        matchAny = true,
+        notes = "MikroTik TG-BT5 tag in MikroTik format. Manufacturer data that starts with 01 is this row. The company id alone is not the rule. Routers stay on the MikroTik row. Readings stay hidden when encryption is on.",
+        builtIn = true,
+        decode = CatalogDecodes.mikrotikTag,
+        rules = listOf(bleMfgData(0x094F, "01")),
+    )
+
+    private fun hormann() = Fleet(
+        id = "fleet-hormann",
+        name = "Hörmann",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Hörmann garage door operator with BlueSecur. The service is Hörmann's. How far the door is open stays off this row.",
+        builtIn = true,
+        rules = listOf(bleUuid("669A9001-0008-968F-E311-6050405558B3")),
+    )
+
+    private fun sensirion() = Fleet(
+        id = "fleet-sensirion",
+        name = "Sensirion",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Sensirion CO2 or temperature and humidity gadget. The Bluetooth name is MyCO2, or SHT40, SHT41, or SHT45 Gadget. The company id is shared with other Sensirion boards, so the name is the rule.",
+        builtIn = true,
+        rules = listOf(
+            bleGlob("MyCO2"),
+            bleGlob("SHT4? Gadget"),
+        ),
+    )
+
+    private fun tilt() = Fleet(
+        id = "fleet-tilt",
+        name = "Tilt hydrometer",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Tilt home-brew hydrometer. The iBeacon id is Tilt's. The generic iBeacon label stays off this radio.",
+        builtIn = true,
+        rules = listOf(bleMfgData(0x004C, "0215A495BB")),
+    )
+
+    private fun bleScale() = Fleet(
+        id = "fleet-ble-scale",
+        name = "BLE scale",
+        enabled = true,
+        colorIndex = Hue.HEALTH,
+        kind = SignatureClass.HEALTH,
+        matchAny = true,
+        notes = "Bathroom or body-composition scale that advertises the standard scale service. It is usually heard while someone is on it. The reading layout is not standard, so this row does not show a weight.",
+        builtIn = true,
+        rules = listOf(
+            bleUuid("181D"),
+            bleUuid("181B"),
+        ),
+    )
+
+    private fun chefIq() = Fleet(
+        id = "fleet-chefiq",
+        name = "Chef iQ",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "CHEF iQ meat probe or iQ Sense base. The probe's Bluetooth name is CQ60. The company id is RJ Brands'. The probe advertises once it is off the charger. Battery shows on the older temperature packet.",
+        builtIn = true,
+        decode = CatalogDecodes.chefiq,
+        rules = listOf(
+            bleMfg(0x05CD),
+            bleGlob("CQ60"),
+        ),
+    )
+
+    private fun ela() = Fleet(
+        id = "fleet-ela",
+        name = "ELA Innovation",
+        enabled = true,
+        colorIndex = Hue.TRACKER,
+        kind = SignatureClass.BEACON,
+        matchAny = true,
+        notes = "ELA Innovation Blue PUCK, COIN, or LITE tag in manufacturer-data mode. The company id is ELA's. A tag that sends only the standard temperature reading does not match. The name is a serial, so it is not the rule.",
+        builtIn = true,
+        decode = CatalogDecodes.ela,
+        rules = listOf(bleMfg(0x0757)),
+    )
+
+    private fun pebble() = Fleet(
+        id = "fleet-pebble",
+        name = "Pebble",
+        enabled = true,
+        colorIndex = Hue.TRACKER,
+        kind = SignatureClass.WEARABLE,
+        matchAny = true,
+        notes = "Pebble watch. It is heard while it is pairing or has no phone saved. A watch already paired to a phone sends an empty payload. The serial shows on the pairing advertisement.",
+        builtIn = true,
+        decode = CatalogDecodes.pebble,
+        rules = listOf(
+            bleMfg(0x0154),
+            bleMfg(0x0EEA),
+            bleUuid("FED9"),
+        ),
+    )
+
+    private fun sesame() = Fleet(
+        id = "fleet-sesame",
+        name = "Sesame",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.LOCK,
+        matchAny = true,
+        notes = "Sesame lock, or a Sesame hub, sensor, or remote. The company id is CANDY HOUSE's. The service is Sesame's. It advertises so the app can find it.",
+        builtIn = true,
+        rules = listOf(
+            bleMfg(0x055A),
+            bleUuid("FD81"),
+        ),
+    )
+
+    private fun hubble() = Fleet(
+        id = "fleet-hubble",
+        name = "Hubble",
+        enabled = true,
+        colorIndex = Hue.TRACKER,
+        kind = SignatureClass.BEACON,
+        matchAny = true,
+        notes = "Hubble Network tag or sensor. It advertises Hubble's service. The id inside the packet rotates, so this row does not show it. Version and sequence can show.",
+        builtIn = true,
+        decode = CatalogDecodes.hubble,
+        rules = listOf(bleUuid("FCA6")),
+    )
+
+    private fun zwiftController() = Fleet(
+        id = "fleet-zwift",
+        name = "Zwift controller",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.OTHER,
+        matchAny = true,
+        notes = "Zwift Play, Ride, or Click controller. It is heard while it is on and not connected to Zwift. The company id alone is not the rule. A trainer is not this row.",
+        builtIn = true,
+        decode = CatalogDecodes.zwift,
+        rules = listOf(
+            bleMfgData(0x094A, "02"),
+            bleMfgData(0x094A, "03"),
+            bleMfgData(0x094A, "07"),
+            bleMfgData(0x094A, "08"),
+            bleMfgData(0x094A, "09"),
+        ),
+    )
+
+    private fun feniex() = Fleet(
+        id = "fleet-feniex",
+        name = "Feniex 4200",
+        enabled = true,
+        colorIndex = Hue.VEHICLE,
+        kind = SignatureClass.VEHICLE,
+        matchAny = true,
+        notes = "Feniex 4200 light and siren controller. The Bluetooth name is Feniex 4200. That name is on while the controller is waiting for its app. A renamed controller does not match.",
+        builtIn = true,
+        rules = listOf(bleGlob("Feniex 4200")),
+    )
+
+    private fun vgate() = Fleet(
+        id = "fleet-vgate",
+        name = "Vgate iCar",
+        enabled = true,
+        colorIndex = Hue.VEHICLE,
+        kind = SignatureClass.VEHICLE,
+        matchAny = true,
+        notes = "Vgate iCar Pro OBD adapter. The Bluetooth name is IOS-Vlink. It is on while the car powers the port. The Classic name is not this row.",
+        builtIn = true,
+        rules = listOf(bleGlob("IOS-Vlink")),
+    )
+
+    private fun canonPrinter() = Fleet(
+        id = "fleet-canon-printer",
+        name = "Canon printer",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Canon inkjet printer during wireless setup. The Wi-Fi name starts with Canon_ij_. That network is temporary. A camera stays on the Canon row. Bluetooth does not match.",
+        builtIn = true,
+        rules = listOf(wifiGlob("Canon_ij_*")),
+    )
+
+    private fun specializedTurbo() = Fleet(
+        id = "fleet-specialized-turbo",
+        name = "Specialized Turbo",
+        enabled = true,
+        colorIndex = Hue.VEHICLE,
+        kind = SignatureClass.VEHICLE,
+        matchAny = true,
+        notes = "Specialized Turbo bike computer. It matches an Apple beacon whose id starts with TURBOHMI, a Bluetooth name that starts with WSBC, or older bikes that put TURBOHMI in the Nordic manufacturer data. Pattern match, not that bike.",
+        builtIn = true,
+        rules = listOf(
+            bleMfgData(0x004C, "0215545552424F484D49"),
+            bleMfgData(0x0059, "545552424F484D49"),
+            bleGlob("WSBC*"),
+        ),
+    )
+
+    private fun bm6() = Fleet(
+        id = "fleet-bm6",
+        name = "BM6",
+        enabled = true,
+        colorIndex = Hue.VEHICLE,
+        kind = SignatureClass.VEHICLE,
+        matchAny = true,
+        notes = "BM6 battery monitor. It matches the beacon id. A unit advertised as Battery Guard uses the same id. Pattern match, not that vehicle.",
+        builtIn = true,
+        rules = listOf(bleMfgData(0x004C, "02153BA29CD9A42C894856BADAF2606EF777")),
+    )
+
+    private fun husqvarna() = Fleet(
+        id = "fleet-husqvarna",
+        name = "Husqvarna",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Husqvarna or Gardena Bluetooth gear, including a robotic mower. The company id is Husqvarna's. The scan service is also used by other Gardena Bluetooth devices.",
+        builtIn = true,
+        rules = listOf(
+            bleMfg(0x0426),
+            bleUuid("98bd0001-0b0e-421a-84e5-ddbf75dc6de4"),
+        ),
+    )
+
+    private fun medcomInspector() = Fleet(
+        id = "fleet-medcom-inspector",
+        name = "Inspector BLE",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Medcom Inspector radiation meter. The Bluetooth name is InspectorBLE- plus four characters, or it advertises the Inspector service.",
+        builtIn = true,
+        rules = listOf(
+            bleGlob("InspectorBLE-????"),
+            bleUuid("39b31fec-b63a-4ef7-b163-a7317872007f"),
+        ),
+    )
+
+    private fun improvWifi() = Fleet(
+        id = "fleet-improv",
+        name = "Improv Wi-Fi",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Improv Wi-Fi setup. The device advertises the Improv service while it is waiting for a network. The setup state shows.",
+        builtIn = true,
+        decode = CatalogDecodes.improv,
+        rules = listOf(bleUuid("00467768-6228-2272-4663-277478268000")),
+    )
+
+    private fun eq3() = Fleet(
+        id = "fleet-eq3",
+        name = "eQ-3",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.THERMOSTAT,
+        matchAny = true,
+        notes = "eQ-3 radiator thermostat. The Bluetooth name starts with CC-RT-BLE or CC-RT-M-BLE.",
+        builtIn = true,
+        rules = listOf(
+            bleGlob("CC-RT-BLE*"),
+            bleGlob("CC-RT-M-BLE*"),
+        ),
+    )
+
+    private fun pinecil() = Fleet(
+        id = "fleet-pinecil",
+        name = "Pinecil",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.OTHER,
+        matchAny = true,
+        notes = "Pinecil soldering iron. The Bluetooth name starts with Pinecil-, or it advertises the Pinecil service.",
+        builtIn = true,
+        rules = listOf(
+            bleGlob("Pinecil-*"),
+            bleUuid("9eae1000-9d0d-48c5-AA55-33e27f9bc533"),
+        ),
+    )
+
+    private fun eufyScale() = Fleet(
+        id = "fleet-eufy-scale",
+        name = "eufy Smart Scale",
+        enabled = true,
+        colorIndex = Hue.HEALTH,
+        kind = SignatureClass.HEALTH,
+        matchAny = true,
+        notes = "eufy smart scale. The Bluetooth name starts with eufy T91 and two more characters. That radio is not labeled as the eufy camera.",
+        builtIn = true,
+        rules = listOf(bleGlob("eufy T91??*")),
+    )
+
+    private fun playerData() = Fleet(
+        id = "fleet-playerdata",
+        name = "PlayerData",
+        enabled = true,
+        colorIndex = Hue.TRACKER,
+        kind = SignatureClass.WEARABLE,
+        matchAny = true,
+        notes = "PlayerData tracker. Manufacturer data that starts with 0101 is this row. The company id alone is not the rule.",
+        builtIn = true,
+        rules = listOf(bleMfgData(0x09B8, "0101")),
+    )
+
+    private fun blinkCharging() = Fleet(
+        id = "fleet-blink-charging",
+        name = "Blink charger",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Blink EV charger. The Wi-Fi name starts with Blink-L1- or Blink-L2-. The camera row stays BLINK- plus four characters.",
+        builtIn = true,
+        rules = listOf(
+            wifiGlob("Blink-L1-*"),
+            wifiGlob("Blink-L2-*"),
+        ),
+    )
+
+    private fun rachio() = Fleet(
+        id = "fleet-rachio",
+        name = "Rachio",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Rachio sprinkler controller. The Wi-Fi name is Rachio- plus six characters.",
+        builtIn = true,
+        rules = listOf(wifiGlob("Rachio-??????")),
+    )
+
+    private fun pwrview() = Fleet(
+        id = "fleet-pwrview",
+        name = "PWRview",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Generac PWRview monitor. The Wi-Fi name is PWRview- plus five characters.",
+        builtIn = true,
+        rules = listOf(wifiGlob("PWRview-?????")),
+    )
+
+    private fun lgSc9s() = Fleet(
+        id = "fleet-lg-sc9s",
+        name = "LG SC9S",
+        enabled = true,
+        colorIndex = Hue.AUDIO,
+        kind = SignatureClass.AUDIO,
+        matchAny = true,
+        notes = "LG SC9S soundbar. The Bluetooth or Wi-Fi name starts with LG_Speaker_SC9S_. A renamed bar uses another name.",
+        builtIn = true,
+        rules = listOf(
+            bleGlob("LG_Speaker_SC9S_*"),
+            wifiGlob("LG_Speaker_SC9S_*"),
+        ),
+    )
+
+    private fun flightWall() = Fleet(
+        id = "fleet-flightwall",
+        name = "FlightWall",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "FlightWall aircraft display. The Wi-Fi name is Flightwall- plus six characters while it is in setup.",
+        builtIn = true,
+        rules = listOf(wifiGlob("Flightwall-??????")),
+    )
+
+    private fun trane() = Fleet(
+        id = "fleet-trane",
+        name = "Trane",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Trane heating and air equipment. The Bluetooth name is TRANE_BLE_DEVICE.",
+        builtIn = true,
+        rules = listOf(bleGlob("TRANE_BLE_DEVICE")),
+    )
+
+    private fun narwal() = Fleet(
+        id = "fleet-narwal",
+        name = "Narwal",
+        enabled = true,
+        colorIndex = Hue.HOME_CAM,
+        kind = SignatureClass.HOME,
+        matchAny = true,
+        notes = "Narwal robot vacuum. The Bluetooth name is NARWAL- plus six hex characters.",
+        builtIn = true,
+        rules = listOf(bleGlob("NARWAL-??????")),
+    )
+
+    private fun dashCam() = Fleet(
+        id = "fleet-dash-cam",
+        name = "Dash cam",
+        enabled = true,
+        colorIndex = Hue.VEHICLE,
+        kind = SignatureClass.VEHICLE,
+        matchAny = true,
+        notes = "Dashcam Wi-Fi. The name is Dash- plus four digits. Bluetooth does not match. A renamed camera does not match.",
+        builtIn = true,
+        rules = listOf(wifiGlob("Dash-????")),
+    )
+
+    private fun v100Dashcam() = Fleet(
+        id = "fleet-v100-dashcam",
+        name = "V100 dashcam",
+        enabled = true,
+        colorIndex = Hue.VEHICLE,
+        kind = SignatureClass.VEHICLE,
+        matchAny = true,
+        notes = "Dashcam Wi-Fi. The name is V100_ plus eight characters. Vantop and E-YEEGER tell the phone to join that network. Bluetooth does not match. A renamed camera does not match.",
+        builtIn = true,
+        rules = listOf(wifiGlob("V100_????????")),
     )
 
     private fun oui(prefix: String) = MatchRule(RuleKind.OUI, text = prefix)

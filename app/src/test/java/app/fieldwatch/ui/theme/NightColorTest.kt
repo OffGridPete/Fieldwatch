@@ -3,6 +3,7 @@ package app.fieldwatch.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import app.fieldwatch.domain.AppSettings
+import app.fieldwatch.domain.nightAppearance
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +14,7 @@ class NightColorTest {
     @Test
     fun nightModeDefaultsOff() {
         assertFalse(AppSettings().nightMode)
+        assertFalse(AppSettings().nightFollowPhone)
     }
 
     @Test
@@ -20,6 +22,25 @@ class NightColorTest {
         val json = Json { ignoreUnknownKeys = true }
         val decoded = json.decodeFromString(AppSettings.serializer(), "{}")
         assertFalse(decoded.nightMode)
+        assertFalse(decoded.nightFollowPhone)
+    }
+
+    @Test
+    fun autoNightFollowsDuskNotTheManualSwitch() {
+        val manual = AppSettings(nightMode = true)
+        assertTrue(manual.nightAppearance(darkOut = false))
+        assertTrue(manual.nightAppearance(darkOut = true))
+        val follow = manual.copy(nightFollowPhone = true)
+        assertFalse(follow.nightAppearance(darkOut = false))
+        assertTrue(follow.nightAppearance(darkOut = true))
+        val scheduled = AppSettings(nightFollowPhone = true)
+        assertFalse(scheduled.nightAppearance(darkOut = false))
+        assertTrue(scheduled.nightAppearance(darkOut = true))
+        val json = Json { ignoreUnknownKeys = true }
+        val kept = json.decodeFromString(AppSettings.serializer(), """{"nightMode":true}""")
+        assertTrue(kept.nightMode)
+        assertFalse(kept.nightFollowPhone)
+        assertTrue(kept.nightAppearance(darkOut = false))
     }
 
     @Test

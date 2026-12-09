@@ -1,6 +1,7 @@
 package app.fieldwatch.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +19,7 @@ class TrackerWatchTest {
         assertEquals(TrackerWatch.Kind.FOLLOW, notice.kind)
         assertEquals(30, notice.minutes)
         assertEquals(3, notice.places)
+        assertEquals(TrackerSensitivity.STANDARD, notice.sensitivity)
         assertEquals("DULT tracker", notice.name)
         val held = step(monitor, 31 * MINUTE, P3, dult("00"))
         assertNull(held)
@@ -198,6 +200,159 @@ class TrackerWatchTest {
     }
 
     @Test
+    fun standardBarMatchesTheOriginalClock() {
+        val bar = TrackerWatch.Bar.STANDARD
+        assertEquals(TrackerWatch.FOLLOW_MS, bar.heardMs)
+        assertEquals(TrackerWatch.GAP_MS, bar.gapMs)
+        assertEquals(TrackerWatch.FOLLOW_PLACES, bar.places)
+        assertEquals(2, bar.stops)
+        assertEquals(TrackerWatch.COVER_MIN_MS, bar.coverMinMs)
+        assertEquals(TrackerWatch.RECENT_MS, bar.recentMs)
+        assertEquals(TrackerWatch.RECENT_GAP_MS, bar.recentGapMs)
+        assertEquals(TrackerWatch.GAP_MS, TrackerWatch.Bar.LOW.gapMs)
+        assertEquals(10 * MINUTE, TrackerWatch.Bar.HIGH.gapMs)
+        assertEquals(15 * MINUTE / 2, TrackerWatch.Bar.HIGH.coverMinMs)
+        assertEquals(15 * MINUTE / 2, TrackerWatch.Bar.HIGH.recentMs)
+        assertEquals(15 * MINUTE / 6, TrackerWatch.Bar.HIGH.recentGapMs)
+        assertEquals(30 * MINUTE, TrackerWatch.Bar.LOW.coverMinMs)
+        assertEquals(30 * MINUTE, TrackerWatch.Bar.LOW.recentMs)
+        assertEquals(10 * MINUTE, TrackerWatch.Bar.LOW.recentGapMs)
+        assertEquals(100.0, TrackerWatch.APART_M, 0.0)
+    }
+
+    @Test
+    fun highWarnsAfterFifteenMinutesAtTwoPlaces() {
+        val standard = TrackerMonitor()
+        assertNull(step(standard, 0, P1, dult("00")))
+        assertNull(step(standard, 15 * MINUTE, P2, dult("00")))
+        val high = TrackerMonitor()
+        assertNull(step(high, 0, P1, dult("00"), bar = TrackerWatch.Bar.HIGH))
+        assertNull(step(high, 10 * MINUTE, P2, dult("00"), bar = TrackerWatch.Bar.HIGH))
+        val notice = step(high, 15 * MINUTE, P2, dult("00"), bar = TrackerWatch.Bar.HIGH)!!
+        assertEquals(TrackerWatch.Kind.FOLLOW, notice.kind)
+        assertEquals(15, notice.minutes)
+        assertEquals(2, notice.places)
+        assertEquals(TrackerSensitivity.HIGH, notice.sensitivity)
+        assertNull(step(high, 16 * MINUTE, P2, dult("00"), bar = TrackerWatch.Bar.STANDARD))
+        assertEquals(notice.id, high.notice.value?.id)
+    }
+
+    @Test
+    fun aLowerBarWarnsOnTheNextPass() {
+        val monitor = TrackerMonitor()
+        assertNull(step(monitor, 0, P1, dult("00")))
+        assertNull(step(monitor, 15 * MINUTE, P2, dult("00")))
+        val notice = step(monitor, 15 * MINUTE, P2, dult("00"), bar = TrackerWatch.Bar.HIGH)!!
+        assertEquals(15, notice.minutes)
+        assertEquals(TrackerSensitivity.HIGH, notice.sensitivity)
+    }
+
+    @Test
+    fun lowWaitsAnHourAndFourPlaces() {
+        val monitor = TrackerMonitor()
+        val bar = TrackerWatch.Bar.LOW
+        assertNull(step(monitor, 0, P1, dult("00"), bar = bar))
+        assertNull(step(monitor, 20 * MINUTE, P2, dult("00"), bar = bar))
+        assertNull(step(monitor, 40 * MINUTE, P3, dult("00"), bar = bar))
+        assertNull(step(monitor, 60 * MINUTE, P3, dult("00"), bar = bar))
+        val notice = step(monitor, 60 * MINUTE, P4, dult("00"), bar = bar)!!
+        assertEquals(TrackerWatch.Kind.FOLLOW, notice.kind)
+        assertEquals(60, notice.minutes)
+        assertEquals(4, notice.places)
+        assertEquals(TrackerSensitivity.LOW, notice.sensitivity)
+    }
+
+    @Test
+    fun placesUsesTheStopCountAndKeepsTheReportThreshold() {
+        val row = placeRow(count = 2)
+        val standard = TrackerWatch.places(emptySet(), listOf(row), armed = true)
+        assertEquals(1, standard.fresh.size)
+        assertEquals(TrackerSensitivity.STANDARD, standard.fresh.single().sensitivity)
+        val high = TrackerWatch.places(
+            emptySet(),
+            listOf(row),
+            armed = true,
+            stops = TrackerWatch.Bar.HIGH.stops,
+            sensitivity = TrackerSensitivity.HIGH,
+        )
+        assertEquals(1, high.fresh.size)
+        val lowShort = TrackerWatch.places(
+            emptySet(),
+            listOf(row),
+            armed = true,
+            stops = TrackerWatch.Bar.LOW.stops,
+            sensitivity = TrackerSensitivity.LOW,
+        )
+        assertTrue(lowShort.fresh.isEmpty())
+        assertTrue(lowShort.seen.isEmpty())
+        val low = TrackerWatch.places(
+            emptySet(),
+            listOf(row.copy(count = 3)),
+            armed = true,
+            stops = 3,
+            sensitivity = TrackerSensitivity.LOW,
+        )
+        assertEquals(TrackerSensitivity.LOW, low.fresh.single().sensitivity)
+        assertEquals(3, low.fresh.single().places)
+        assertEquals(2, PlaceMemory.MIN_PLACES)
+    }
+
+    @Test
+    fun notesShowTheChosenNumbers() {
+        LanguageText.clear()
+        val high = TrackerSensitivity.HIGH.bar()
+        val follow = LanguageText.text(
+            "tracker.follow.note",
+            mapOf(
+                "minutes" to high.heardMinutes.toString(),
+                "gap" to high.gapMinutes.toString(),
+                "places" to high.places.toString(),
+            ),
+        )
+        assertTrue(follow.contains("15 minutes"))
+        assertTrue(follow.contains("10 minutes"))
+        assertTrue(follow.contains("2 places"))
+        assertFalse(follow.contains("{"))
+        val low = TrackerSensitivity.LOW.bar()
+        val places = LanguageText.text("tracker.places.note", mapOf("n" to low.stops.toString()))
+        assertTrue(places.contains("3 stops"))
+        assertEquals("Heard at three places", LanguageText.text("tracker.places.three"))
+        assertEquals("Heard at two places", LanguageText.text("tracker.places"))
+        val standard = TrackerSensitivity.STANDARD.bar()
+        val channel = LanguageText.text(
+            "tracker.follow.note",
+            mapOf(
+                "minutes" to standard.heardMinutes.toString(),
+                "gap" to standard.gapMinutes.toString(),
+                "places" to standard.places.toString(),
+            ),
+        )
+        assertTrue(channel.contains("30 minutes"))
+        assertTrue(channel.contains("20 minutes"))
+        assertTrue(channel.contains("3 places"))
+    }
+
+    @Test
+    fun aFastHighDriveWarnsInFifteenMinutesAndASparseOneDoesNot() {
+        val rule = fastRule(highway = true)
+        val heard = drive(TrackerMonitor(), 15 * MINUTE, rule, TrackerWatch.Bar.HIGH)
+        assertEquals(TrackerWatch.Kind.FOLLOW, heard!!.kind)
+        assertEquals(15, heard.minutes)
+        val sparse = TrackerMonitor()
+        assertNull(step(sparse, 0, P1, dult("00"), pass = rule, bar = TrackerWatch.Bar.HIGH))
+        assertNull(step(sparse, 15 * MINUTE, P1, dult("00"), pass = rule, bar = TrackerWatch.Bar.HIGH))
+    }
+
+    @Test
+    fun aFastLowDriveStillWaitsAnHour() {
+        val rule = fastRule(highway = true)
+        assertNull(drive(TrackerMonitor(), 30 * MINUTE, rule, TrackerWatch.Bar.LOW))
+        val notice = drive(TrackerMonitor(), 60 * MINUTE, rule, TrackerWatch.Bar.LOW)
+        assertEquals(TrackerWatch.Kind.FOLLOW, notice!!.kind)
+        assertEquals(60, notice.minutes)
+    }
+
+    @Test
     fun aPassingTagStaysQuietWhenTheFastDriveRuleIsOn() {
         val monitor = TrackerMonitor()
         val rule = fastRule(highway = true)
@@ -323,6 +478,7 @@ class TrackerWatchTest {
         serviceUuids: List<String> = emptyList(),
         mine: Set<String> = emptySet(),
         pass: TrackerWatch.PassRule = TrackerWatch.PassRule(),
+        bar: TrackerWatch.Bar = TrackerWatch.Bar.STANDARD,
     ): TrackerWatch.Notice? = monitor.hear(
         hears = listOf(
             TrackerWatch.Hear(
@@ -340,6 +496,7 @@ class TrackerWatchTest {
         placesOn = false,
         placeFresh = emptyList(),
         pass = pass,
+        bar = bar,
     )
 
     private fun fastRule(highway: Boolean) = TrackerWatch.PassRule(
@@ -354,11 +511,12 @@ class TrackerWatchTest {
         monitor: TrackerMonitor,
         until: Long,
         rule: TrackerWatch.PassRule,
+        bar: TrackerWatch.Bar = TrackerWatch.Bar.STANDARD,
     ): TrackerWatch.Notice? {
         var notice: TrackerWatch.Notice? = null
         var at = 0L
         while (at <= until) {
-            notice = step(monitor, at, P1, dult("00"), pass = rule) ?: notice
+            notice = step(monitor, at, P1, dult("00"), pass = rule, bar = bar) ?: notice
             at += 30_000L
         }
         return notice
@@ -426,5 +584,6 @@ class TrackerWatchTest {
         val P1 = 38.0 to -77.0
         val P2 = 38.001 to -77.0
         val P3 = 38.002 to -77.0
+        val P4 = 38.003 to -77.0
     }
 }

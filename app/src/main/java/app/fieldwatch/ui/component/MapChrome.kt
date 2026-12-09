@@ -5,11 +5,14 @@ import app.fieldwatch.domain.MapCameraMarks
 
 import android.graphics.Paint
 import android.graphics.Typeface
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -17,7 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -25,6 +33,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -55,6 +64,30 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+/**
+ * Short note when the view is outside a loaded map file.
+ * The caller sets the bottom inset so this sits above the grid and the credit.
+ */
+@Composable
+internal fun MapGapNote(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val surface = MaterialTheme.colorScheme.surface
+    Text(
+        LanguageText.text("map.offline.gap"),
+        modifier
+            .padding(start = 12.dp, end = 12.dp)
+            .background(surface.copy(alpha = 0.84f), RoundedCornerShape(2.dp))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp),
+        color = color,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /**
  * Map credit in the bottom-right corner.
@@ -99,9 +132,26 @@ internal fun MapCreditChip(
     }
 }
 
+/** Alert sound alone. Show live path uses this when no known-camera list is loaded. */
+@Composable
+internal fun MapAlertSoundButton(
+    soundOn: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CameraPlate(
+        LanguageText.text(if (soundOn) "map.alert.sound.on" else "map.alert.sound.off"),
+        onClick,
+        modifier,
+    ) { ink ->
+        drawAlertSoundGlyph(ink, soundOn)
+    }
+}
+
 /**
  * One camera under the compass, flush with its right edge, with a small gap between them.
- * Tap turns the cameras in this picture on, then off.
+ * Reports → Path uses this alone. Tap turns the cameras in this picture on, then off.
+ * Show live path uses the same picture as the marks choice in [MapCameraChoices].
  * A filled lens is on. Off is the same camera, dimmed. No label, so the detection list does not move.
  */
 @Composable
@@ -110,46 +160,225 @@ internal fun MapCameraButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    CameraPlate(LanguageText.text(mode.descriptionKey()), onClick, modifier) { ink ->
+        drawCameraGlyph(ink, mode)
+    }
+}
+
+/**
+ * Show live path. The opener stays under the compass. A tap slides the sound glyph,
+ * the alert glyph, and the marks glyph out to its left. Choosing one applies it and
+ * leaves them out. Another tap on the opener slides them back. The opener does not
+ * change a setting.
+ */
+@Composable
+internal fun MapCameraChoices(
+    marks: MapCameraMarks,
+    alertsOn: Boolean,
+    soundOn: Boolean,
+    onToggleMarks: () -> Unit,
+    onToggleAlerts: () -> Unit,
+    onToggleSound: () -> Unit,
+    leftPx: Float,
+    topPx: Float,
+) {
+    var open by remember { mutableStateOf(false) }
+    val shown by animateFloatAsState(
+        targetValue = if (open) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "camera-choices",
+    )
+    val density = LocalDensity.current
+    val marksShift = with(density) { cameraChoiceShiftDp(0, shown).dp.toPx() }
+    val alertsShift = with(density) { cameraChoiceShiftDp(1, shown).dp.toPx() }
+    val soundShift = with(density) { cameraChoiceShiftDp(2, shown).dp.toPx() }
+    if (open || shown > 0.01f) {
+        CameraPlate(
+            LanguageText.text(if (soundOn) "map.alert.sound.on" else "map.alert.sound.off"),
+            onClick = {
+                if (open) onToggleSound()
+            },
+            modifier = Modifier.offset { IntOffset((leftPx - soundShift).toInt(), topPx.toInt()) },
+        ) { ink ->
+            drawAlertSoundGlyph(ink, soundOn)
+        }
+        CameraPlate(
+            LanguageText.text(if (alertsOn) "map.cameras.alerts.on" else "map.cameras.alerts.off"),
+            onClick = {
+                if (open) onToggleAlerts()
+            },
+            modifier = Modifier.offset { IntOffset((leftPx - alertsShift).toInt(), topPx.toInt()) },
+        ) { ink ->
+            drawCameraAlertGlyph(ink, alertsOn)
+        }
+        CameraPlate(
+            LanguageText.text(marks.descriptionKey()),
+            onClick = {
+                if (open) onToggleMarks()
+            },
+            modifier = Modifier.offset { IntOffset((leftPx - marksShift).toInt(), topPx.toInt()) },
+        ) { ink ->
+            drawCameraGlyph(ink, marks)
+        }
+    }
+    CameraPlate(
+        LanguageText.text("map.cameras.open"),
+        onClick = { open = !open },
+        modifier = Modifier.offset { IntOffset(leftPx.toInt(), topPx.toInt()) },
+    ) { ink ->
+        drawMoreChoicesGlyph(ink, open)
+    }
+}
+
+@Composable
+private fun CameraPlate(
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    draw: DrawScope.(Color) -> Unit,
+) {
     val ink = MaterialTheme.colorScheme.onSurface
     val plate = MaterialTheme.colorScheme.surface
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier
             .size(36.dp)
-            .semantics { contentDescription = LanguageText.text(mode.descriptionKey()) }
+            .semantics { contentDescription = description }
             .clip(shape)
             .background(plate.copy(alpha = 0.88f), shape)
             .clickable(onClick = onClick),
     ) {
-        Canvas(Modifier.matchParentSize()) {
-            drawCameraGlyph(ink, mode)
-        }
+        Canvas(Modifier.matchParentSize()) { draw(ink) }
     }
+}
+
+private class CameraShell(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+    val stroke: Stroke,
+)
+
+private fun DrawScope.drawCameraShell(paint: Color): CameraShell {
+    val w = size.width
+    val h = size.height
+    val width = w * 0.62f
+    val height = h * 0.38f
+    val left = (w - width) / 2f
+    val top = h * 0.32f
+    val stroke = Stroke(width = w * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val radius = CornerRadius(w * 0.08f, w * 0.08f)
+    drawRoundRect(paint, Offset(left, top), Size(width, height), radius, style = stroke)
+    val bump = width * 0.26f
+    drawLine(
+        paint,
+        Offset(left + width * 0.16f, top),
+        Offset(left + width * 0.16f + bump, top - h * 0.09f),
+        stroke.width,
+        cap = StrokeCap.Round,
+    )
+    return CameraShell(left, top, width, height, stroke)
 }
 
 private fun DrawScope.drawCameraGlyph(ink: Color, mode: MapCameraMarks) {
     val paint = if (mode == MapCameraMarks.OFF) ink.copy(alpha = 0.38f) else ink
-    val w = size.width
-    val h = size.height
-    val body = Size(w * 0.62f, h * 0.38f)
-    val left = (w - body.width) / 2f
-    val top = h * 0.32f
-    val stroke = Stroke(width = w * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val radius = CornerRadius(w * 0.08f, w * 0.08f)
-    drawRoundRect(paint, Offset(left, top), body, radius, style = stroke)
-    val bump = body.width * 0.26f
-    drawLine(
-        paint,
-        Offset(left + body.width * 0.16f, top),
-        Offset(left + body.width * 0.16f + bump, top - h * 0.09f),
-        stroke.width,
-    )
-    val lens = body.minDimension * 0.26f
-    val center = Offset(left + body.width / 2f, top + body.height / 2f)
+    val shell = drawCameraShell(paint)
+    val lens = minOf(shell.width, shell.height) * 0.26f
+    val center = Offset(shell.left + shell.width / 2f, shell.top + shell.height / 2f)
     if (mode == MapCameraMarks.VIEW) {
         drawCircle(paint, lens, center)
     } else {
-        drawCircle(paint, lens, center, style = stroke)
+        drawCircle(paint, lens, center, style = shell.stroke)
+    }
+}
+
+/** Three lines, with a bar on the left while shut and on the right while open. */
+private fun DrawScope.drawMoreChoicesGlyph(ink: Color, open: Boolean) {
+    val w = size.width
+    val h = size.height
+    val weight = w * 0.055f
+    val left = w * 0.32f
+    val right = w * 0.68f
+    val mid = h * 0.50f
+    val gap = h * 0.13f
+    for (row in -1..1) {
+        val y = mid + row * gap
+        drawLine(ink, Offset(left, y), Offset(right, y), weight, StrokeCap.Round)
+    }
+    val barX = if (open) right + w * 0.12f else left - w * 0.12f
+    drawLine(ink, Offset(barX, mid - gap), Offset(barX, mid + gap), weight, StrokeCap.Round)
+}
+
+/**
+ * Speaker outline. A short cabinet, a horn, and a flat mouth.
+ * Two arcs leave the mouth while sound plays. While the sound is covered,
+ * the speaker stays whole and dim. Same dim as the camera-off mark.
+ */
+private fun DrawScope.drawAlertSoundGlyph(ink: Color, on: Boolean) {
+    val paint = if (on) ink else ink.copy(alpha = 0.38f)
+    val span = size.minDimension
+    drawSpeakerMark(paint, on, Offset.Zero, span, span * 0.055f)
+}
+
+/**
+ * Camera outline with the same speaker inside the body.
+ * Bright while any known-camera voice is on. Dim, speaker whole,
+ * when every known-camera voice is off.
+ */
+private fun DrawScope.drawCameraAlertGlyph(ink: Color, on: Boolean) {
+    val paint = if (on) ink else ink.copy(alpha = 0.38f)
+    val shell = drawCameraShell(paint)
+    // The speaker runs from 0.18 to 0.82 of its box. Use most of the body height.
+    val scale = shell.height * 0.88f / (0.82f - 0.18f)
+    val midX = (0.15f + 0.84f) / 2f
+    val midY = (0.18f + 0.82f) / 2f
+    val center = Offset(shell.left + shell.width / 2f, shell.top + shell.height / 2f)
+    val origin = Offset(center.x - midX * scale, center.y - midY * scale)
+    // A little lighter than the full-size speaker, so the cabinet stays open in the body.
+    val weight = shell.stroke.width * (scale / size.minDimension) * 0.90f
+    drawSpeakerMark(paint, on, origin, scale, weight)
+}
+
+/** Cabinet, horn, and mouth. [scale] is the box this mark was drawn in. */
+private fun DrawScope.drawSpeakerMark(
+    paint: Color,
+    on: Boolean,
+    origin: Offset,
+    scale: Float,
+    strokeWidth: Float,
+) {
+    val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    fun at(x: Float, y: Float) = Offset(origin.x + x * scale, origin.y + y * scale)
+    val speaker = Path().apply {
+        val a = at(0.15f, 0.39f)
+        val b = at(0.31f, 0.39f)
+        val c = at(0.49f, 0.18f)
+        val d = at(0.49f, 0.82f)
+        val e = at(0.31f, 0.61f)
+        val f = at(0.15f, 0.61f)
+        moveTo(a.x, a.y)
+        lineTo(b.x, b.y)
+        lineTo(c.x, c.y)
+        lineTo(d.x, d.y)
+        lineTo(e.x, e.y)
+        lineTo(f.x, f.y)
+        close()
+    }
+    drawPath(speaker, paint, style = stroke)
+    if (!on) return
+    val mouth = at(0.51f, 0.50f)
+    for (radius in floatArrayOf(0.16f, 0.28f)) {
+        val r = radius * scale
+        drawArc(
+            color = paint,
+            startAngle = -40f,
+            sweepAngle = 80f,
+            useCenter = false,
+            topLeft = Offset(mouth.x - r, mouth.y - r),
+            size = Size(r * 2f, r * 2f),
+            style = stroke,
+        )
     }
 }
 

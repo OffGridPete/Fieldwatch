@@ -59,7 +59,6 @@ import app.fieldwatch.domain.HuntHeat
 import app.fieldwatch.domain.PayloadLocation
 import app.fieldwatch.ui.theme.nightIf
 import app.fieldwatch.domain.CameraGather
-import app.fieldwatch.domain.FlockCredit
 import app.fieldwatch.domain.FlockIndex
 import app.fieldwatch.domain.LanguageText
 import app.fieldwatch.domain.MapFrame
@@ -88,6 +87,8 @@ fun HuntHeatMap(
     tiles: List<PathTiles.Tile>,
     position: String?,
     hint: String?,
+    /** The view is outside a loaded map file. A small line at the bottom. */
+    gapNote: Boolean = false,
     viewport: SitPathPlot.Viewport?,
     onViewport: (SitPathPlot.Viewport?) -> Unit,
     modifier: Modifier = Modifier,
@@ -369,20 +370,13 @@ fun HuntHeatMap(
             val half = with(density) {
                 ((layForCredit.plotRight - layForCredit.plotLeft) / 2f).toDp() - 4.dp
             }.coerceAtLeast(0.dp)
-            val lines = if (mapCredit != null) {
-                mapCredit.shownCreditLines(
-                    mapCredit.cautionKey?.let { LanguageText.text(it) },
-                    mapTile.overlays,
-                    flockGen >= 0,
-                )
-            } else {
-                listOf(FlockCredit.LINE)
-            }
+            val caution = mapCredit?.cautionKey?.let { LanguageText.text(it) }
+            val lines = PathTiles.creditLines(mapTile, flockGen >= 0, caution)
             val besideCompass = onRotate != null && lines.size == 1
             val endPad = with(density) { (boxSize.width - layForCredit.plotRight).toDp() + 2.dp } +
                 if (besideCompass) 52.dp else 0.dp
             val lift = if (onRotate != null && lines.size > 1) 52.dp else 0.dp
-            val link = mapCredit?.creditUrl ?: if (flockGen >= 0) FlockCredit.URL else null
+            val link = PathTiles.creditLink(mapTile, flockGen >= 0)
             MapCreditChip(
                 lines = lines,
                 link = link,
@@ -421,6 +415,21 @@ fun HuntHeatMap(
                 color = track,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (gapNote) {
+            val aboveNotices = if (layForCredit != null && boxSize.height > 0) {
+                val bottomPad = with(density) { (boxSize.height - layForCredit.plotBottom).toDp() + 2.dp }
+                val aboveLine = bottomPad + with(density) { 11.sp.toDp() } + 6.dp
+                if (onRotate != null) maxOf(aboveLine, 54.dp) else aboveLine
+            } else {
+                20.dp
+            }
+            MapGapNote(
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = aboveNotices),
             )
         }
     }

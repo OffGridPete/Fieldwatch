@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import app.fieldwatch.MainActivity
 import app.fieldwatch.R
 import app.fieldwatch.FieldwatchApp
+import app.fieldwatch.domain.AlertFeed
 import app.fieldwatch.domain.MacUtil
 import app.fieldwatch.domain.Observation
 import app.fieldwatch.domain.RadioDb
@@ -30,6 +31,7 @@ import app.fieldwatch.domain.TrustedNets
 import app.fieldwatch.domain.TwinHear
 import app.fieldwatch.domain.RadioBookmarks
 import app.fieldwatch.domain.RadioKind
+import app.fieldwatch.domain.Rssi
 import app.fieldwatch.domain.Sighting
 import app.fieldwatch.domain.TrackerWatch
 import app.fieldwatch.domain.trustedOpt
@@ -409,15 +411,22 @@ class ScanService : LifecycleService() {
     }
 
     /**
-     * Separated-tag clock and the two-stop popup. The current advertisement decides
+     * Separated-tag clock and the places popup. The current advertisement decides
      * separated or near. Mine stays quiet. A switch that is off does not keep a clock.
      */
     private fun considerTrackers(app: FieldwatchApp, seen: List<Sighting>, tagged: List<Observation>) {
         val settings = app.config.settings
         val now = System.currentTimeMillis()
+        val bar = settings.trackerSensitivity.bar()
         val followOn = settings.trackerFollow && settings.tagLocation
         val placesOn = settings.trackerPlaces && settings.placeWatch && settings.tagLocation
-        val placeFresh = app.places.trackerPlaces(placesOn, now, seen)
+        val placeFresh = app.places.trackerPlaces(
+            placesOn,
+            now,
+            seen,
+            bar.stops,
+            settings.trackerSensitivity,
+        )
         val names = app.config.fleets.associate { it.id to it.name }
         val labels = RadioBookmarks.labels(app.config.watchlist)
         val hears = ArrayList<TrackerWatch.Hear>(seen.size)
@@ -448,6 +457,7 @@ class ScanService : LifecycleService() {
             placesOn = placesOn,
             placeFresh = placeFresh,
             pass = passRule(app, now),
+            bar = bar,
         )
         val after = app.tracker.notice.value
         if (raised != null || (before != null && after?.id != before)) {
@@ -475,6 +485,7 @@ class ScanService : LifecycleService() {
             placesOn = placesOn,
             placeFresh = emptyList(),
             pass = passRule(app, now),
+            bar = settings.trackerSensitivity.bar(),
         )
         val after = app.tracker.notice.value
         if (raised != null || (before != null && after?.id != before)) {
@@ -515,6 +526,16 @@ class ScanService : LifecycleService() {
                 now,
             ) ?: continue
             val sentence = TrustedNets.sentence(alert.ssid, alert.reasons)
+            app.offerAlert(
+                AlertFeed.Event(
+                    kind = AlertFeed.KIND_TRUSTED,
+                    text = sentence,
+                    timeMs = now,
+                    radio = "wifi",
+                    rssi = obs.rssi.takeIf { Rssi.measured(it) },
+                    address = alert.bssid,
+                ),
+            )
             val body = buildString {
                 append(TrustedNets.explain(alert.ouiNote))
                 append('\n')
@@ -614,6 +635,7 @@ class ScanService : LifecycleService() {
                             settings.droneNearM,
                         )
                     },
+                    soundMuted = settings.alertSoundMuted,
                 )
             }
             if (settings.alertsEnabled && app.devices.isScanLive()) {
@@ -624,6 +646,9 @@ class ScanService : LifecycleService() {
                     voiceOn = settings.alertVoice,
                     shadeOn = settings.alertShade,
                     demoMode = settings.demoMode,
+                    soundMuted = settings.alertSoundMuted,
+                    fleets = fleets,
+                    sightings = live,
                 )
                 for (mark in marks) app.sits.noteQuiet(mark)
             } else {

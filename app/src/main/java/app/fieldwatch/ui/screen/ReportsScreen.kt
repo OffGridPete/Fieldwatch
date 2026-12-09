@@ -145,6 +145,7 @@ fun ReportsScreen(
     val pathHeld = pathViewport != null
     val pathDragWindow = remember(sitKey) { arrayOfNulls<DoubleArray>(1) }
     val mapKeyRev by vm.mapKeyRevision.collectAsStateWithLifecycle()
+    val offlineRev by vm.offlineRevision.collectAsStateWithLifecycle()
     LaunchedEffect(state.sit.selectedId, state.sit.open?.id) {
         while (true) {
             vm.refreshSitPath()
@@ -161,9 +162,11 @@ fun ReportsScreen(
         pathTileWindowKey,
         pathHeld,
         settings.onlineLookup,
+        settings.offlineMapId,
         settings.mapBasemap,
         settings.mapOverlays,
         mapKeyRev,
+        offlineRev,
     ) {
         if (!pathHeld) return@LaunchedEffect
         val window = pathTileWindow ?: return@LaunchedEffect
@@ -171,6 +174,7 @@ fun ReportsScreen(
     }
     val sitKind by vm.sitExportKind.collectAsStateWithLifecycle()
     val logKind by vm.logExportKind.collectAsStateWithLifecycle()
+    val omitMine by vm.exportOmitMine.collectAsStateWithLifecycle()
     val sitPick by vm.sitExportPick.collectAsStateWithLifecycle()
     val logPick by vm.logExportPick.collectAsStateWithLifecycle()
     val candidates by vm.candidates.collectAsStateWithLifecycle()
@@ -384,6 +388,7 @@ fun ReportsScreen(
                 } else {
                     val pathTiles by vm.pathTiles.collectAsStateWithLifecycle()
                     val pathZoomIn by vm.pathZoomIn.collectAsStateWithLifecycle()
+                    val pathUncovered by vm.pathUncovered.collectAsStateWithLifecycle()
                     val flockRevision by vm.flockRevision.collectAsStateWithLifecycle()
                     val pendingCameras by vm.shownMapCameras.collectAsStateWithLifecycle()
                     val cameraMode = MapCameraMarks.onScreen(pendingCameras, settings.mapCameras)
@@ -499,6 +504,7 @@ fun ReportsScreen(
                         onOpenRadio = onOpenPathRadio,
                         position = if (model.live) mapPosition else null,
                         zoomIn = pathZoomIn,
+                        uncovered = pathUncovered,
                         cameraMode = cameraMode,
                         onCycleCameras = vm::cycleMapCameras,
                         camerasReady = (settings.flockLayer || settings.sensorLayer) &&
@@ -741,6 +747,8 @@ fun ReportsScreen(
                 hint = LanguageText.text("ui.one.row.per.radio"),
                 pickLabel = exportPickLabel(sitPick, state.fleets),
                 onPick = { exportPicker = "sit" },
+                omitMine = omitMine,
+                onOmitMine = vm::setExportOmitMine,
             )
             }
             }
@@ -846,6 +854,8 @@ fun ReportsScreen(
                 hint = LanguageText.text("ui.one.detection.per.line"),
                 pickLabel = exportPickLabel(logPick, state.fleets),
                 onPick = { exportPicker = "log" },
+                omitMine = omitMine,
+                onOmitMine = vm::setExportOmitMine,
             )
             FieldwatchActionButton(
                 onClick = { confirmClear = true },
@@ -1408,6 +1418,8 @@ private fun ExportFormatBlock(
     hint: String,
     pickLabel: String,
     onPick: () -> Unit,
+    omitMine: Boolean,
+    onOmitMine: (Boolean) -> Unit,
     kinds: List<LogExportKind> = LogExportKind.entries.filter { !it.sitOnly },
 ) {
     var openFormat by remember { mutableStateOf(false) }
@@ -1481,6 +1493,27 @@ private fun ExportFormatBlock(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                LanguageText.text("export.omit.mine"),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                LanguageText.text("export.omit.mine.note"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        FieldwatchSwitch(
+            checked = omitMine,
+            onCheckedChange = onOmitMine,
+            enabled = !exporting,
+        )
+    }
     FieldwatchActionButton(
         onClick = onShare,
         enabled = !exporting,

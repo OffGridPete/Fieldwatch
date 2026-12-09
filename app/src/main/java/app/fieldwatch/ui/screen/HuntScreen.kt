@@ -141,6 +141,7 @@ fun HuntScreen(
     var viewport by remember { mutableStateOf<SitPathPlot.Viewport?>(null) }
     val tiles by vm.huntTiles.collectAsStateWithLifecycle()
     val zoomIn by vm.huntZoomIn.collectAsStateWithLifecycle()
+    val uncovered by vm.huntUncovered.collectAsStateWithLifecycle()
     val flockRevision by vm.flockRevision.collectAsStateWithLifecycle()
     LaunchedEffect(hunt.active, huntBeep, huntVibrate) {
         if (!hunt.active || (!huntBeep && !huntVibrate)) return@LaunchedEffect
@@ -171,6 +172,8 @@ fun HuntScreen(
     val online = ui.settings.onlineLookup
     val basemap = ui.settings.mapBasemap
     val overlays = ui.settings.mapOverlays
+    val offlineId = ui.settings.offlineMapId
+    val offlineRev by vm.offlineRevision.collectAsStateWithLifecycle()
     val mapKeyRev by vm.mapKeyRevision.collectAsStateWithLifecycle()
     val pendingFrame by vm.shownMapFrame.collectAsStateWithLifecycle()
     var tileWindow by remember { mutableStateOf<DoubleArray?>(null) }
@@ -184,7 +187,7 @@ fun HuntScreen(
             vm.refreshHuntTiles(emptyList(), online, basemap, overlays)
         }
     }
-    LaunchedEffect(cover, online, basemap, overlays, heldMap, mapKeyRev, tileWindowKey, hunt.onGlobe) {
+    LaunchedEffect(cover, online, basemap, overlays, heldMap, mapKeyRev, tileWindowKey, hunt.onGlobe, offlineId, offlineRev) {
         if (!hunt.onGlobe) {
             vm.stopHuntPrefetch()
             return@LaunchedEffect
@@ -205,7 +208,7 @@ fun HuntScreen(
             else -> vm.refreshHuntTiles(cover, online, basemap, overlays)
         }
     }
-    LaunchedEffect(online, basemap, overlays, heldMap, mapKeyRev, tileWindowKey, hunt.onGlobe, courseKey) {
+    LaunchedEffect(online, basemap, overlays, heldMap, mapKeyRev, tileWindowKey, hunt.onGlobe, courseKey, offlineId, offlineRev) {
         if (heldMap) return@LaunchedEffect
         val window = tileWindow
         if (hunt.onGlobe && window != null && course.isFinite()) {
@@ -368,6 +371,7 @@ fun HuntScreen(
                         tiles = mapTiles,
                         position = footer,
                         hint = hint,
+                        gapNote = hunt.onGlobe && uncovered && !zoomIn,
                         viewport = viewport,
                         onViewport = { viewport = it },
                         courseDeg = ui.travelDeg,

@@ -1,5 +1,6 @@
 package app.fieldwatch.alert
 
+import app.fieldwatch.domain.AlertFeed
 import app.fieldwatch.domain.LanguageText
 
 import android.app.NotificationChannel
@@ -36,15 +37,21 @@ import app.fieldwatch.domain.RadioBookmarks
 import app.fieldwatch.domain.Sighting
 import app.fieldwatch.domain.swarmQuietsFleetWatch
 import app.fieldwatch.domain.SpokenName
+import app.fieldwatch.domain.TrackerSensitivity
 import app.fieldwatch.domain.WatchTarget
 import app.fieldwatch.domain.spokenWatchPhrase
 import app.fieldwatch.domain.testWatchPhrase
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 class Alerter(private val context: Context) {
+    /** One local alert. Null until startup. A throw here must not stop the scan. */
+    @Volatile
+    var onFeed: ((AlertFeed.Event) -> Unit)? = null
+
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val announced = HashSet<String>()
     private val main = Handler(Looper.getMainLooper())
@@ -100,12 +107,13 @@ class Alerter(private val context: Context) {
         holdRemoteId: (Sighting) -> Boolean = { false },
         sayWifiName: Boolean = false,
         sayWifiHidden: Boolean = false,
+        soundMuted: Boolean = false,
     ) {
         if (!alertsOn || watchlist.isEmpty()) return
         fireNewAppearances(
             devices, fleets, watchlist, beepOn, voiceOn, voiceWhat, shadeOn,
             visibleOnLive, arrivalsOnly, demoMode, spokenNames, quietDroneFleets,
-            holdRemoteId, sayWifiName, sayWifiHidden,
+            holdRemoteId, sayWifiName, sayWifiHidden, soundMuted,
         )
     }
 
@@ -488,6 +496,9 @@ class Alerter(private val context: Context) {
         voiceOn: Boolean,
         shadeOn: Boolean,
         demoMode: Boolean,
+        soundMuted: Boolean = false,
+        fleets: List<Fleet> = emptyList(),
+        sightings: List<Sighting> = emptyList(),
     ): List<QuietMark> {
         if (edges.isEmpty()) return emptyList()
         val rows = HashMap<String, WatchTarget>(watchlist.size)
@@ -511,12 +522,22 @@ class Alerter(private val context: Context) {
                 name = name,
                 rssi = edge.rssi,
             )
+            feed(
+                AlertFeed.quiet(
+                    row = row,
+                    edge = edge,
+                    device = sightings.firstOrNull { it.key == edge.key },
+                    fleets = fleets,
+                    cueName = name,
+                    timeMs = now,
+                ),
+            )
             if (shadeOn && row.notify) notifyQuiet(name, edge)
             if (row.vibrate) pulse = true
-            if (voiceOn && phrase == null) {
+            if (voiceOn && !soundMuted && phrase == null) {
                 phrase = LanguageText.text("alert.quiet.voice", mapOf("name" to name))
             }
-            if (beepOn) pip = true
+            if (beepOn && !soundMuted) pip = true
         }
         if (marks.isEmpty()) return marks
         if (pip) main.post { playQuietPip() }
@@ -558,6 +579,7 @@ class Alerter(private val context: Context) {
         holdRemoteId: (Sighting) -> Boolean,
         sayWifiName: Boolean,
         sayWifiHidden: Boolean,
+        soundMuted: Boolean,
     ) {
         val now = System.currentTimeMillis()
         val onAir = devices.filter { !it.gone }
@@ -568,7 +590,8 @@ class Alerter(private val context: Context) {
         val muteKeys = RadioBookmarks.muteKeys(watchlist)
         var beepFired = false
         var voicePhrase: String? = null
-        if (voiceOn) prepareVoice()
+        val playSound = !soundMuted
+        if (voiceOn && playSound) prepareVoice()
         for (target in watchlist) {
             for (device in onAir) {
                 if (swarmQuietsFleetWatch(target.deviceKey, target.fleetId, quietDroneFleets)) continue
@@ -584,6 +607,7 @@ class Alerter(private val context: Context) {
                 if (token in announced) continue
                 if (!arrivalsOnly && !isNewAppearance(device, now)) continue
                 announced.add(token)
+                feed(AlertFeed.watched(target, device, fleets, now))
                 val label = MacUtil.redactMacIn(
                     target.label.ifBlank {
                         fleetNames[target.fleetId]?.name ?: device.displayName
@@ -593,13 +617,13 @@ class Alerter(private val context: Context) {
                 )
                 if (shadeOn && target.notify) notify(label, device, demoMode)
                 if (target.vibrate) vibrate()
-                if (voiceOn && voicePhrase == null) {
+                if (voiceOn && playSound && voicePhrase == null) {
                     voicePhrase = spokenWatchPhrase(
                         device, fleets, voiceWhat, target, spokenNames, watchlist,
                         sayWifiName, sayWifiHidden,
                     )
                 }
-                if (beepOn && !beepFired) {
+                if (beepOn && playSound && !beepFired) {
                     // The scan loop keeps going after this. Queue first so the
                     // beep timer cannot finish while the phrase is still unset.
                     if (voicePhrase != null) queueVoice(voicePhrase, afterBeep = true)
@@ -610,6 +634,16 @@ class Alerter(private val context: Context) {
             }
         }
         if (voicePhrase != null && !beepFired) queueVoice(voicePhrase, afterBeep = false)
+    }
+
+    private fun feed(event: AlertFeed.Event) {
+        val send = onFeed ?: return
+        try {
+            send(event)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 
     private fun queueVoice(text: String, afterBeep: Boolean) {
@@ -1187,7 +1221,14 @@ class Alerter(private val context: Context) {
                 LanguageText.text("settings.topic.tracker"),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = LanguageText.text("tracker.follow.note")
+                description = LanguageText.text(
+                    "tracker.follow.note",
+                    mapOf(
+                        "minutes" to TrackerSensitivity.STANDARD.bar().heardMinutes.toString(),
+                        "gap" to TrackerSensitivity.STANDARD.bar().gapMinutes.toString(),
+                        "places" to TrackerSensitivity.STANDARD.bar().places.toString(),
+                    ),
+                )
                 setSound(null, null)
                 enableVibration(false)
             },

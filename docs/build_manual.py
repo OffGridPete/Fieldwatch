@@ -479,8 +479,8 @@ def draw_cover(c, doc):
         y -= 16
     c.setFillColor(MUTED)
     c.setFont("Helvetica", 9)
-    c.drawString(48, 108, "Version 1.2.5")
-    c.drawString(48, 94, "2 December 2026")
+    c.drawString(48, 108, "Version 1.2.6")
+    c.drawString(48, 94, "9 December 2026")
     c.drawString(48, 80, "Package  app.fieldwatch   ·   Android 10+ (API 29)   ·   Target API 35")
     c.setStrokeColor(colors.HexColor("#2A3340"))
     c.setLineWidth(0.6)
@@ -521,7 +521,7 @@ def draw_body(c, doc):
     c.line(48, 40, PAGE_W - 48, 40)
     c.setFillColor(MUTED)
     c.setFont("Helvetica", 8)
-    label = "v1.2.5  ·  Off Grid Pete LLC"
+    label = "v1.2.6  ·  Off Grid Pete LLC"
     c.drawString(48, 28, label)
     # Fixed x values ran the Instagram mark into "LLC".
     ig_s, x_s = 5.2, 5.0
@@ -672,12 +672,16 @@ def story():
                 ["Calibrate GNSS interference on this phone", "§5.9"],
                 ["Watch a Wi-Fi name for a copy: a team network, a daily shop, or a hotspot that travels", "§5.11"],
                 ["Learn the cell this phone is camped on at a place, then warn when that camp changes", "§5.12"],
-                ["Share the signature library, and get the Radio Signature Interchange specification", "§5.13"],
+                ["Share signature definitions with another detection app (RSI)", "§5.13"],
                 ["Remote ID aircraft from the last 14 days", "§5.6.5"],
                 ["Open or close the screen, or start or stop a scan or a sit, from another app", "§5.14"],
+                ["Save a sit when it ends, or start the scan when the phone starts", "Settings → Automation, §5.14"],
+                ["Send one alert to another app on this phone", "Settings → Automation, §5.14"],
+                ["Warn when a separated tag stays with you", "Settings → Tracker monitoring, §5.10"],
                 ["Path / sit compare / log export", "§5.6, then §11"],
                 ["Custom name / Observer notes", "§5.5, Settings → Named radios"],
                 ["Change the language, or write your own", "Language, after §5.7"],
+                ["Load a map file for a place with no connection", "§5.7.2"],
                 ["Followed / new arrival / hunt / cameras", "Chapter 12"],
                 ["A word you do not recognize", "Appendix glossary"],
             ],
@@ -837,7 +841,7 @@ def story():
                 ["IEEE MA-L registry", "B4:1E:52 is registered to Flock Safety (9 May 2024). This is the only high-confidence Flock-assigned OUI in the default set."],
                 ["Independent ALPR / DeFlock research", "LiteOn camera-radio prefixes commonly seen on camera boards; names that start with Flock- or Penguin-; FS Ext Battery; Pigvision. Silicon Labs prefixes are not a battery rule."],
                 ["GainSec / firmware write-ups", "Raven BLE service UUID range 0x3100–0x3500. XUNTONG manufacturer ID 0x09C8 is the Penguin / Flock external battery, not the Raven acoustic radio."],
-                ["BLE tracker conventions", "Apple 0x004C Offline Finding 0x12; Samsung SmartTag service FD5A; Tile 0x00C7 and FEED/FEEC/FEDD. Chipolo matches BLE service FE33 as well as the Chipolo name. Pebblebee/moto tag matches BLE service FA25 as well as the name (stock rows, on). FA25 does not say whether the tag is away from its owner. IETF DULT location-enabled ads use service data FCB2 (Network ID plus a near-owner bit). Company ID 0x0075 is Samsung generally and is not the SmartTag row."],
+                ["BLE tracker conventions", "Apple 0x004C Offline Finding 0x12; Samsung SmartTag service FD5A; Tile name Tile or UUID FEED or FEEC. FEDD is not a Tile. Company ID 0x00C7 is not a Tile. Chipolo matches BLE service FE33 as well as the Chipolo name. Pebblebee/moto tag matches BLE service FA25 as well as the name (stock rows, on). FA25 does not say whether the tag is away from its owner. IETF DULT location-enabled ads use service data FCB2 (Network ID plus a near-owner bit). Company ID 0x0075 is Samsung generally and is not the SmartTag row."],
                 ["Android platform docs", "WifiManager scan throttling, BLE ScanSettings, permission model (location, NEARBY_WIFI_DEVICES, BLUETOOTH_SCAN), foreground-service types."],
                 ["Android GNSS interference note", "Google's public guide “Detect GNSS jamming and spoofing.” A drop in receiver gain together with a drop in signal strength can mean interference. The guide's figure is from Spens, Lee, Nedelkov, and Akos, NAVIGATION, 2022. The full credit is in §5.9. Fieldwatch uses that idea on this phone. The warning does not name a cause."],
             ],
@@ -977,7 +981,7 @@ def story():
             "Hear a camera's LTE/5G backhaul. Cellular is out of band for this app.",
             "Hear Bluetooth Classic (BR/EDR). Fieldwatch does not run Classic inquiry. A Classic-only serial module (HC-05 / HC-06) will not appear. Hobby BLE serial matches BLE advertisement names only. §7.2, §12.14.",
             "Build a map that points at each radio.",
-            "Run without the operator granting location and nearby-devices permissions.",
+            "Run until you grant location and nearby-devices permissions.",
             "Guarantee that a tracker, camera, or any other device is present or absent. A miss is normal. Do not treat Fieldwatch as a safety system.",
         ]),
         callout(
@@ -1092,7 +1096,7 @@ def story():
         P("4.3 First launch", "h2"),
         figure_wrap(
             "fig-tour.png",
-            "Live tour. The ring is the sliders that change how Live looks.",
+            "Fig. 1 — Live tour. The ring is the sliders that change how Live looks.",
             numbered([
             "A <b>Disclaimer and license</b> page appears once. Check <b>I have read this and I agree</b>, then Continue. Scanning starts after that. After permissions, the first Live screen shows one card on the sliders in the top right. It says how Live looks: radar, list, timeline, hybrid, By class. <b>Open it</b> opens Display and ends the tour. <b>Skip</b> closes it. An upgrade to this version shows that card once, on the first Live screen. The five tabs along the bottom are already labeled. Settings → Show Live tour brings the card back. Those controls are §4.4.",
             "Grant the permission screen. Fieldwatch will not start radios until Location, Nearby devices, and Bluetooth are allowed. Notifications can be declined.",
@@ -1124,6 +1128,7 @@ def story():
             "Marauder / Deauther, GhostESP, Bruce, Porkchop, Cradlepoint, AirLink, Compex, Utility Inc, and roadside / public camera + ALPR (Flock, Penguin, Pigvision, FS Ext Battery, Genetec AutoVu, Rekor, Motorola Vigilant, Verkada, Avigilon, Axis, Hikvision, Dahua, Hanwha Wisenet, Uniview, Rhombus); "
             "plus every built-in Drone-class row (DJI, Remote ID, Skydio, Autel, Parrot, HOVERAir, Tello, Potensic, Holy Stone, Hubsan, Yuneec, SwellPro, Crazyflie, UFO drone, Contixo F22), Steiner M830 LRF binocular, and Maxtrack MXT-144. "
             "Privacy mode, the system notification, and the TAK / CoT feed stay off. "
+            "Let other apps control Fieldwatch, Save the sit when it ends, Start the scan when the phone starts, and Send alerts to an app stay off. §5.14. "
             "Chip colors follow class (§9.5)."
         ),
         P("4.4 Quick start", "h2"),
@@ -1140,7 +1145,7 @@ def story():
                 ["Filters", "Which radios appear on Live. Presets and Radios stay open at the top. Moving with you, Seen at more than one place, and New detections are switches on this list. Keep or hide, Selected signature classes, Selected signatures, and Signal, name, MAC, vendor open their own page. Hide near owner and Hide away from owner are on Keep or hide. The row names what is selected in that section. Signatures still label and can beep. Logging is unchanged."],
                 ["Signatures", "The pattern catalog — which radios get a name. Tap a class to open its signatures, then a row to edit. Bookmark a signature to alert when that family appears. Hide a family on Filters."],
                 ["Reports", "Named sits, Path, Debrief, Sit export, Compare, AI Export, Seen at more than one place, Remote ID aircraft, Signature candidates, Log export. Start and End sit live here."],
-                ["Settings", "A list of topics. Tap a row for that page. The row shows the current choice. Back returns to the list. Appearance (Night mode, Keep screen on, Privacy mode), Language, Scanning, Signature watchlist alerts, Location and Maps, GNSS interference monitoring, Cell connection monitoring, Trusted networks monitoring, Tracker monitoring, Drone monitoring, TAK / CoT, Logging, Signatures, Settings backup. The line under Scanning names the intensity and Battery protection On or Off. Named radios is its own row, after Signature watchlist alerts. Custom alert announcement stays on Signature watchlist alerts. Show Live tour, Diagnostics, and Check for an update stay on the list. Row layout is Live → Display, not here. Language is the section after §5.7."],
+                ["Settings", "A list of topics. Tap a row for that page. The row shows the current choice. Back returns to the list. Appearance (Night mode, Auto night mode, Keep screen on, Privacy mode), Language, Scanning, Signature watchlist alerts, Location and Maps, GNSS interference monitoring, Cell connection monitoring, Trusted networks monitoring, Tracker monitoring, Drone monitoring, TAK / CoT, Logging, Automation, Signatures, Settings backup. The line under Scanning names the intensity and Battery protection On or Off. Automation says Other apps On or Off, then Send alerts On or Off. Named radios is its own row, after Signature watchlist alerts. Custom alert announcement stays on Signature watchlist alerts. Show Live tour, Diagnostics, and Check for an update stay on the list. Row layout is Live → Display, not here. Language is the section after §5.7."],
                 ["Tune (top right on Live)", "The sliders icon. Opens <b>Display</b> over Live: View (Radar, Strength list, Timeline, Hybrid, By class), Sort, Brief hold, Title line, Subtitle line, then switches. <b>Show map with live path</b> is the first switch, above RSSI bars. It is off until you turn it on (§5.3.4). Then signature names, Frequency, and first/last. This is how you change the picture — appearance, sorting, and which fields each row shows. Tap Tune again, or tap the dimmed list, to close it. Not on Settings. §5.3."],
             ],
             [1.7 * inch, 4.8 * inch],
@@ -1155,17 +1160,17 @@ def story():
         ),
         figure_wrap(
             "fig-display.png",
-            "Display. Show map with live path is the first switch, above RSSI bars. It is on in this shot. It starts off.",
+            "Fig. 2 — Display. Show map with live path is the first switch, above RSSI bars. It is on in this shot. It starts off.",
             "View, Sort, Brief hold, Title line, Subtitle line, and the switches all live here. "
             "<b>Show map with live path</b> is the first switch, above RSSI bars, and it starts off. "
-            "Tap Tune again or tap the dimmed radios to close it. Walk through the chrome once:",
+            "Tap Tune again or tap the dimmed radios to close it. Walk the controls once:",
         ),
         numbered([
             "Confirm the header is counting. Wi-Fi, Bluetooth, and the signatures icon each have a number, and they should be green. Green includes the wait between Wi-Fi scans. Dim gray means that radio is switched off. Red means Location is off, or Android is refusing that radio. A GPS mark with no number appears only while the GNSS interference check is on (§5.9). If both radio counts stay at 0 and the icons are dim or red, turn on Location, Wi-Fi, and Bluetooth, then wait ~30 s for the first Wi-Fi batch. §5.1.",
             "You should be on Live, in By class. Tap a class, then a signature, then a radio. Each row is one radio. The circle is the class. A question mark means Fieldwatch has no name for it yet. That circle is what you scan for. Wi-Fi access points and Bluetooth LE advertisers are still two kinds of radio (§1.1). On the list they are a small Wi-Fi or Bluetooth icon at the start of the second line, not letters in the title. The first line is the address. The second line is the icon, then the name and type, then rand or gone. Bars, signature names, frequency, and first and last seen start on. The vendor is on the detail page, not on the list. The number on the right is loudness at this phone, in dBm. −50 is louder than −90. It is not a distance.",
             "Tap the tune icon (top right). That is <b>Display</b>: how the list looks for this job. Pick a View first (By class, Strength list, Hybrid, Timeline, or Classic radar). Then Sort, Brief hold, Title line, Subtitle line, and the switches. <b>Show map with live path</b> is the first switch. Leave it off until you want the map over the list (§5.3.4). Close it when the list looks the way you want — tap Tune again or tap the dimmed radios behind the panel. In a crowded plaza, set Subtitle to None and turn the extras off — you still have every radio; you just see less of each. §5.3.",
             "Tap a row. That is device detail: a saved custom name is the large title; advertised name smaller. Under that: What this looks like, Extra attention if any, catalog Notes, Observer notes (cyan), then the switches that apply to this radio. Custom alert announcement is Wi-Fi only, and only when that access point has a network name and matches a signature. Mine, Mute, and Alert when it goes quiet are on Wi-Fi, and on Bluetooth that is not a random address. Trust this network is on every Wi-Fi page. A hidden Wi-Fi name leaves Custom alert announcement off and dims Trust this network. Signature family, signal, decode, and optional Decoded fields on BLE when that signature has a map (§9.6) follow. Bookmark watches this MAC. Hunt is on BLE. Create signature from device is further down. Custom name / notes edit is hidden on a random / privacy BLE MAC. Back returns to the Live display.",
-            "Work the other four tabs once: Filters (try BLE only, then All traffic), Signatures (Class A–Z, tap a class), Reports (Sits, Path, Debrief, Compare, Log), Settings (tap Appearance — Night mode, Privacy mode, Keep screen on — and Show Live tour on the list if you want the overlay again).",
+            "Work the other four tabs once: Filters (try BLE only, then All traffic), Signatures (Class A–Z, tap a class), Reports (Sits, Path, Debrief, Compare, Log), Settings (tap Appearance — Night mode, Auto night mode, Privacy mode, Keep screen on — and Show Live tour on the list if you want the overlay again).",
             "Do not expect every gadget in the room to appear. Phones on café Wi-Fi without hotspot, cellular-only cameras, and sleeping tags will not. That is a phone limit, not a broken install. Chapter 12 is what to do once the list makes sense.",
         ]),
         P("4.5 Max collection (battery is the cost)", "h2"),
@@ -1234,6 +1239,12 @@ def story():
             "Keep the <b>Fieldwatch scanning</b> notification. It is how the radios stay up when the UI is not in front.",
         ]),
         P(
+            "Start the scan when the phone starts is under Settings → Automation. "
+            "After the phone has finished starting and is unlocked, Fieldwatch starts the scan in the background. "
+            "The screen stays closed, and the scanning notification comes up. "
+            "The radio permissions have to be granted already. The switch stays off until you turn it on. §5.14."
+        ),
+        P(
             "A scan that starts with the screen off stays up. On Android 14 and later the phone "
             "will not grant the location type until Fieldwatch is on screen, so that start uses "
             "the radio type, and location is added the next time Fieldwatch is on screen. "
@@ -1297,7 +1308,7 @@ def story():
         P("5.1 Main layout", "h2"),
         figure_wrap(
             "fig-live.png",
-            "Fig. 1 — Live display (hybrid).",
+            "Fig. 3 — Live display (hybrid).",
             "One screen, five tabs, and a device-detail page on top. "
             "The bottom bar is Live, Filters, Signatures, Reports, Settings. "
             "Signatures is the pattern catalog. Reports is Path, Debrief, Compare, Sit export, AI Export, Seen at more than one place, and Log export. "
@@ -1374,7 +1385,7 @@ def story():
         ),
         figure_wrap(
             "fig-flood.png",
-            "Fig. 2 — Pairing flood. Hide these takes this burst off Live. Continue leaves it up.",
+            "Fig. 4 — Pairing flood. Hide these takes this burst off Live. Continue leaves it up.",
             "A burst of new Bluetooth addresses in a few seconds raises one dialog, as in this figure, then a single red line. "
             "<b>Pairing flood</b> is many new addresses advertising a pairing popup at about the same loudness. "
             "<b>Name flood</b> is many new randomized addresses that only advertise a name. "
@@ -1415,7 +1426,7 @@ def story():
         ),
         figure_wrap(
             "fig-signatures.png",
-            "Fig. 3 — Signatures.",
+            "Fig. 5 — Signatures.",
             "Signatures is the pattern catalog. The title shows how many signatures are loaded (stock plus any you added). "
             "The line under the title says Bookmark to alert. "
             "Name A–Z lists every signature. Class A–Z, shown here, lists every class, including one with no signatures. The count is 0 until a signature is in that class. Tap a class to open its signatures. "
@@ -1428,9 +1439,9 @@ def story():
             [
                 ["Live", "The on-screen picture: radar, list, timeline, hybrid, or By class. Tune (top right) opens Display. Tap this tab again to Pause (radios still scan and log); tap Live to run the list. Double-tap FIELDWATCH to jump to the top. A running sit shows FIELDWATCH · SIT; start and end are on Reports. A pairing flood, a name flood, or a Wi-Fi beacon flood shows one dialog, then a red line with Hide this burst. A GNSS hit is a separate dialog, then its own red line, with no Hide button. §5.9."],
                 ["Filters", "Which radios appear. Presets and Radios (Both, Wi-Fi only, BLE only) stay open at the top. Moving with you, Seen at more than one place, and New detections are switches on this list. Keep or hide, Selected signature classes, Selected signatures, and Signal, name, MAC, vendor open their own page. Hide near owner and Hide away from owner are on Keep or hide. The row names what is selected in that section. Reset filter is under the list. Signatures still label and can alert. See §8 and Figs. 36–39."],
-                ["Signatures", "The pattern catalog. Title shows how many signatures are loaded (stock plus any you added). The line under the title says Bookmark to alert. Name A–Z or Class A–Z (every class is listed, including one with no signatures; classes start collapsed; tap to open). Tap a row to edit (rules, color, Decode fields on BLE). A bookmark alerts (beep and/or spoken class). No matching on/off — hide on Filters. + adds a blank signature. Fig. 3, §9.6."],
+                ["Signatures", "The pattern catalog. Title shows how many signatures are loaded (stock plus any you added). The line under the title says Bookmark to alert. Name A–Z or Class A–Z (every class is listed, including one with no signatures; classes start collapsed; tap to open). Tap a row to edit (rules, color, Decode fields on BLE). A bookmark alerts (beep and/or spoken class). No matching on/off — hide on Filters. + adds a blank signature. Fig. 5, §9.6."],
                 ["Reports", "Sits stay on this page. Using… names the sit that Path, Debrief, Sit export, and Compare will use. Those four open their own pages. Seen at more than one place, Remote ID aircraft, Log Export, and Signature candidates are under them. Clear log is on the Log Export page. AI Export is on Debrief, and again on Compare. GPS, place names, and logging on/off stay on Settings."],
-                ["Settings", "A list of topics. Tap a row for that page. The row shows the current choice. Back returns to the list. Appearance (Night mode, Keep screen on, Privacy mode), Language, Scanning, Signature watchlist alerts (beep, voice, What to say, Custom alert announcement), Named radios, Location and Maps (GPS tagging, Places, place names, the map, Known cameras, and Display location on map), GNSS interference monitoring (calibrate before the check will turn on, §5.9), Cell connection monitoring (off until you turn Monitor the cell connection on, §5.12), Trusted networks monitoring (off until you turn the watch on, §5.11), Tracker monitoring, Drone monitoring, TAK / CoT feed (off), Logging, Signatures (export / import, Update stock catalog from GitHub, restore defaults), Settings backup. The line under Scanning names the intensity and Battery protection On or Off. Show Live tour, Diagnostics, and Check for an update stay on the list. Row layout is Live display → Display (tune), not here. TAK: §5.8."],
+                ["Settings", "A list of topics. Tap a row for that page. The row shows the current choice. Back returns to the list. Appearance (Night mode, Auto night mode, Keep screen on, Privacy mode), Language, Scanning, Signature watchlist alerts (beep, voice, What to say, Custom alert announcement), Named radios, Location and Maps (GPS tagging, Places, place names, the map, Known cameras, and Display location on map), GNSS interference monitoring (calibrate before the check will turn on, §5.9), Cell connection monitoring (off until you turn Monitor the cell connection on, §5.12), Trusted networks monitoring (off until you turn the watch on, §5.11), Tracker monitoring, Drone monitoring, TAK / CoT feed (off), Logging, Automation (Let other apps control Fieldwatch, Save the sit when it ends, Start the scan when the phone starts, Send alerts to an app, §5.14), Signatures (export / import, Update stock catalog from GitHub, restore defaults), Settings backup. The line under Scanning names the intensity and Battery protection On or Off. Show Live tour, Diagnostics, and Check for an update stay on the list. Row layout is Live display → Display (tune), not here. TAK: §5.8."],
             ],
             [1.2 * inch, 5.3 * inch],
         ),
@@ -1462,7 +1473,7 @@ def story():
         ),
         figure_wrap(
             "fig-display.png",
-            "Fig. 4 — Display. Show map with live path is the top switch. It is on here. It starts off.",
+            "Fig. 2 (repeated) — Display. Show map with live path is the top switch. It is on here. It starts off.",
             "View is the first dropdown. That is Radar vs Strength list vs Timeline vs Hybrid vs By class. "
             "Sort, Brief hold, Title line, and Subtitle line follow. "
             "<b>Show map with live path</b> is the first switch, above RSSI bars, and it starts off. "
@@ -1484,7 +1495,7 @@ def story():
             "Filters (§8) decide <i>who</i> is on the Live display. Display decides <i>how each row looks</i>. "
             "Subtitle None does not drop a radio — it only drops the second line so more rows "
             "fit. Vendor, payload, and the full decode stay on detail. Logging is unchanged. "
-            "Two operators on the same sit can run two different rows.",
+            "Two phones on the same sit can show two different rows.",
             "note",
         ),
         P("Identity — what each row says", "h3"),
@@ -1498,10 +1509,12 @@ def story():
             "<b>Brief hold</b> — Off (Stale after only), or hold 10 / 30 / 60 s after the last packet. The row stays at last-heard RSSI, rank, and radar ring; values do not decay. A new packet updates them. On-screen linger is the longer of Stale after and Brief hold. Filters → New detections only uses this same time as the minimum stay after the last packet.",
         ]),
         P("Sort — order of the list", "h3"),
-        P(
+        figure_wrap(
+            "fig-sort.png",
+            "Fig. 6 — Display → Sort. Newest alert is selected in this shot. A new install starts on Strongest (avg 30s).",
             "Display → Sort is the order of radios on Strength list, Hybrid, Timeline, and under a signature in By class. "
-            "It does not hide radios (Filters do that) and it does not change the log or Debrief. "
-            "The default is <b>Strongest (avg 30s)</b>. The eight choices:"
+            "It does not hide radios, and it does not change the log or Debrief. "
+            "The default is <b>Strongest (avg 30s)</b>. This shot has Newest alert selected. The nine choices:",
         ),
         table(
             ["Sort", "What it does", "Use when"],
@@ -1509,6 +1522,7 @@ def story():
                 ["Strongest signal", "Loudest last packet at the top. The number on the right is that instant RSSI.", "Instant triage, pick a Hunt target, a plaza where average would hide a sudden loud tag."],
                 ["Strongest (avg 30s)", "Rank by the average of RSSI samples in the last 30 s (last packet if there are none). Extra “avg N” under the RSSI. Radar rings use that average too. This is the default.", "Sitting Wi-Fi that jumps every scan; a tag you are walking toward without the list jumping."],
                 ["Newest heard", "Most recent packet at the top, then strength.", "Who just spoke. A fixture that keeps advertising stays high."],
+                ["Longest heard", "Longest time from the first packet to the last, then the most recent. A radio heard once has no span.", "A radio that has been on the air all sit, above one that just appeared."],
                 ["Newest alert", "Most recent watchlist alert (beep / voice / flash) at the top, then last-heard. Radios that have not alerted this session sink. A second alert on the same radio jumps it back to the top. Those radios keep a phosphor bell on the list.", "Watchlist sit: the last thing that piped, then the one before."],
                 ["Newest arrival", "First-seen this session, newest at the top, then last-heard. A radio that has been here an hour sinks even if it is loud.", "Who showed up latest, not who is loudest now."],
                 ["New at bottom", "First-seen, oldest at the top; new rows append; gone rows drop. The list sticks to the bottom unless you scroll up.", "A sit or drive that you read like a log. New at bottom is the only sort that pins the end."],
@@ -1520,10 +1534,11 @@ def story():
         Spacer(1, 4),
         P(
             "Picking Strongest signal or Strongest (avg 30s) sets the list back to a strength "
-            "order. The other six keep the last strength rule only as a tie-break where they use it "
-            "(newest heard, signatures first). Newest alert ranks by watchlist flash time, not RSSI. "
+            "order. The other seven keep the last strength rule only as a tie-break where they use it "
+            "(newest heard, signatures first). Longest heard ranks by time from the first packet to the last, then last heard, not RSSI. "
+            "Newest alert ranks by watchlist flash time, not RSSI. "
             "Sort is not a filter: a weak named tag is still on the list, just "
-            "not at the top unless you chose Signatures first, Newest arrival, or Newest alert.",
+            "not at the top unless you chose Signatures first, Newest arrival, Newest alert, or Longest heard.",
             "body_left",
         ),
         P("Extra facts — turn on only what the job needs", "h3"),
@@ -1618,8 +1633,8 @@ def story():
             "stays if you were hiding a bag tag. Hide Mine stays on. The Moving with you preset at the top replaces "
             "the whole filter the same way. While it is on, the Live display shows Follow · path, then the length. "
             "Under 1 km that length is whole meters. At 1 km and above it is one decimal kilometer. "
-            "and a <b>Start over</b> button above the tabs (same bar as Mark seen / Reset seen if "
-            "New detections only is also on). Start over clears the operator GPS path and every "
+            "A <b>Start over</b> button sits above the tabs (same bar as Mark seen / Reset seen if "
+            "New detections only is also on). Start over clears this phone's GPS path and every "
             "radio's GPS trail. The live list and the log are not wiped. Path goes back to 0 m; "
             "walk or drive ~50 m again to see who comes back. A tag in the bag should reappear; "
             "house APs should not. Turning the filter off does not clear the path. "
@@ -1646,7 +1661,7 @@ def story():
         P("5.3.4 Show map with live path", "h3"),
         figure_wrap(
             "fig-live-path.png",
-            "Fig. 5 — Show map with live path. The close view sits over the list. Drag the bar under the map.",
+            "Fig. 7 — Show map with live path. The close view sits over the list. Drag the bar under the map. This shot is the path and the list. The choices control on the right of the map is in the text below.",
             "The switch is on Display, just above <b>RSSI bars</b>. It starts off. "
             "Turn it on and a north-up map sits over the list. Drag the bar. "
             "It stays where you leave it, from about a fifth of the screen to about three quarters. "
@@ -1683,8 +1698,13 @@ def story():
             "<b>Radios here: N</b>. Thick green is a real stop: this phone stayed within about "
             "25 m for about 40 seconds. Reports → Path uses that same mark. The rest of the "
             "drive is a blue line. Time of day sits along the path. Alert dots and known cameras from Known cameras "
-            "are drawn on top of that line (§5.7.2). A camera button under the facing button hides those marks, or shows them again. "
-            "A filled lens means they are on. Tap a known camera and the same small card names the kind, "
+            "are drawn on top of that line (§5.7.3). "
+            "With a known-camera list loaded, and License plate reader cameras or Other sensors on, three lines under the facing button open the choices. "
+            "A short bar sits on the left of those lines while they are closed, and on the right while they are open. "
+            "The choices are the camera marks, known-camera alerts, and alert sound. Opening them does not change a setting. "
+            "With no list loaded, or with both of those switches off, the lines stay off and only the alert-sound button shows. "
+            "Alert sound turns the beep and the voice off for a watched radio. The radio still shows. "
+            "A filled lens on the camera marks means they are on. Tap a known camera and the same small card names the kind, "
             "the company when the list has one, and the facing when one is stored. Cameras on the same spot are listed together. "
             "A number is several of that kind. A line runs from the mark to the card. "
             "Tap it again to close the card. A Remote ID already on this map draws its advertised track as white chevrons, in the direction of travel. An open ring is the first point. The last position stays the class icon. A declared emergency marks that stretch. "
@@ -1697,8 +1717,9 @@ def story():
             "OpenStreetMap is the map you start with, and it covers the world. "
             "The USGS maps are USGS Imagery and USGS Topo. Both cover the United States. USGS Imagery Topo is not on the list. USGS retired that service. A phone that had it selected uses USGS Imagery. FAA VFR Sectional is a United States chart, and it is not for navigation. "
             "Under Map you can lay USGS Shaded Relief or USGS Hydrography over that picture. Both of those cover the United States. "
-            "Known cameras can add cameras and detectors from two lists you download. Those marks sit here with the radios this phone hears. How to load the lists, update them, and turn the voices on is §5.7.2. "
+            "Known cameras can add cameras and detectors from two lists you download. Those marks sit here with the radios this phone hears. How to load the lists, update them, and turn the voices on is §5.7.3. "
             "A map marked Key also covers the world. How to get that key and paste it is §5.7.1. The key stays on this phone, and Export settings leaves it out. "
+            "A file you loaded can be that picture. It draws only while Online place names and maps is on. With the switch off, the line is alone, including when a file is still selected. How to load one is §5.7.2. "
             "OpenStreetMap, the USGS maps, and FAA VFR Sectional do not ask for a key. "
             "A small line in the lower right names the map you are looking at."
         ),
@@ -1709,8 +1730,8 @@ def story():
         P(
             "Location and Maps can also put where this phone is now in the lower left, as GPS or as a grid. "
             "Turn that off and the corner stays empty. Privacy mode masks it. The reading does not move until this phone has moved. "
-            "If maps are off, or there is no saved picture for that place, you still get the drive line on a plain background. "
-            "With no connection, a picture already saved still shows. "
+            "If Online place names and maps is off, you still get the drive line on a plain background. A loaded file stays blank too. "
+            "With the switch on and no connection, a picture already saved still shows. A loaded file draws with no connection. Where that file has no picture, the line still draws. "
             "OpenStreetMap, the USGS maps, and FAA VFR Sectional fail quietly. "
             "A map marked Key tells you when the key is missing, the service rejects it, or the picture does not load."
         ),
@@ -1856,7 +1877,7 @@ def story():
         P("5.5 Device detail", "h2"),
         figure_wrap(
             "fig-detail.png",
-            "Fig. 6 — Device detail. The custom name is the big title.",
+            "Fig. 8 — Device detail. The custom name is the big title.",
             "Tap a row or a radar blip. Detail is the full decode of that observation, resolved "
             "offline from packed IEEE and Bluetooth SIG tables (no network). Jargon is spelled "
             "out in plain language (for example BR/EDR not supported = BLE-only, no classic "
@@ -1949,7 +1970,7 @@ def story():
             "<b>Known payloads</b> — iBeacon (UUID / major / minor / calibrated TX); Google Fast Pair (pairing-mode 24-bit model ID with a local name list, or account-key broadcast); Apple Continuity (AirPods/Beats model, battery, in-ear/in-case; Find My / Offline Finding; Nearby Info activity; Nearby Action; AirDrop; Handoff; Hey Siri; AirPlay; Instant Hotspot). Eddystone UID / URL / TLM / EID (service 0xFEAA) <b>accumulate</b> on this page: each frame type stays once heard, labeled on the raw line (UID, URL, TLM, EID). Frames do not replace each other. Microsoft Swift Pair / Nearby Sharing when present. Unknown 0xFF blobs stay company + hex — there is no official database of proprietary payloads.",
             "<b>Decoded fields</b> — Catalog maps read BLE manufacturer or service data (§9.6): labels and values from the <i>current</i> advertisement (temperature, model, Remote ID location, …). Remote ID is the same map on BLE UUID FFFA and on Wi-Fi vendor IE FA:0B:BC (framed as FFFA): UAS ID, Location lat/lon/heading/speed, operator. The heading carries the same hexagon as the Live display chip. Encrypted or short payloads stay hex; a note appears if a map exists but did not apply to this packet (Govee lights often only send a name). Matched signatures lists a hexagon next to names that have a map. A Live row word is already on the list. Its catalog note prints here under that value (§5.4.1). Apple / Fast Pair / Eddystone / Microsoft stay in Known payloads and Maker data. Share as text, AI Export, and Debrief notable BLE print the same lines. HomeKit, Matter, Amazon Sidewalk, BTHome, and Exposure Notification are their own sections on this page, not a Decode fields map. §5.4.1 and Appendix B.",
             "<b>Wi-Fi AP</b> — SSID (or Hidden), RSN/WPA/AKM/cipher from information elements in plain language, supported rates, capability string, vendor-specific IEs (OUI + type + payload) looked up in IEEE OUI/CID. On Android 11 or newer, a beacon can also say the network type, whether it has internet, a venue, and a hotspot id. Those lines sit under What the access point says about itself. The access point sets them. They are not checked. A vehicle venue adds one sentence. Android 10 leaves the section off.",
-            "<b>Session</b> — first/last seen, hit count, optional GPS (operator phone at hear-time), <b>every</b> matched signature (not capped at three), raw advertisement bytes, RSSI sparkline, 15-minute presence. Bookmark (top bar) watches this radio — see below. BLE: Hunt. Signature family card. Then Create signature from device.",
+            "<b>Session</b> — first/last seen, hit count, optional GPS (this phone at hear-time), <b>every</b> matched signature (not capped at three), raw advertisement bytes, RSSI sparkline, 15-minute presence. Bookmark (top bar) watches this radio — see below. BLE: Hunt. Signature family card. Then Create signature from device.",
         ]),
         P(
             "Decode blocks on this page (Identity, Signal, Bluetooth advertisement, services "
@@ -1985,7 +2006,7 @@ def story():
         ),
         figure_wrap(
             "fig-wifi-detail.png",
-            "Fig. 7 — Wi-Fi detail, further down the page. The network name in the title is an example.",
+            "Fig. 9 — Wi-Fi detail, further down the page. The network name in the title is an example.",
             "These switches sit under Observer notes. A switch that does not apply to this radio is left off the page. "
             "When they all apply, the order is Custom alert announcement, Mine, Mute, Alert when it goes quiet, then Trust this network.",
             "<b>Custom alert announcement</b> is Wi-Fi only. "
@@ -2064,7 +2085,7 @@ def story():
         ),
         figure_wrap(
             "fig-hunt.png",
-            "Fig. 8 — Hunt.",
+            "Fig. 10 — Hunt.",
             "<b>Hunt</b> is for one Bluetooth radio. Open it from the detail page for that radio. "
             "The screen is a heat cloud of where this phone heard it. "
             "If you have loaded license plate readers or other sensors, those marks can sit on the same map, under the cloud. "
@@ -2135,7 +2156,7 @@ def story():
         P("5.6 Reports tab", "h2"),
         figure_wrap(
             "fig-reports.png",
-            "Fig. 9 — Reports. The line above those four rows names the sit they use.",
+            "Fig. 11 — Reports. The line above those four rows names the sit they use.",
             "Reports is the bottom tab next to Settings. Sits stay open here. "
             "The line under Sits says radios heard during a named stretch of time. "
             "Start sit is at the top. With no sit running, the helper under that button says Select Sit for actions below. "
@@ -2148,7 +2169,7 @@ def story():
         P("Named sits", "h3"),
         figure_wrap(
             "fig-sit.png",
-            "Fig. 10 — Live, sit running.",
+            "Fig. 12 — Live, sit running.",
             "A sit is a named window of <b>everything heard</b>, kept even after the Live list "
             "drops the MAC. Start sit and End sit are on Reports. Name is optional "
             "(blank becomes a timestamp). Radios currently heard are copied in; new hears are "
@@ -2183,7 +2204,7 @@ def story():
         ),
         bullets([
             "<b>While it runs.</b> Live title FIELDWATCH · SIT and a status banner. Path, Debrief, Sit export, Compare's this-sit side, and AI Export use this window, not 15 minutes. Filters, Hunt, TAK, and the 400-radio Live list stay as they are. Start and End sit stay on Reports.",
-            "<b>After End sit.</b> The sit appears in the list on Reports. Pick it for Path / Debrief / Sit export / Compare this-sit, or leave Last 15 minutes selected. Rename / Delete sit under the list.",
+            "<b>After End sit.</b> The sit appears in the list on Reports. Pick it for Path / Debrief / Sit export / Compare this-sit, or leave Last 15 minutes selected. Rename / Delete sit under the list. With Save the sit when it ends on, that sit is also written to the automation folder, in the format last used on Sit export. §5.14.",
             "<b>Path</b> — Its own page. North-up plot of the selected sit (open, saved, or last 15 minutes). Leave that page in front to watch an open sit grow, or the last-15-minute snake move. An open or saved sit draws an advertised aircraft track as white chevrons, in the direction of travel. An open ring is the first point. The card shows altitude, speed, and course. A declared emergency notes the time. Full write-up: §5.6.1.",
             "<b>Debrief (text) / Debrief (PDF)</b> — Same sit report, two formats, both on the Debrief page. Uses the selected sit (up to 6000 unique radios), or last 15 minutes in RAM (~400, hard ceiling 900). Unmatched rotating BLE omitted from lists by default; counts still include them. Show unmatched rotating BLE is on the Debrief page. Show all radios is off by default: counts, and a radio that is Extra attention, has a custom name, is marked Mine, or is bookmarked. Compare also lists a decoded value that changed. Turn Show all radios on for the full rosters. The PDF draws those counts as bars. The text report has the same counts and the same lines. Sit export has every radio. Full cap / drop / list rules just above. Hobby / as-is disclaimer at the top. Custom names. Observer notes after Where you were. An Aircraft section follows when a radio advertised a position (§5.4.1). Filters and Live view do not change what Debrief sees. On a drive without a sit, tap Debrief more than once (§11.4.1). PDF adds bold stay/transit lines, Label: kickers, and a letter-size path figure when GPS recorded a walk. A nearby advertised track is black chevrons on that figure. The last position is a class icon. The operator is a person icon. A pairing flood, a name flood, or a Wi-Fi beacon flood heard during the sit is a quiet Flood section: the time, the kind, how many new addresses or new names, and how many of those addresses are left out of the radio counts and lists. The sit file and Sit export still have every radio. A sit saved before those addresses were stored still counts them with the other radios. A GNSS section lists each hit with the time, the level, and what changed. It does not name a source or a distance. Compare names which sit the hit was in. A Trusted networks section is added when an alert for a watched Wi-Fi name overlapped the sit. It names the network, the reason, the time, and the address. It has no coordinates. AI Export pastes that report, so the section is included. Compare does not. §5.11.",
             "<b>Compare (text) / Compare (PDF)</b> — This sit vs a second saved sit. Presence only: only here, only there, in both. Kind + MAC. Same window as Debrief. Observer notes after Windows. Marked mine after that, one line per radio and which window. A live value that changed is stated (Separated → Near owner, Airborne → Ground). Last 15 minutes vs a named sit is a different net (RAM ~400 vs sit 6000). PDF overlays both walks when both have GPS. This sit's advertised track is black chevrons. The second sit's is blue chevrons. A flood note, including a Wi-Fi beacon flood, names which sit the burst was in and leaves that burst's addresses out of the presence counts and lists.",
@@ -2197,7 +2218,7 @@ def story():
         ]),
         figure_wrap(
             "fig-reports-sit.png",
-            "Fig. 11 — Debrief. Text and PDF are the same report.",
+            "Fig. 13 — Debrief. Text and PDF are the same report.",
             "Debrief (text) and Debrief (PDF) are the same report. "
             "The line under the buttons names the window, here the last 15 minutes still in memory. "
             "Show unmatched rotating BLE adds those addresses to the lists. The counts already include them. "
@@ -2208,7 +2229,7 @@ def story():
         P("5.6.1 Path", "h3"),
         figure_wrap(
             "fig-path.png",
-            "Fig. 12 — Path for Store. North stays up.",
+            "Fig. 14 — Path for Store. North stays up.",
             "Reports → Path is its own page: a north-up plot of <b>this phone</b> for the sit you selected "
             "(open sit, a saved sit, or last 15 minutes). "
             "Tag detections with GPS must have been on, and the window needs a GPS fix, "
@@ -2270,12 +2291,12 @@ def story():
         ),
         P(
             "<b>Cameras on this page.</b> When a camera list is on the phone and its switch is on, those marks sit on the drive line. "
-            "A camera button in the corner of the map hides them, or shows them again. There is no facing button here, so that camera button sits alone. §5.7.2. "
+            "A camera button in the corner of the map hides them, or shows them again. There is no facing button here, so that camera button sits alone. §5.7.3. "
             "They are drawn larger, with a light ring, so they stay readable on top of the blue line. "
             "A camera with a stored direction is a wedge pointed that way. With no direction stored, it is a dot. "
-            "Tap a mark for the same card a detection uses. It names the kind, the company when the list has one, and the facing when one is stored. "
+            "Tap a mark for the same card a detection uses. It names the kind, the company when the list has one, and the facing when one is stored. A single camera also names when it was last edited on the map, who runs it, how it is mounted, and what it watches, when the list has those, and a plain note when it has not been edited or checked in over 2 years. A number does not. "
             "Cameras on the same spot are listed together. A number is several of that kind. A line runs from the mark to the card. "
-            "Tap the mark again to close the card. Loading the lists, and the spoken alerts, are §5.7.2. "
+            "Tap the mark again to close the card. Loading the lists, and the spoken alerts, are §5.7.3. "
             "Scroll to the bottom of the page, under the radios that alerted. The heading is Known cameras on path. "
             "The line under it says Within about 150 m. "
             "Each row is a colored dot and a name: Flock, Other plate readers, Speed cameras, Red lights, or Other cameras. "
@@ -2298,17 +2319,18 @@ def story():
             "With <b>Online place names and maps</b> on, and the phone online, the map you chose under Location and Maps sits under the line. "
             "OpenStreetMap is the start. The USGS maps are USGS Imagery and USGS Topo. Both cover the United States. USGS Imagery Topo is not on the list. USGS retired that service. A phone that had it selected uses USGS Imagery. FAA VFR Sectional is a United States chart and is not for navigation. "
             "Shaded relief and hydrography can sit on top of that picture, and both cover the United States. "
-            "Known cameras and detectors draw when that list is on the phone and its switch is on (§5.7.2). "
+            "Known cameras and detectors draw when that list is on the phone and its switch is on (§5.7.3). "
             "A map marked Key covers the world and uses a key kept on this phone. "
             "The pictures fill the plot and then clip, so a little of the map shows around the route. "
             "With no connection, saved pictures still sit under the line. Where none were saved, you get the north-up line alone. "
+            "A map file you loaded still draws with no connection, while Online place names and maps is on. Where that file has no picture, the line still draws. Fieldwatch does not download map areas. The steps are §5.7.2. "
             "OpenStreetMap, the USGS maps, and FAA VFR Sectional do not pop up an error. A key map does, when the key is missing, the service rejects it, or the picture does not load. "
             "Airplane mode is fine, and Privacy mode does not hide this map. "
-            "Turn Online place names and maps off when you want the streets out of Debrief and AI Export, and the maps off this page, at the same time."
+            "Turn Online place names and maps off when you want the streets out of Debrief and AI Export, and every map off this page, including a file you loaded. The line still draws. How to load a file is §5.7.2."
         ),
         P(
             "A Debrief PDF and a Compare PDF include a letter-size picture of the same walk, across the full width of the page. "
-            "When Online place names and maps is on, that frame uses the map from Location and Maps, the same way this page does. Saved pictures are used when the phone is offline. The lower right names the map. "
+            "When Online place names and maps is on, that frame uses the map from Location and Maps, the same way this page does. Saved pictures are used when the phone is offline. A loaded map file is used instead when that file is the map you chose, and the printed credit stays plain text. The lower right names the map. "
             "Thick green is a real stop. A MAC alert or a signature alert is drawn once, the same radios as on Reports → Path. "
             "A position the radio sent is the last one it advertised. Anything else is the strongest hear. "
             "Extra attention is red, a MAC alert is blue, and a signature alert that is neither of those is green."
@@ -2318,13 +2340,13 @@ def story():
             "An advertised aircraft is the drone class icon in the Path key, not a number. The key also has the live status, the UAS id, the last position, the grid, the distance and bearing from where this phone was when that position was heard, the motion, a declared emergency, and the operator position when the radio sent one. "
             "Privacy mode masks the MAC tail, the UAS id, the grid, and those coordinates, both in that key and in the Aircraft section. Altitude, course, speed, and the emergency time stay. Distance and bearing are left off. The words stay off. The track still draws. "
             "On the printed figure the advertised track is black chevrons, in the direction of travel, with an open ring at the first point and a class icon at the last position. A declared emergency marks that stretch and puts a diamond where it started. The operator is a person icon, and there is no word on the figure. "
-            "Offline, the figure is the north-up trace only. "
+            "With the switch off, or with no loaded map file, the figure is the north-up trace only. When the switch is on and a file is chosen, that file draws. Where it has no picture, the trace stays plain. A missing file asks you to load it again. "
             "Compare draws this sit as a solid line and the second sit as a dashed line when both have enough GPS. The advertised track for this sit is black chevrons, and the second sit uses blue chevrons. The caption stays inside the frame."
         ),
         P("Compare sits", "h3"),
         figure_wrap(
             "fig-compare.png",
-            "Fig. 13 — Compare. Pick a second saved sit.",
+            "Fig. 15 — Compare. Pick a second saved sit.",
             "Compare is its own page. This sit versus a second saved sit. Same window as Debrief. Text and PDF, same letter layout. "
             "The line at the top names this sit. In this figure it is the last 15 minutes still in memory. "
             "Second sit is the list of sits already saved on this phone. "
@@ -2337,13 +2359,18 @@ def story():
         P("5.6.2 Sit export", "h3"),
         figure_wrap(
             "fig-sit-export.png",
-            "Fig. 14 — Sit export. One row per radio. This is not the log.",
+            "Fig. 16 — Sit export. Leave out Mine is on in this shot. It starts off. The format on screen is GeoJSON. The first time this page opens, Format is Log file — CSV.",
             "Sit export is its own page, opened from the row under the green bar. "
             "The first time, Format is Log file — CSV. After you pick another format, this page opens on it next time, until you change it. "
             "Log export remembers its own format. Both radios, Wi-Fi only, or BLE only, then Share or Save to SD card / storage. "
             "Signatures keeps the signatures you check. A class checks every signature in that class. All signatures writes the whole file. The sit and the log stay complete. "
             "The dropdown also has JSON lines, GPX, KML, WiGLE, GeoJSON, an ATAK data package, and Collection. Log Export does not have the last three. "
-            "It is <b>not</b> the rotating log. The selected sit (open sit, a saved sit, or last 15 minutes) is the same window Path and Debrief already use.",
+            "<b>Leave out Mine</b> keeps radios you marked Mine out of the file. The line under the switch says Radios marked Mine stay on the phone. "
+            "It starts off. Sit export and Log export share the switch, and an export started by another app uses it too. "
+            "Restore defaults leaves the switch where you set it. A settings file does not change it. "
+            "If every radio in that file was marked Mine, Fieldwatch says No other radios in this file. "
+            "It is <b>not</b> the rotating log. The selected sit (open sit, a saved sit, or last 15 minutes) is the same window Path and Debrief already use. "
+            "Settings → Automation → Save the sit when it ends uses the format last chosen here, writes both radios, and files the sit when it ends. An open sit and the last 15 minutes stay out. §5.14.",
         ),
         P(
             "<b>Sit export vs Log export.</b> Log export is the session tape: every hear written to disk while logging was on, across the whole day, rotating files. "
@@ -2352,11 +2379,11 @@ def story():
             "Sit export does not need logging on — the sit stores its own radios and GPS trail. "
             "Log export needs Write to disk on, or the rotating file is empty. "
             "Clearing the log does not delete sits; deleting a sit does not touch the log. "
-            "Signature candidates still mines the log, not Sit export."
+            "Signature candidates still reads the log. Sit export does not feed it."
         ),
         bullets([
             "<b>Log file — CSV / JSON lines</b> — One line per unique radio: kind, MAC, advertised name, custom name, Observer notes, RSSI min/max, channel, first/last, hits, lat/lon when tagged, Extra attention, matched signatures, Extra attention families, mine.",
-            "<b>GPX / KML / GeoJSON</b> — This phone's path as a track, plus a hear-point per unique radio (loudest GPS-trail sample). A null or other character a map app cannot read is left out. When two radios would share a pin title, the title gains the end of the address. The GPX file names the list with the sit name. One signature or a whole class names that list, and the file name adds it. Several signatures use those names. All signatures keeps the sit name. Log export's GPX/KML are hear-point waypoints only — no operator track. GeoJSON is that same sit map.",
+            "<b>GPX / KML / GeoJSON</b> — This phone's path as a track, plus a hear-point per unique radio (loudest GPS-trail sample). A null or other character a map app cannot read is left out. When two radios would share a pin title, the title gains the end of the address. The GPX file names the list with the sit name. One signature or a whole class names that list, and the file name adds it. Several signatures use those names. All signatures keeps the sit name. Log export's GPX and KML are hear-point waypoints only. They do not include this phone's path. GeoJSON is that same sit map.",
             "<b>WiGLE CSV</b> — One row per unique radio at that hear-point. Weaker than a log WiGLE file, which has many hears. Advertised SSID, not the custom name. A formula-like name gets a leading apostrophe, same as the log WiGLE file.",
             "<b>ATAK data package</b> — A zip ATAK imports after the walk. This phone's path, a hear-point per radio, an aircraft pin and its short track when a position was advertised, and an operator pin when that position was advertised. A GNSS hit is a pin on the path sample nearest that time. The live ellipse is not in the file. Floods are not in the file. Wi-Fi only or BLE only skips the other radio. The path and the GNSS pin stay.",
             "<b>Collection — JSON lines</b> — One row per stretch when Bluetooth or Wi-Fi was not collecting: radio, start, end, state, and reason. No address and no coordinates. A normal pause between Wi-Fi scans stays in the collecting time and is not a row. Waiting on Android is a scan the phone refused. A sit that was collecting the whole time writes an empty file. GPX, KML, WiGLE, GeoJSON, and the ATAK package do not include this record.",
@@ -2369,8 +2396,8 @@ def story():
         P("5.6.3 Log export", "h3"),
         figure_wrap(
             "fig-log.png",
-            "Fig. 15 — Log Export. Share or save the log. Clear log is on this page.",
-            "Log Export is its own page. The line at the top is how many lines this session, and how much is on disk. "
+            "Fig. 17 — Log Export. Leave out Mine is on in this shot. It is the same switch as Sit export, and it starts off. Reset / clear log is at the bottom. The format on screen is JSON lines. The first time, Format is Log file — CSV.",
+            "Log Export is its own page. The line at the top is how many lines this session, and how much is on disk. The counts in the figure are this phone at the time of the shot. "
             "The rotating file on disk is JSON lines: "
             "<font face='Courier'>files/logs/fieldwatch-NNN.jsonl</font>, one hear per line — the session tape, not the sit roster. "
             "Settings only turns logging on or off and sets rotate size. Format is chosen here, at Share / Save time. "
@@ -2415,7 +2442,7 @@ def story():
         ),
         figure_wrap(
             "fig-candidates.png",
-            "Fig. 16 — Signature candidates. Find candidates starts the search.",
+            "Fig. 18 — Signature candidates. Find candidates starts the search.",
             "Opening this page does not read the log. The note says it reads the whole log, not the sit above, and that it can take a while. "
             "After Find candidates, each card is one family: proposed name, class guess, radio count (number plus a Wi-Fi or Bluetooth icon), the rule in "
             "monospace, one sentence why it is not a house SSID, and a couple of examples. "
@@ -2494,31 +2521,32 @@ def story():
         ),
         P("5.7 Settings screen", "h2"),
         P(
-            "Settings opens on a list of topics. Tap a row to open that page. The row shows the current choice, such as Night mode off or Places on. The line under Scanning names the intensity and Battery protection On or Off, for example High performance · Battery protection Off. The switch on that page is still Low battery protection mode. Tracker monitoring says On when Separated tag with you, Heard at two places, or Record separated hears is on. Ignore tags that pass by by itself leaves that row Off. Back returns to the list. Show Live tour and Diagnostics stay on the list."
+            "Settings opens on a list of topics. Tap a row to open that page. The row shows the current choice, such as Night mode off or Places on. The line under Scanning names the intensity and Battery protection On or Off, for example High performance · Battery protection Off. The switch on that page is still Low battery protection mode. Tracker monitoring says On when Separated tag with you, Heard at two places, or Record separated hears is on. Ignore tags that pass by by itself leaves that row Off. While that row is On, the line adds High or Low. Standard stays On. Off stays Off. Automation is after Logging. That row says Other apps On or Off, then Send alerts On or Off. Back returns to the list. Show Live tour and Diagnostics stay on the list."
         ),
         figure_wrap(
             "fig-settings.png",
-            "Fig. 17 — Settings. Signature watchlist alerts sits under Scanning.",
+            "Fig. 19 — Settings. Signature watchlist alerts sits under Scanning.",
             "Settings opens on this list. This shot shows Appearance, Language, Scanning, Signature watchlist alerts, Named radios, Location and Maps, GNSS interference monitoring, Cell connection monitoring, and Trusted networks monitoring. "
             "Tracker monitoring is the next row. Drone monitoring is the row after that. "
             "This shot does not show those two. "
             "The Scanning line in this shot is High performance · Battery protection On. That protection starts off. "
             "Map, Known cameras, and Display location on map are on Location and Maps. "
             "Cell connection monitoring, GNSS interference monitoring, and Trusted networks monitoring say On in this shot. Each of those starts off. Privacy mode is on. "
-            "TAK / CoT, Logging, Signatures, Settings backup, Show Live tour, Diagnostics, and Check for an update are further down. "
+            "TAK / CoT, Logging, Automation, Signatures, Settings backup, Show Live tour, Diagnostics, and Check for an update are further down. "
             "This is not where you hide radios on the Live display, "
             "and not where you tap Debrief. Mute a noisy OUI or name with the per-rule switches "
             "on a signature. Hide a whole family on Filters. See §7.6, §8.",
         ),
         bullets([
-            "<b>Night mode</b> starts off. It turns the field display red on black so a dark sit stays dim. Text, loudness, Hunt, Extra attention, and the top-bar icons follow that, so green and red become shades of red. Read the words beside the icons. Phone brightness does not change. Restore defaults turns it off. Fig. 18, §5.1.",
+            "<b>Night mode</b> starts off. It turns the field display red on black so a dark sit stays dim. Text, loudness, Hunt, Extra attention, and the top-bar icons follow that, so green and red become shades of red. Read the words beside the icons. Phone brightness does not change. Restore defaults turns it off. Fig. 20, §5.1.",
+            "<b>Auto night mode</b> starts off. It turns Night mode on at dusk and off at dawn, from this phone's location. Until the phone has a location, it stays off. Dark theme does not drive it. While it is on, the Night mode switch shows that and cannot be changed. The saved Night mode choice stays. Phone brightness does not change. Restore defaults turns it off.",
             "<b>Keep screen on</b> starts on. The display stays awake while Fieldwatch is in front, so Samsung does not park Bluetooth. Turn it off when you pocket the phone.",
             "<b>Privacy mode</b> starts off. It hides the last three octets of each MAC on Live, radar, timeline, detail, Hunt, Named radios, and watchlist cards, shown as **:**:**. GPS on detail, and coordinates in Debrief, AI Export, and detail Share, show as “masked.” Raw advertisement bytes on the radio page, in Share as text, and in one-radio AI Export show as “masked,” and the byte count stays. Street names are left out of those reports. A Remote ID UAS id in those reports, including the path key under the map, is masked the same way. In a cell-connection warning on that sit report, the area and the cell id show as “masked.” The generation, the network, the country, and the operator stay. The dialog and the place page still show the numbers the phone filled. The vendor prefix stays. Logs, matching, Moving with you, and saved signatures still use the real address and position. The TAK / CoT feed pauses while Privacy mode is on, so full addresses and coordinates are not sent (§5.8).",
         ]),
         figure_wrap(
             "fig-settings-night.png",
-            "Fig. 18 — Appearance. Night mode is on.",
-            "Red on black so a dark sit stays dim. The top-bar icons follow the same red. Phone brightness does not change. Restore defaults turns it off.",
+            "Fig. 20 — Appearance. Auto night mode is on in this shot. Night mode is off, and that switch cannot be changed while Auto night mode is on.",
+            "Auto night mode turns the red display on at dusk and off at dawn, from this phone's location. It starts off. Keep screen on and Privacy mode are on this page. Phone brightness does not change.",
         ),
         P("Radios, watchlist, logging, and backup", "h3"),
         bullets([
@@ -2528,21 +2556,22 @@ def story():
             "<b>Advertised Wi-Fi name</b> — Under What to say. On by default. On a Wi-Fi alert, says the advertised name after the class, the signature, or both. A hidden or blank name is left out. A name that repeats the class or the signature is left out. Bluetooth is unchanged.",
             "<b>Hidden Wi-Fi name</b> — Under What to say. On by default. Says hidden when the Wi-Fi name is hidden. A name that can be said comes first, so the two switches do not both speak on one radio.",
             "<b>Custom alert announcement</b> — On Signature watchlist alerts, under What to say. One name for every radio of one signature that advertises one network name. Those words replace the signature in the announcement. Those words do not add the network name, or hidden. A different network name on that signature still says the signature. Class only keeps the words saved and does not say them. A name on one radio still comes first. The list stays on this phone and goes with Export settings. It does not change the catalog. §10.2.1.",
-            "<b>Tag detections with GPS</b> — On by default. Requests live GPS and network location updates while scanning, then stamps each hear (detail, Moving with you, Places, Debrief, log lat/lon). Last-known older than 30 s is ignored. Path stays 0 until a live fix. High-accuracy Location. Needed for Debrief distance/following, Filters → Moving with you, Places, and heard-here TAK pins. Advertised payload pins (Remote ID) do not need this. A Log export with tagging on contains operator coordinates.",
+            "<b>Tag detections with GPS</b> — On by default. Requests live GPS and network location updates while scanning, then stamps each hear (detail, Moving with you, Places, Debrief, log lat/lon). Last-known older than 30 s is ignored. Path stays 0 until a live fix. High-accuracy Location. Needed for Debrief distance/following, Filters → Moving with you, Places, and heard-here TAK pins. Advertised payload pins (Remote ID) do not need this. A Log export with tagging on contains this phone's coordinates.",
             "<b>Places</b> — On by default, under Tag detections with GPS. A tracker that keeps its address is listed on its page, in the sit report, and on Reports → Seen at more than one place when this phone hears it at two or more places in the last 7 days. That report does not need a sit. It draws a map of where this phone was, numbers each stop, and opens the radio when you tap it. Each radio keeps the latest 8 stops. A ninth confirmed stop drops the oldest. Hearing it many times at one stop is still one stop. A single jumped fix does not erase an older stop. A return after about 20 quiet minutes is listed on its page for a day. Times are when this phone heard it, with the date when the stop is not today. Each stop includes where this phone was. Online place names adds the street. A radio that changes its address is skipped. Ordinary Wi-Fi and Bluetooth stay off. A radio heard the whole way between stops stays with Moving with you and is left out of this list. No beep and no TAK marker. Not part of Export settings. Full write-up: §5.10.",
             "<b>GNSS interference monitoring</b> — Calibrate this phone once before the check will turn on. The result stays on this phone and is not part of Export settings. Full write-up: §5.9.",
             "<b>Cell connection monitoring</b> — Off until you turn Monitor the cell connection on. It learns the tower this phone is camped on while you are still at a place, then can warn on a later visit when that camp is new, or when a place that stayed on 4G or 5G drops to 2G or 3G. The first visit only learns. How long to learn starts at 3 days and can keep later visits quiet. None stops after that first visit. It does not see another phone, and it does not name a cause. Full write-up: §5.12.",
             "<b>Trusted networks monitoring</b> — Off until you turn Watch trusted networks on. Trust this network is on a Wi-Fi radio's page, next to Mine, and only for that exact name. A later sighting can alert when the security is weaker, the maker was not learned, or this phone is far from the places it usually hears that name. A hotspot that travels with you needs This network travels on that name. The phone does not join the network or ask for its password. Full write-up: §5.11.",
-            "<b>TAK / CoT feed</b> — Off by default. UDP Cursor-on-Target to ATAK / WinTAK / iTAK. Destination chips: This phone (127.0.0.1:10011), LAN multicast (239.2.3.1:6969), Custom. UDP only — a TAK server's TCP 8087 is not this feed. Heard-here pins sit at operator GPS at the loudest hear (closest approach) and are labeled (here). Advertised lat/lon (stock Remote ID) sit on the aircraft; sticky UAS ID keeps one moving marker; a decoded operator location is a second pin. The callsign says takeoff, the pilot, or a fixed point. Location heading and speed go in the ATAK track when present. Wi-Fi Remote ID (vendor IE FA:0B:BC) can pin the aircraft the same way as BLE FFFA on Android 11+. A radio that leaves keeps its name for How long a spot stays (1 hour unless you change it). This phone's marker still refreshes about every 2 minutes. Turning the feed off, or Privacy mode on, takes those radio spots off the map. Settings shows last send. What to send chips: Extra attention (on), Payload location (on), Watchlist (off), All signatures (off). Live list only starts off. On, only radios the current Filters are showing on the live list are sent, and each one still has to match What to send. This phone's marker, a GNSS warning, a flood note, and a trusted-network pin stay on their own switches. GNSS warnings is Off, While alerting, Red line, or Any hit. A GNSS hit also puts a pin or an ellipse on the map where this phone was. A short hit is a pin. A longer hit is an ellipse from the start to the last place it was heard, half as wide as it is long. How long that mark stays is 1 hour, 6 hours, 24 hours, or until deleted. BLE Flood warnings is Off or On and only adds a line to this phone's marker. A Wi-Fi beacon flood uses that same line. The Network warnings switch, for a trusted-network alert, is on this page. It stays dim until Watch trusted networks is on. The mark, the ellipse, and the hold are §5.8.13. BLE flood warnings are §5.8.12. Privacy mode pauses the feed. Full configuration: §5.8. Sit: §12.15.",
-            "<b>Online place names and maps</b> — On by default. One switch, on Location and Maps. Debrief, Places, and AI Export reverse-geocode GPS stamps (system geocoder). Reports → Path and Show map with live path load the map chosen on that same page (no Fieldwatch cloud). OpenStreetMap is the start. USGS Imagery and USGS Topo cover the United States and do not ask for a key. USGS Imagery Topo is not on the list. USGS retired that service. A phone that had it selected uses USGS Imagery. FAA VFR Sectional is a United States chart, does not ask for a key, and is not for navigation. A map marked Key covers the world. Paste the key from that account (§5.7.1). It stays on this phone and is left out of Export settings. Offline, no geocoder, or no tiles: Debrief and Places keep the coordinates, and the path stays the north-up plot. OpenStreetMap, the USGS maps, and FAA VFR Sectional show no error dialog. A map marked Key shows a popup when the key is missing, the service rejects it, or the map does not load. Privacy mode does not hide that map, and it masks coordinates and leaves streets off. Turn off to keep streets and map tiles out of reports, Places, Path, and the live band together. Generate buttons are on Reports (§5.6, §5.6.1). The live band is §5.3.4.",
-            "<b>Map, Known cameras, and Display location on map</b> — On Location and Maps. Map chooses the picture, under Online place names and maps. Under that list, Overlays can add USGS Shaded Relief and USGS Hydrography on top. Both cover the United States. Leave both off for the map alone. Known cameras is its own group. License plate reader cameras and Other sensors are separate downloads. Neither list comes with the app. How to load each one, update it later, and hear those marks along with radios this phone detects is §5.7.2. OpenStreetMap is the start and covers the world. The USGS maps are USGS Imagery and USGS Topo. Both cover the United States. USGS Imagery Topo is not on the list. USGS retired that service. A phone that had it selected uses USGS Imagery. FAA VFR Sectional is a United States chart and is not for navigation. A view that is too wide for that chart asks you to zoom in. Esri, MapTiler, Stadia, and Thunderforest cover the world, and those rows show Key. The key field appears only for a Key row. One key covers every style from that company. Export settings leaves it out. How to get a key and paste it: §5.7.1. Show map with live path, Reports → Path, and the path figure use that picture. Online place names and maps has to be on, or the page says to turn it on and the plot stays plain. The small line in the corner names the map. Corner readout is Off, GPS, or Grid. GPS or Grid shows where this phone is now on the lower left. Off leaves that corner empty. The saved path figure leaves that corner empty. Corner readout stays available when the map is off. §5.3.4, §5.6.1.",
+            "<b>TAK / CoT feed</b> — Off by default. UDP Cursor-on-Target to ATAK / WinTAK / iTAK. Destination chips: This phone (127.0.0.1:10011), LAN multicast (239.2.3.1:6969), Custom. UDP only — a TAK server's TCP 8087 is not this feed. Heard-here pins sit at this phone's GPS at the loudest hear (closest approach) and are labeled (here). Advertised lat/lon (stock Remote ID) sit on the aircraft; sticky UAS ID keeps one moving marker; a decoded operator location is a second pin. The callsign says takeoff, the pilot, or a fixed point. Location heading and speed go in the ATAK track when present. Wi-Fi Remote ID (vendor IE FA:0B:BC) can pin the aircraft the same way as BLE FFFA on Android 11+. A radio that leaves keeps its name for How long a spot stays (1 hour unless you change it). This phone's marker still refreshes about every 2 minutes. Turning the feed off, or Privacy mode on, takes those radio spots off the map. Settings shows last send. What to send chips: Extra attention (on), Payload location (on), Watchlist (off), All signatures (off). Live list only starts off. On, only radios the current Filters are showing on the live list are sent, and each one still has to match What to send. This phone's marker, a GNSS warning, a flood note, and a trusted-network pin stay on their own switches. GNSS warnings is Off, While alerting, Red line, or Any hit. A GNSS hit also puts a pin or an ellipse on the map where this phone was. A short hit is a pin. A longer hit is an ellipse from the start to the last place it was heard, half as wide as it is long. How long that mark stays is 1 hour, 6 hours, 24 hours, or until deleted. BLE Flood warnings is Off or On and only adds a line to this phone's marker. A Wi-Fi beacon flood uses that same line. The Network warnings switch, for a trusted-network alert, is on this page. It stays dim until Watch trusted networks is on. The mark, the ellipse, and the hold are §5.8.13. BLE flood warnings are §5.8.12. Privacy mode pauses the feed. Full configuration: §5.8. Sit: §12.15.",
+            "<b>Online place names and maps</b> — On by default. One switch, on Location and Maps. Debrief, Places, and AI Export reverse-geocode GPS stamps (system geocoder). Reports → Path and Show map with live path load the map chosen on that same page (no Fieldwatch cloud). OpenStreetMap is the start. USGS Imagery and USGS Topo cover the United States and do not ask for a key. USGS Imagery Topo is not on the list. USGS retired that service. A phone that had it selected uses USGS Imagery. FAA VFR Sectional is a United States chart, does not ask for a key, and is not for navigation. A map marked Key covers the world. Paste the key from that account (§5.7.1). It stays on this phone and is left out of Export settings. Offline, no geocoder, or no tiles: Debrief and Places keep the coordinates, and the path stays the north-up plot. With the switch on, a map file chosen on that page draws with no connection, on the live path, Hunt, Reports → Path, the path figures, the cell place map, and the places map. How to load one is §5.7.2. Where the file has no picture, the path still draws. A file that will not load says why. A missing file asks you to load it again and leaves a plain trace. OpenStreetMap, the USGS maps, and FAA VFR Sectional show no error dialog. A map marked Key shows a popup when the key is missing, the service rejects it, or the map does not load. Privacy mode does not hide that map, and it masks coordinates and leaves streets off. Turn off to keep streets and every map out of reports, Places, Path, and the live band together, including a loaded file. The path still draws. The Map list stays available. Generate buttons are on Reports (§5.6, §5.6.1). The live band is §5.3.4.",
+            "<b>Map, Known cameras, and Display location on map</b> — On Location and Maps. Map chooses the picture, under Online place names and maps. Under that list, Overlays can add USGS Shaded Relief and USGS Hydrography on top. Both cover the United States. Leave both off for the map alone. Known cameras is its own group. License plate reader cameras and Other sensors are separate downloads. Neither list comes with the app. How to load each one, update it later, and hear those marks along with radios this phone detects is §5.7.3. OpenStreetMap is the start and covers the world. The USGS maps are USGS Imagery and USGS Topo. Both cover the United States. USGS Imagery Topo is not on the list. USGS retired that service. A phone that had it selected uses USGS Imagery. FAA VFR Sectional is a United States chart and is not for navigation. A view that is too wide for that chart asks you to zoom in. Esri, MapTiler, Stadia, and Thunderforest cover the world, and those rows show Key. The key field appears only for a Key row. One key covers every style from that company. Export settings leaves it out. How to get a key and paste it: §5.7.1. Show map with live path, Reports → Path, and the path figure use that picture. Online place names and maps has to be on for an online map, or the page says to turn it on and the plot stays plain. Upload your own map sits under that list. A loaded file is a row in Map, selected the first time it loads, and the check there only chooses it. Remove is the button on the file's own row. How to load one, what the file has to be, and what a failed load says are §5.7.2. Nothing is loaded until you pick a file. The small line in the corner names the map. Corner readout is Off, GPS, or Grid. GPS or Grid shows where this phone is now on the lower left. Off leaves that corner empty. The saved path figure leaves that corner empty. Corner readout stays available when the map is off. §5.3.4, §5.6.1.",
             "<b>Logging</b> — Write to disk, rotate size, Stale after slider (when a radio is marked gone). The rotating file is JSON lines. Format (CSV, JSON lines, GPX, KML, WiGLE), radios (Both / Wi-Fi / BLE), Share, Save, the line and disk counts, and Reset / clear log are on Reports → Log Export.",
+            "<b>Automation</b> — After Logging. The list row says Other apps On or Off, then Send alerts On or Off. Let other apps control Fieldwatch stays off until you turn it on. With it on, another app can close the screen, start and stop a scan or a sit, ask if a scan is running, ask which watched signatures are here, and save a sit or the log. Save the sit when it ends writes the finished sit in the format last used on Sit export, both radios, into the automation folder. An open sit and the last 15 minutes stay out. Start the scan when the phone starts begins a scan in the background after the phone is unlocked. The screen stays closed, and the scanning notification comes up. Those two switches stay off until you turn them on. A settings pack can turn those two on. Let other apps control Fieldwatch stays as it is on this phone. Send alerts to an app sends one alert to an app you name on this phone. It stays off until you turn it on. Full write-up: §5.14.",
             "<b>Allow background usage</b> — Switch. Opens Fieldwatch's Battery page; turn on Allow background usage so Android may run the scan when Fieldwatch is not in front. Follows that Android setting. Not Keep screen on.",
             "<b>Unrestricted battery</b> — Switch. Opens the Battery page. Select Unrestricted (not Optimized). Some phones (Samsung among them) do not open onto that choice — tap Allow background usage (the words, not the switch) to click through and select Unrestricted. Fieldwatch follows that grant when you return. It tells the phone not to freeze Fieldwatch. Scan intensity is unchanged: Battery saver still waits about 55 seconds, and the Wi-Fi and Bluetooth icons still turn yellow. §10.3.",
             "<b>Signatures — export / import</b> — Export signatures shares the whole catalog (stock plus any you added or edited, including Decode fields). Save signatures to SD card / storage… writes the same file through the system picker. Import signatures… reads a pack from another Fieldwatch. Same id or the same match rules are skipped, so importing twice does not clone the catalog. Extra rules on a stock row (for example a glob you added to Govee) merge onto the local row; a missing Decode fields map on that stock id is filled from the pack. A new name that already exists is imported as “Name (imported)”. Watchlist, filters, settings, logs, and GPS are not in the pack. A settings pack is a different file — use Import settings. Done shows an OK dialog. An error shows OK. A class, a rule, or a radio this version does not know also offers Update now, and the catalog on the phone stays. The file is <font face='Courier'>fieldwatch-signatures-YYYYMMDD.rsi</font>. The body is JSON. Import signatures still opens an older <font face='Courier'>.json</font> export. §5.13.",
             "<b>Update stock catalog from GitHub</b> — Needs internet. Pulls <font face='Courier'>dist/fieldwatch-signatures.rsi</font> from the Fieldwatch GitHub. Phones on 1.1.12 through 1.1.44 still read <font face='Courier'>dist/fieldwatch-signatures-v2.json</font>. 1.1.11 still reads <font face='Courier'>dist/fieldwatch-signatures.json</font>. Replaces stock rows, including Extra attention text. Bookmarks, Settings, muted stock rows, extra rules you added on a stock id, and signatures you added stay. Dialogs name why it failed: no internet, the phone could not reach GitHub, the connection was not trusted, GitHub did not send the catalog and the code when there is one, an empty catalog, a catalog that could not be read, or a catalog that could not be saved. The catalog already on the phone stays. The other dialogs are already on the latest catalog, and catalog updated. If a field map uses a decode source this version does not know, the signature still imports and a second dialog (Signature decoding skipped) asks you to install a newer Fieldwatch. If the file names a signature class, a match rule, or a radio this version does not know, the update stops. That dialog says to update Fieldwatch first. Update now checks for an app update. Import signatures and Import settings show the same dialog. The catalog already on the phone stays. Offline: Import signatures from a file. A new APK still applies default watches; this button does not. Settings footer shows Catalog N under the app version. What that shared file is, for you and for another app, is §5.13.",
-            "<b>Restore default signatures &amp; presets</b> — Rewrites the catalog (stock rows, class colors, and stock Decode fields maps), stock bookmarks (Extra attention plus Drone-class), the full stock filter-chip set (including chips you long-press deleted), named radios, names for a signature and a network name, and the default Settings switches (Keep screen on, Tag detections with GPS, Online place names, Maps back to OpenStreetMap with Overlays and Known cameras off, Voice on with Class + signature, Jump on, TAK / CoT off, Night mode off, Cell connection monitoring off). Saved map keys stay on the phone. Places learned on Cell connection monitoring stay. This wipes custom signatures and any chips you saved. Export signatures and Export settings first if you want a backup. It is not an undo for a single rule. To drop one preset chip, long-press it on Filters. There is no second factory-settings button; this is the stock rewrite.",
-            "<b>Settings backup — export / import</b> — Fieldwatch-only backup for a factory reset or a new phone. Export settings shares a JSON pack; Save settings to SD card / storage… writes the same file through the system picker. Import settings… replaces Settings switches, the current filter, filter presets, named radios, names for a signature and a network name, and signature watches on this phone. The catalog stays (that is Export / Import signatures). Logs, GPS, already-seen for New detections only, a map key, and the places learned on Cell connection monitoring stay out of the pack. The six switches on that page are settings, so they are in the pack. The language choice and an imported language file stay out of the pack too. The first-run disclaimer is not overwritten, so scanning does not stop. If the file would turn the TAK / CoT feed on or change its destination, Fieldwatch asks before it imports. A file that leaves the feed and the destination as they are imports with no extra step. Importing twice is the same as once. Picking a signature pack by mistake tells you to use Import signatures. Done and error both show an OK dialog. The file is <font face='Courier'>fieldwatch-settings-YYYYMMDD.json</font>. Not a Spectre config import.",
+            "<b>Restore default signatures &amp; presets</b> — Rewrites the catalog (stock rows, class colors, and stock Decode fields maps), stock bookmarks (Extra attention plus Drone-class), the full stock filter-chip set (including chips you long-press deleted), named radios, names for a signature and a network name, and the default Settings switches (Keep screen on, Tag detections with GPS, Online place names, Maps back to OpenStreetMap with Overlays and Known cameras off, Voice on with Class + signature, Jump on, TAK / CoT off, Night mode off, Auto night mode off, Cell connection monitoring off, Automation switches off). Saved map keys stay on the phone. Places learned on Cell connection monitoring stay. This wipes custom signatures and any chips you saved. Export signatures and Export settings first if you want a backup. It is not an undo for a single rule. To drop one preset chip, long-press it on Filters. There is no second factory-settings button; this is the stock rewrite.",
+            "<b>Settings backup — export / import</b> — Fieldwatch-only backup for a factory reset or a new phone. Export settings shares a JSON pack; Save settings to SD card / storage… writes the same file through the system picker. Import settings… replaces Settings switches, the current filter, filter presets, named radios, names for a signature and a network name, and signature watches on this phone. The catalog stays (that is Export / Import signatures). Logs, GPS, already-seen for New detections only, a map key, and the places learned on Cell connection monitoring stay out of the pack. The six switches on that page are settings, so they are in the pack. Save the sit when it ends and Start the scan when the phone starts travel with the pack. Let other apps control Fieldwatch stays as it is on this phone. Send alerts to an app, the app package, the token, Radio address, and This phone's position stay as they are on this phone. The warning choices under Send alerts, and Signal strength, travel with the pack. Sensitivity on Tracker monitoring travels with the pack. The language choice and an imported language file stay out of the pack too. The first-run disclaimer is not overwritten, so scanning does not stop. If the file would turn the TAK / CoT feed on or change its destination, Fieldwatch asks before it imports. A file that leaves the feed and the destination as they are imports with no extra step. Importing twice is the same as once. Picking a signature pack by mistake tells you to use Import signatures. Done and error both show an OK dialog. The file is <font face='Courier'>fieldwatch-settings-YYYYMMDD.json</font>. Not a Spectre config import.",
             "<b>Show Live tour</b> — Shows the Live tour again. It points at the sliders for how Live looks. Open it opens Display and ends the tour. Skip closes it. The same card runs once, on the first Live screen, after the license on a new install. An upgrade to this version shows it once as well.",
             "<b>Diagnostics</b> — Under Show Live tour. Shows whether scanning is running, and the state of Wi-Fi, Bluetooth, Location, and GPS. What to check names anything that is off and needs to be on: Location, the location permission, Wi-Fi or Bluetooth, a refused scan, or a filter hiding the list. It does not tell you to flip Wi-Fi scanning or Bluetooth scanning while that radio is already on. Faster Wi-Fi scans, background use, unrestricted battery, and a GPS fix are not required while Fieldwatch is open. The page also lists the phone maker and model, Android version and build fingerprint, catalog, Wi-Fi and Bluetooth on or off, how old the last Wi-Fi scan is, whether BLE is running, BLE results in the last minute, Faster Wi-Fi AP scans, Allow background usage, Unrestricted battery, system Location, location permission, and how old the GPS fix is. It refreshes about once a second. Copy puts the same lines, including What to check, on the clipboard. No network names, no addresses, and no GPS coordinates. An empty Live list adds “Settings → Diagnostics” when a scan is blocked (Location off, permission missing, or neither radio is delivering). When Location is off, Live also shows a banner. Turn on opens the phone's Location screen when that screen exists. A filter that hides the list is not a blocked scan. A quiet minute with BLE still running is not a failure. The page also lists the registered cell, the generation when this phone is camped, which of Network, Area, or Cell were empty, how many neighbor cells were counted, and whether a second SIM is registered. A second SIM the phone did not answer says not returned. That line is not proof of one SIM. No network code is printed. Those cell lines are listed even when Cell connection monitoring is off. §5.12.",
             "<b>Collection</b> — Diagnostics lists recent stretches when Bluetooth or Wi-Fi was not collecting, and Copy includes them. The timeline and the sit report add the same section, with the clock time in UTC. A planned rest between Bluetooth scans, and the normal pause between Wi-Fi scans, stay in the collecting time. Waiting on Android is a scan the phone refused. Location off, the location permission off, the radio off, battery protection, and Fieldwatch stopped are named. A stretch after the app was closed, with no saved line, is unknown. It is not filled in as collecting. If both radios were collecting the whole window, that section stays off. A radio that was not heard during a collecting stretch was not observed. The report does not say it was absent. The collecting time is the part of the window with a record of collection. Unknown time is left out of that count. When the GNSS check or Tag detections with GPS is on, a missing fix is noted. With both off, no fix is not a receiver failure. Sit export can write Collection — JSON lines beside the other sit files. That file has no address and no coordinates. §5.6.2.",
@@ -2574,7 +2603,7 @@ def story():
         P("<b>Paste it on this phone.</b>", "body_left"),
         numbered([
             "Settings → Location and Maps.",
-            "Turn on Online place names and maps. With that switch off, Map stays closed and the plot stays plain.",
+            "Turn on Online place names and maps. The key field stays hidden while that switch is off, or while a map file is chosen. The plot stays plain until an online map can load.",
             "Open Map.",
             "Tap a row marked Key. Map key appears under the list. OpenStreetMap, the USGS rows, and FAA VFR Sectional do not show that field.",
             "Paste the key. Tap Done on the keyboard, or leave the field. Fieldwatch stores it then.",
@@ -2588,9 +2617,95 @@ def story():
             "A missing key, a key the service rejects, or a map that does not load opens one popup. "
             "OpenStreetMap, the USGS maps, and FAA VFR Sectional stay quiet when a picture is missing. "
             "Restore defaults sets Map back to OpenStreetMap and leaves the keys you saved. "
-            "Fig. 17 is the Settings list. The Map list and the key field are on Location and Maps."
+            "Fig. 19 is the Settings list. The Map list and the key field are on Location and Maps."
         ),
-        P("5.7.2 Known cameras and detectors", "h3"),
+        P("5.7.2 Load your own map", "h3"),
+        figure_wrap(
+            "fig-map-file.png",
+            "Fig. 21 — Upload your own map, under the Map list on Location and Maps.",
+            "The Map list still picks an online map. Under that list, Upload your own map is where a file you made is kept. "
+            "Load map file copies one onto this phone. Remove deletes only Fieldwatch's copy. "
+            "Rows are flipped stays off until the picture sits in the wrong place.",
+        ),
+        P(
+            "Settings → Location and Maps can use a map file you already have. "
+            "Make it before you go. Fieldwatch does not download a map area. "
+            "A file made from USGS maps in QGIS is the usual way. "
+            "It has to be a raster map: PNG, JPEG, or WebP pictures in an MBTiles file. "
+            "A vector file is refused. Do not build the file from OpenStreetMap tiles. "
+            "The online OpenStreetMap choice is still the map Fieldwatch loads itself."
+        ),
+        P(
+            "<b>Where it sits.</b> Map is the list of online maps. Under that list, the line says <b>Upload your own map</b>. "
+            "Load map file opens the phone's file picker. Fieldwatch copies the file onto this phone, so the original can move. "
+            "No extra storage permission is needed. While it copies, the phone says Copying the map file. "
+            "Cancel stops the copy, and nothing is saved. A large file shows a progress bar."
+        ),
+        P(
+            "The first time a file loads, that file is the map. It stays in the Map list after you pick another map. "
+            "The check in that list chooses which map shows. It does not remove a file. "
+            "Under Upload your own map, each file is named again, with the zoom range and the size. "
+            "<b>Remove</b> is the button on that row. Fieldwatch asks before it deletes its copy. "
+            "The question is Remove this map file from Fieldwatch? The file you loaded it from is not touched. "
+            "Removing the map that is showing returns you to the online map you had picked. Removing another file leaves the one that is showing."
+        ),
+        P(
+            "<b>One switch for every map.</b> Online place names and maps has to be on, or no map draws. "
+            "That includes a file you already loaded. The path still draws. "
+            "Turning the switch back on shows the map that was already selected. The file stays chosen. "
+            "Street names in Debrief, Places, and AI Export use that same switch. "
+            "While the switch is off, the page says Turn on Online place names and maps to load a map. The Map list stays usable."
+        ),
+        P(
+            "While a file is the map and the switch is on, Show live path, Hunt, Reports → Path, "
+            "the Debrief and Compare path figures, the cell place map, and the places map draw from that file. "
+            "No picture is downloaded for that map, even when the phone is online. "
+            "Known cameras, radios, and the path draw the same way they do on an online map. "
+            "Shaded relief and hydrography do not draw on a file. Those switches cannot be changed while a file is the map, or while the switch is off. The choice you saved stays. "
+            "They draw again when an online map is showing and the switch is on. "
+            "The cell place map and the places map stay off in Privacy mode, and they stay off while the switch is off. "
+            "Show live path, Hunt, and Reports → Path still show the file in Privacy mode. Coordinates and street names stay masked."
+        ),
+        P(
+            "The lower right names the file. When the file includes a credit line, that line is used instead, including on a printed path. "
+            "Outside the area the file covers, the line stays and a small note at the bottom of the map says "
+            "<b>No offline map here. The path still draws.</b> "
+            "That note sits above the grid and the copyright. "
+            "A closer view can use a wider picture from the file, up to two steps. Closer than that is the same note. "
+            "With the switch off, that note stays off and the path is the line alone."
+        ),
+        P(
+            "<b>Rows are flipped</b> starts off, on each file. Turn it on when the map sits in the wrong place. "
+            "The note under the switch says the same thing."
+        ),
+        P("<b>When a file will not load.</b> A popup says why, and the map you already had stays. Nothing from that try is kept. The title is Map file was not loaded.", "body_left"),
+        bullets([
+            "This is not a map file Fieldwatch can read.",
+            "This file holds vector tiles. Fieldwatch needs a raster map file (PNG, JPEG, or WebP tiles).",
+            "This map file uses a format Fieldwatch cannot draw.",
+            "This map file is not a plain tile table. Fieldwatch cannot use it.",
+            "This map file has no tiles.",
+            "Fieldwatch could not open this map file.",
+            "Not enough storage to copy this map file.",
+            "The copy did not finish. Nothing was saved.",
+        ]),
+        P(
+            "A file that was on this phone and is gone opens <b>Map file is not on this phone</b>, and says Load the map file again. The path stays a plain line until you do. "
+            "Export settings remembers which map you chose. It does not include the file. On a phone that does not have that copy, the same note asks you to load it again. "
+            "Restore defaults returns Map to OpenStreetMap. The files you loaded stay, and you can pick one from the list. "
+            "Clear saved maps deletes pictures the online maps downloaded. It does not remove a file you loaded."
+        ),
+        P("<b>Load one.</b>", "body_left"),
+        numbered([
+            "Make the file before you go. Use a raster MBTiles file of PNG, JPEG, or WebP pictures. USGS maps in QGIS are one way. Do not pack OpenStreetMap tiles into a file.",
+            "Settings → Location and Maps. Turn on Online place names and maps.",
+            "Under Upload your own map, tap Load map file and pick the file.",
+            "Wait for the copy. That file is selected. Open Show map with live path, Hunt, or Reports → Path.",
+            "To use an online map again, open Map and tap that row. The file stays in the list.",
+            "To use the file again, tap its name in that same list.",
+            "To delete Fieldwatch's copy, tap Remove on the file's row and confirm. The original file is not touched.",
+        ]),
+        P("5.7.3 Known cameras and detectors", "h3"),
         callout(
             "A downloaded list, not a radio this phone heard",
             "These marks are published places. Fieldwatch did not hear them on the air. "
@@ -2609,7 +2724,7 @@ def story():
         P(
             "<b>Overlays are the picture.</b> On Location and Maps, under Map, Overlays can add USGS Shaded Relief and USGS Hydrography on top of the map you picked. "
             "Both cover the United States. Leave both off for the map alone. With an overlay on, the map credit and each overlay credit are separate lines on the right. "
-            "Overlays are not cameras, and they are not these two lists.",
+            "Overlays are not cameras, and they are not these two lists. They do not draw on a map file you loaded. Those switches cannot be changed while a file is the map, or while Online place names and maps is off. The choice you saved stays.",
             "body_left",
         ),
         P(
@@ -2633,7 +2748,7 @@ def story():
         ),
         figure_wrap(
             "fig-layers.png",
-            "Fig. 19 — Location and Maps. Known cameras and Voice Alerts.",
+            "Fig. 22 — Location and Maps. Known cameras and Voice Alerts.",
             "Settings → Location and Maps, scrolled to Known cameras. "
             "Each list has its own switch, a Saved date, and Update. "
             "Voice Alerts sits under each list. The list switches are on in this shot, and Alert for plate readers is on. They start off. "
@@ -2646,7 +2761,7 @@ def story():
             "Turn on Online place names and maps if you want streets under the marks.",
             "Under Known cameras, turn on License plate reader cameras.",
             "The phone asks before it downloads. The title is Download license plate readers. The body says it is the United States list, about 37 MB, that you can update it later, and that it stays on this phone.",
-            "Tap Download. The row shows Downloading, then Processing. When it finishes, the switch is on and the row says Saved with the date.",
+            "Tap Download. The row shows Downloading, then Processing. When it finishes, the switch is on and the row says Saved with the date. When the file has a newest map edit, the row names that date too. A list saved more than 30 days ago says how many days old it is.",
             "No connection: the phone says this download needs a connection, and the switch stays off.",
             "If that first download fails, the phone says why, and the switch stays off. Nothing is saved.",
         ]),
@@ -2662,7 +2777,7 @@ def story():
             "If the published file has not changed, the row says this layer is already up to date. "
             "If it has changed, the phone asks before it downloads. Downloading and Processing run again, and the row shows the new Saved date. "
             "If that download fails, the phone says why and that the saved copy is unchanged. The marks you already have stay. "
-            "An older plate-reader file that holds only Flock cameras asks you to update so the list includes every plate reader. "
+            "An older plate-reader file that holds only Flock cameras asks you to update so the list includes every plate reader. A saved list from before these details asks you to update so the card can show when each camera was last edited. "
             "Turning a layer off hides its marks. The file stays. Turning it back on does not download again. "
             "Clear saved maps deletes map pictures. It does not delete these lists. "
             "Restore defaults turns the layer switches off. The files stay. Turn a switch on again and the marks come back without a new download.",
@@ -2673,8 +2788,12 @@ def story():
             "A group of one kind keeps that color. Far enough out, a crowd can show as a count instead. Night mode leaves these colors alone. "
             "You see the marks on Show map with live path, on Hunt under the heat once that walk is on a map, and on Reports → Path. While Hunt says No GPS yet, the marks stay off. "
             "On the path page, the printed path, and Show map with live path the marks are larger, with a light ring, so they stay readable on top of the blue line. Alert dots on Show map with live path sit on that line the same way. Hunt keeps the smaller marks. "
-            "On Show map with live path and on Reports → Path, tap a mark and a small card names the kind, the company when the list has one, and the facing when one is stored. Cameras on the same spot are listed together. A number is several of that kind. A line runs from the mark to the card. Tap the mark again to close the card. Hunt draws the marks and does not open that card. "
-            "<b>Hide the marks in the picture.</b> Those two maps have a camera button. On Show map with live path it sits under the facing button. On Reports → Path it sits in that corner by itself. The button appears when a list is on the phone and its switch is on. Tap it to leave the marks off the picture, and tap again to put them back. A filled lens is on. A dim camera is off. The choice is saved. Hunt has no button. The list under Path, the sit report, and the printed path still follow the layer switches. Turning a layer off in Settings removes that list's marks, and the button goes away when neither list is on. "
+            "On Show map with live path and on Reports → Path, tap a mark and a small card names the kind, the company when the list has one, and the facing when one is stored. A single camera also names when it was last edited on the map, who runs it, how it is mounted, and what it watches, when the list has those, and a plain note when it has not been edited or checked in over 2 years. A number does not. Cameras on the same spot are listed together. A number is several of that kind. A line runs from the mark to the card. Tap the mark again to close the card. Hunt draws the marks and does not open that card. "
+            "<b>Hide the marks in the picture.</b> Reports → Path has a camera button in that corner when a list is on the phone and its switch is on. "
+            "Show map with live path uses three lines under the facing button. A short bar sits on the left of those lines while they are closed, and on the right while they are open. "
+            "The lines open the camera marks, known-camera alerts, and alert sound. With no list loaded, or with both of those switches off, the lines stay off and only the alert-sound button shows. "
+            "Tap the marks choice to leave the marks off the picture, and tap again to put them back. A filled lens is on. A dim camera is off. The choice is saved. Hunt has no button. "
+            "The list under Path, the sit report, and the printed path still follow the layer switches. Turning a layer off in Settings removes that list's marks, and the button goes away when neither list is on. "
             "The path in a Debrief draws the cameras that report counts. A layer that is off stays off that picture. Compare does not add this camera list to the second sit.",
             "body_left",
         ),
@@ -2834,7 +2953,7 @@ def story():
         ),
         numbered([
             "<b>Advertised payload.</b> If this radio has a sticky <font face='Courier'>latitude</font> + <font face='Courier'>longitude</font> (stock Remote ID Decode fields on BLE FFFA or Wi-Fi FA:0B:BC, or any custom map with those ids), that pair is the pin. GPS tagging can be off. BLE and Wi-Fi Remote ID use this path.",
-            "<b>Operator GPS (heard here).</b> Otherwise a tagged hear on this radio. The TAK pin holds the loudest RSSI so far (closest approach), not the last hear. Settings → Tag detections with GPS must be on, and there must be a live fix (last-known older than 30 s is ignored, same as the log). GPS tagging off and no payload → nothing is sent for that radio.",
+            "<b>This phone's GPS (heard here).</b> Otherwise a tagged hear on this radio. The TAK pin holds the loudest RSSI so far (closest approach), not the last hear. Settings → Tag detections with GPS must be on, and there must be a live fix (last-known older than 30 s is ignored, same as the log). GPS tagging off and no payload → nothing is sent for that radio.",
         ]),
         callout(
             "Heard-here is still this phone",
@@ -3115,7 +3234,7 @@ def story():
             "<b>callsign</b> — Named radio label if that MAC is named; else advertised Self ID / UAS ID; else an Extra attention signature name; else the first matching signature; else the advertised name; else the MAC tail. Heard-here callsigns end in (here). After the radio leaves, that same callsign stays for How long a spot stays. §5.8.7. This phone's marker uses the TAK callsign. Blank is Fieldwatch- plus the tag, such as Fieldwatch-AB23. A name you type is used instead, and that name is copied with settings. The tag is not.",
             "<b>point</b> — lat/lon as above. <font face='Courier'>hae</font> is the aircraft altitude on the aircraft pin, and the operator altitude on the operator pin, when the message sent one. Unknown stays the CoT unknown (9999999). ce/le are unknown.",
             "<b>track</b> — advertised aircraft only. <font face='Courier'>course</font> is heading degrees, <font face='Courier'>speed</font> is m/s, when Location had them. The operator pin and heard-here pins omit track. Omitted if neither course nor speed.",
-            "<b>remarks</b> — A short card (newlines) when you inspect the marker: callsign, Wi-Fi or BLE, full MAC, RSSI dBm, Wi-Fi channel when known, advertised position / heard here (operator GPS) / takeoff position, operator (pilot) position, fixed operator position, or operator position, UAS ID, advertised name if it is not already the callsign, up to three signature names, Extra attention text. A pin that belongs to this phone, a MAC rather than a shared Remote ID, adds a line: via, then this phone's callsign. The shared aircraft card does not, so it does not flip between phones. Cap about 800 characters. Map label is still the 32-character callsign. Privacy mode pauses the feed, so remarks are not sent while it is on.",
+            "<b>remarks</b> — A short card (newlines) when you inspect the marker: callsign, Wi-Fi or BLE, full MAC, RSSI dBm, Wi-Fi channel when known, advertised position / heard here (this phone's GPS) / takeoff position, operator (pilot) position, fixed operator position, or operator position, UAS ID, advertised name if it is not already the callsign, up to three signature names, Extra attention text. A pin that belongs to this phone, a MAC rather than a shared Remote ID, adds a line: via, then this phone's callsign. The shared aircraft card does not, so it does not flip between phones. Cap about 800 characters. Map label is still the 32-character callsign. Privacy mode pauses the feed, so remarks are not sent while it is on.",
             "<b>how</b> — <font face='Courier'>m-g</font> (machine / GPS). Time/start/stale are UTC.",
             "<b>GNSS mark</b> — Separate from the radios and from this phone's Cyan marker. Callsign Possible GNSS interference, group Magenta. A short hit is a pin (<font face='Courier'>b-m-p-s-m</font>) at the start. A longer hit is one ellipse (<font face='Courier'>u-d-c-e</font>). §5.8.13.",
         ]),
@@ -3138,7 +3257,7 @@ def story():
         bullets([
             "Remote ID works on BLE FFFA and on Wi-Fi AP beacons with vendor IE FA:0B:BC type 0x0D (Android 11+). Same Decode fields and TAK pin. Stock Android does not give Wi-Fi Neighbor Awareness Networking / stuffed beacons reliably — NAN still misses. A Wi-Fi-only drone on Android 10 will not label. A Wi-Fi beacon with Location still pins the aircraft when BLE FFFA is quiet.",
             "Android's Wi-Fi scan limit. A hover or slow pass is more likely than a fast fly-by.",
-            "No bearing, and no range. Heard-here is the loudest operator GPS while that radio was in earshot, not a bearing. Advertised position is whatever the gadget encoded, including a bad GPS on the aircraft.",
+            "No bearing, and no range. Heard-here is the loudest GPS fix on this phone while that radio was in earshot. It is not a bearing. Advertised position is whatever the gadget encoded, including a bad GPS on the aircraft.",
             "No pairing, no GATT, no encrypted ads. If lat/lon only exist after a connect, Fieldwatch will never pin them.",
             "A randomized BLE MAC is a new uid when it rotates, unless a sticky UAS ID is already on that radio (Remote ID Basic ID). Phones and bag tags do not get that id.",
             "All signatures in a plaza will load ATAK with café APs and headphones. That is the chip working. Turn it off.",
@@ -3240,11 +3359,11 @@ def story():
         P("5.8.15 What ATAK shows", "h3"),
         figure(
             "fig-atak-gnss.png",
-            "Fig. 20 — A GNSS mark on ATAK. The ellipse is the hit. Cyan is this phone.",
+            "Fig. 23 — A GNSS mark on ATAK. The ellipse is the hit. Cyan is this phone.",
             6.9 * inch,
         ),
         P(
-            "The mark is Magenta, so you can tell it from the other Fieldwatch icons (Fig. 20). "
+            "The mark is Magenta, so you can tell it from the other Fieldwatch icons (Fig. 23). "
             "The moving phone is Cyan. An operator pin is Orange. An advertised aircraft is Yellow. Extra attention heard here is Maroon."
         ),
         table(
@@ -3430,7 +3549,7 @@ def story():
         P("5.9.1 Calibrate this phone", "h3"),
         figure_wrap(
             "fig-settings-gnss.png",
-            "Fig. 21 — GNSS interference monitoring, after calibration. This phone graded Good.",
+            "Fig. 24 — GNSS interference monitoring, after calibration. This phone graded Good.",
             "Stand where the sky is open. A roof, a router, or a radio next to the phone can spoil the minute. "
             "Tap <b>Calibrate this phone</b>. The line counts down. "
             "Stop calibration leaves the last result unchanged. "
@@ -3459,10 +3578,10 @@ def story():
         ),
         figure_wrap(
             "fig-settings-gnss-levels.png",
-            "Fig. 22 — Sensitivity and Warning level. Each is Low, Medium, or High.",
+            "Fig. 25 — Sensitivity and Warning level. Each is Low, Medium, or High.",
             "<b>Warn when the signal holds</b> looks for gain falling while the signal holds or rises, plus a clock or a position that does not match the network. "
             "A careful false signal can still get past these checks. A wrong position can also be a side effect of interference. "
-            "The switch is on in Fig. 22. It starts off. "
+            "The switch is on in Fig. 25. It starts off. "
             "<b>Beep</b> is the same pip as a watchlist hit, on the media volume. The popup and the red line still show if Beep is off. "
             "<b>Voice</b> says possible GPS interference, or possible GPS spoofing. "
             "When an app on this phone is generating the location, it says that too. "
@@ -3472,7 +3591,7 @@ def story():
         ),
         P(
             "<b>Record raw GNSS during interference</b> is off until you turn it on, and it stays dimmed until the check is on. "
-            "Fig. 23 shows it on. "
+            "Fig. 26 shows it on. "
             "It saves this phone's raw GPS measurements from about a minute before a hit until 30 seconds after the hit ends. "
             "<b>Share last recording</b> is on this same page. The file stays on this phone until you share it. "
             "Privacy mode does not record. Older recordings are removed when the saved files pass about 20 MB. "
@@ -3480,9 +3599,9 @@ def story():
         ),
         figure_wrap(
             "fig-settings-gnss-more.png",
-            "Fig. 23 — Keep the GPS receiver awake, Count satellites fading together, and Gain reads backwards.",
+            "Fig. 26 — Keep the GPS receiver awake, Count satellites fading together, and Gain reads backwards.",
             "<b>Keep the GPS receiver awake</b> uses more battery. Android 12 and newer. Older phones ignore it. "
-            "It is on in Fig. 23. It starts off. "
+            "It is on in Fig. 26. It starts off. "
             "<b>Count satellites fading together</b> watches for satellites fading at the same time. A hand, a pocket, or getting in a car can do that. Leave it off unless you are testing it. "
             "<b>Gain reads backwards</b> is for a few phones that report gain backwards. Turn it on only if a Wi-Fi router makes the AGC number in Diagnostics go up.",
         ),
@@ -3536,7 +3655,7 @@ def story():
         P("5.9.4 What a hit looks like", "h3"),
         figure_wrap(
             "fig-gnss-dialog.png",
-            "Fig. 24 — Possible GPS interference. OK closes it. The red line stays.",
+            "Fig. 27 — Possible GPS interference. OK closes it. The red line stays.",
             "The dialog title is <b>Possible GPS interference</b>, with Low, Medium, or High. "
             "If Warn when the signal holds is on and that pattern hits as well, the dialog title is "
             "<b>Possible GPS interference and spoofing</b>. "
@@ -3549,7 +3668,7 @@ def story():
         ),
         figure_wrap(
             "fig-gnss-live.png",
-            "Fig. 25 — After OK, the red line stays. This is not the flood line.",
+            "Fig. 28 — After OK, the red line stays. This is not the flood line.",
             "Dismiss the dialog and the red line stays across the top of Live: "
             "<b>Possible GNSS interference</b>, then the level. "
             "It stays until the condition ends. "
@@ -3643,7 +3762,7 @@ def story():
             "The name is the advertised name, or the type when the radio has no name, the same choice as Name + type on the live list. A name you saved on Named radios is used instead. "
             "Tap a radio to open it, including one that has already left Live. "
             "A radio you can hear now opens the full page. One that has left says it is not on the air, and still shows the name saved when it was heard and the places. "
-            "Privacy mode hides the map and the coordinates. The picture needs Online place names and maps. "
+            "Privacy mode hides the map and the coordinates. The picture needs Online place names and maps on. A loaded file draws only while that switch is on. "
             "Places off shows a short note and does not add stops.",
             "body_left",
         ),
@@ -3665,14 +3784,25 @@ def story():
         ),
         P(
             "<b>Tracker monitoring.</b> Settings has a page named Tracker monitoring, after Trusted networks monitoring. "
+            "Sensitivity is the first choice on that page: Low, Standard, and High. Standard is where it starts. "
+            "Picking one leaves both warnings off until you turn a warning on. "
+            "The notes under the switches use the numbers for the choice you picked. "
+            "The choice goes with Export settings. A missing or unreadable value opens as Standard. "
             "Both warnings stay off until you turn one on. "
             "Separated tag with you shows a popup when a tag's own advertisement says it is away from its owner, "
-            "this phone has heard it for 30 minutes with no gap longer than 20 minutes, "
-            "and this phone's GPS has three spots at least 100 m apart during that time. "
+            "this phone has heard it for the chosen time with no gap longer than the chosen gap, "
+            "and this phone's GPS has the chosen number of places at least 100 m apart during that time. "
+            "Standard is 30 minutes, a gap of 20 minutes, and three places. "
+            "High is 15 minutes, a gap of 10 minutes, and two places. "
+            "Low is 60 minutes, the same 20 minute gap, and four places. "
+            "A warning already on the screen stays there. "
+            "Moving to a choice that warns sooner can open one on the next pass, once that shorter time is already met. "
+            "On High, a clock quiet for more than 10 minutes ends. "
             "Ignore tags that pass by stays off until you turn it on. It changes only this warning. "
-            "On a fast drive, with a High performance scan and a known speed, the warning waits until the tag was heard for most of the 30 minutes, and the three places are not required. "
-            "A slower drive still needs the three places and that same time check. "
-            "If the speed is unknown, or the scan is not High performance, the usual warning is used. "
+            "On a fast drive, with a High performance scan and a known speed, the places are not required. "
+            "The warning waits until the tag was heard for most of the chosen time. "
+            "A slower drive still needs the places for that choice, and that same time check. "
+            "If the speed is unknown, or the scan is not High performance, the usual warning for that choice is used. "
             "The radio stays on the list. "
             "Record separated hears stays off until you turn it on. It does not change the warning. "
             "It saves one line each time a separated tag is heard. The file stays on this phone. "
@@ -3685,6 +3815,9 @@ def story():
             "Owner seen recently stops it. The short form does not start it. "
             "A phone that also sends the usual Apple signals stays out. "
             "Heard at two places shows a popup when a finder with a stable address reaches two stops. "
+            "On Low the switch reads Heard at three places, and the popup waits for three stops. "
+            "The places report still lists a finder at two stops. "
+            "The title of a warning that already opened stays with the choice that opened it. "
             "The paragraph says a tracking tag was heard at the places where this phone was. "
             "A saved street name is used when this phone has one. "
             "The places list stays either way. It needs Places and Tag detections with GPS. "
@@ -3743,14 +3876,14 @@ def story():
         ),
         figure_wrap(
             "fig-trusted.png",
-            "Fig. 26 — Trusted networks monitoring. The watch is on in this shot. It starts off.",
+            "Fig. 29 — Trusted networks monitoring. The watch is on in this shot. It starts off.",
             "The watch is its own switch. Under Warnings, three checks start on: Warn on weaker security, Warn on an unknown maker, and Warn when far from usual places. "
             "How far counts as away starts at 1 km. The other choices are 500 m, 2 km, and 5 km. "
             "How quiet can still warn starts at −85 dBm. A hear quieter than that does not count and does not alert. −85 dBm itself can. "
             "The other choices are −75 dBm and −95 dBm. "
             "Learning is its own group. Learn new access points starts on. How long to learn starts at 3 days. The other choices are 1 hour, 1 day, 7 days, and 14 days. "
             "1 hour is a walk through a small home. A larger place, with more access points, needs a longer window. §5.11.3. "
-            "Fig. 26 shows a phone that already has the watch on. The three warning checks are on in that shot, and that is how they start. A new install starts with the watch off. The learning window starts at 3 days. Fig. 27 shows the choices.",
+            "Fig. 29 shows a phone that already has the watch on. The three warning checks are on in that shot, and that is how they start. A new install starts with the watch off. The learning window starts at 3 days. Fig. 30 shows the choices.",
             "How a warning reaches you is Beep, Voice, and System notification. Beep starts on. Voice starts on. System notification starts off. How sure before a warning starts at Medium. "
             "Beep, Voice, and System notification on this page do not change the watchlist switches or the GNSS switches. "
             "Network warnings and How long a warning spot stays are on Settings → TAK / CoT. Both stay dim until Watch trusted networks is on.",
@@ -3815,7 +3948,7 @@ def story():
         P("5.11.3 The learning window", "h3"),
         figure_wrap(
             "fig-trusted-learn.png",
-            "Fig. 27 — How long to learn. 1 day is selected in this shot. It starts at 3 days.",
+            "Fig. 30 — How long to learn. 1 day is selected in this shot. It starts at 3 days.",
             "The choices are 1 hour, 1 day, 3 days, 7 days, and 14 days. "
             "This shot has 1 day selected. A new install starts at 3 days. "
             "The choices do not list the names.",
@@ -4113,11 +4246,11 @@ def story():
         ),
         figure_wrap(
             "fig-cell.png",
-            "Fig. 28 — Cell connection monitoring. The watch is on in this shot. It starts off.",
+            "Fig. 31 — Cell connection monitoring. The watch is on in this shot. It starts off.",
             "Monitor the cell connection is the switch. Under Warnings, two checks start on: Warn on a new cell, and Warn on a drop to 2G or 3G. "
             "Both run only while Monitor the cell connection is on. "
             "How long to learn is on that card. The start is 3 days. The other choices are None, 1 day, 7 days, and 14 days. "
-            "Fig. 28 shows a phone that already has the watch on. How long to learn is 14 days in that shot. A new install starts at 3 days. Warn on a new cell and the drop check are on in that shot, and that is how they start. A new install starts with the watch off.",
+            "Fig. 31 shows a phone that already has the watch on. How long to learn is 14 days in that shot. A new install starts at 3 days. Warn on a new cell and the drop check are on in that shot, and that is how they start. A new install starts with the watch off.",
             "How a warning reaches you is Beep, Voice, and System notification. Beep starts on. Voice starts on. System notification starts off. "
             "Beep, Voice, and System notification on this page do not change the watchlist, GNSS, or trusted networks. "
             "There is no TAK pin for this warning, and no mark on the path map.",
@@ -4193,7 +4326,7 @@ def story():
         P("5.12.2 The three warnings", "h3"),
         figure_wrap(
             "fig-cell-dialog.png",
-            "Fig. 29 — This phone connected to a cell it has not used in this location. The numbers in this shot are an example.",
+            "Fig. 32 — This phone connected to a cell it has not used in this location. The numbers in this shot are an example.",
             "Both warnings need a place that an earlier visit already learned, and they need their own switch. "
             "Both switches start on. "
             "One dialog at a time. A cell warning waits while a GNSS dialog or a trusted-network dialog is on screen.",
@@ -4201,7 +4334,7 @@ def story():
             "The title is <b>This phone connected to a cell it has not used in this location.</b> "
             "The paragraph is <b>Fieldwatch cannot tell the cause. This can be ordinary work by the carrier.</b> "
             "One warning per cell. It ends when that cell has been gone for 10 minutes, or when you dismiss it or learn it. "
-            "Fig. 29 is that dialog. "
+            "Fig. 32 is that dialog. "
             "The network, the area, the cell id, PCI, the channel, and the band frequency in the shot were filled in so the dialog could be photographed. "
             "They are not a tower this phone measured, and they are not a cause.",
         ),
@@ -4235,7 +4368,7 @@ def story():
             "System notification starts off. It is silent. The title is the sentence, and the text is the paragraph. It does not include the cell id. The dialog still shows."
         ),
         P(
-            "Fig. 29 shows Learn this cell and Dismiss. "
+            "Fig. 32 shows Learn this cell and Dismiss. "
             "Send to TAK is there when TAK / CoT is on. Privacy mode leaves it off. "
             "The mark is where this phone was, at that place. It is not the tower. "
             "Learn this cell saves that camp on the place and ends the warning. "
@@ -4248,7 +4381,7 @@ def story():
         P("5.12.4 Places", "h3"),
         figure_wrap(
             "fig-cell-lower.png",
-            "Fig. 30 — What this cannot see, and a place. This place is 4G and 5G, 5 cells.",
+            "Fig. 33 — What this cannot see, and a place. This place is 4G and 5G, 5 cells.",
             "Beep and Voice are on in this shot, and that is how they start. System notification is off, and that is how it starts. "
             "What this cannot see has no switches. The line names the other radios this page does not cover. §5.12.9 has the rest. "
             "Until a place exists, the list says no places yet, and that a place is learned the first time the phone stays still there.",
@@ -4259,20 +4392,20 @@ def story():
             "Offline, or with that switch off, the title is the coordinate. That is where this phone was standing. "
             "Privacy mode masks the title and leaves the street off. "
             "Under the title, the row shows the generations it has learned, how many cells, and the last visit. "
-            "Fig. 30 is one place, 4G and 5G, five cells. That shot does not include the map. "
-            "When Online place names and maps is on, a map sits above the list. "
+            "Fig. 33 is one place, 4G and 5G, five cells. That shot does not include the map. "
+            "When Online place names and maps is on, a map sits above the list. A loaded file, when it is the map you chose, does the same. "
             "Each pin is a place where this phone stood. A tap opens that place. "
             "A pinch zooms and a drag moves the picture. A double tap returns to the full view. "
             "The place this phone is inside uses a different color. "
             "Back from a pin returns to this page with the map at the top. "
-            "Privacy mode leaves the map off. With the switch off, the list is alone. "
-            "With no connection, a picture already saved still shows. Where none was saved, the list is alone. "
+            "Privacy mode leaves the map off. With the switch off, the list is alone, even when a file is loaded. "
+            "With the switch on and no connection, a picture already saved still shows, and a loaded map file still draws. Where neither is there, the list is alone. "
             "Places far from this phone stay on the list. When there is no fix, the map uses the newest place.",
             "When this phone has a fix from the last 30 seconds, the row adds a line under the last visit. "
             "Here means you are inside that place, within 300 m. "
             "Farther away, the line is a distance, in meters until 1 km and then in kilometers. "
             "The line is left off when there is no current fix. "
-            "Fig. 30 says Here, and Learning has 13 days left.",
+            "Fig. 33 says Here, and Learning has 13 days left.",
             "Tap the row. The back arrow returns to the list that opened the place. "
             "From the full list, the next press returns to this page. From this page, the next press returns to Settings. "
             "Each cell is its own section. The title is the generation. "
@@ -4344,92 +4477,269 @@ def story():
             "A place that already learned 2G or 3G does not warn on a later drop. Neighbor cells are counted on Diagnostics and are not saved. A second SIM is noted there and is not compared.",
             "There is no path mark and no TAK pin. Compare, the log, and Sit export do not list the warning.",
         ]),
-        P("5.13 Radio signature interchange", "h2"),
+        P("5.13 Radio Signature Interchange", "h2"),
         P(
-            "Version 1.2 shares its signature library as a Radio Signature Interchange file. "
-            "The short name is RSI. "
-            "Settings → Update stock catalog from GitHub reads "
-            "<font face='Courier'>dist/fieldwatch-signatures.rsi</font> from the Fieldwatch repository. "
-            "Settings → Export signatures writes "
-            "<font face='Courier'>fieldwatch-signatures-YYYYMMDD.rsi</font>."
+            "Fieldwatch stores its signature library as a Radio Signature Interchange file. "
+            "The short name is RSI. The file is JSON, the extension is <font face='Courier'>.rsi</font>, "
+            "and the format name inside the file is <font face='Courier'>radio-signatures</font>. "
+            "Fieldwatch 1.2.0 is the first app that reads and writes it."
         ),
-        P("<b>For someone using the phone.</b>"),
+        P(
+            "A signature is a set of tests against what a radio already sends in the clear: "
+            "a name, an address prefix, a company id, a service id, a GAP appearance, or a short prefix of the payload. "
+            "A decode entry is a map of those same clear bytes onto labels, such as a temperature or a Remote ID location. "
+            "The file names a kind of radio. It does not name one particular device, and it does not name a person. "
+            "Each app still does its own scan. The file does not connect to the radio, and it does not decrypt anything."
+        ),
+        P(
+            "That split is why the format exists. Detection apps can exchange the definitions instead of each keeping a private copy of the same rules. "
+            "Give two apps the same file and the same already-parsed broadcast, and a radio that matches gets the same name in both, "
+            "with the same labels on the bytes that are already in the clear. "
+            "A team can hand a phone export to another tool. A project can publish its own library for other apps to read. "
+            "The specification is a proposal other developers can implement. It is not yet an adopted standard."
+        ),
+        P("<b>On the phone.</b>"),
         bullets([
-            "A signature names a kind of radio from what that radio already sends in the clear: a name, an address prefix, a company id, a service id, a GAP appearance, or a short prefix of the payload. One particular device, and a person, stay unnamed.",
-            "Update stock catalog from GitHub replaces the stock rows from that shared file. The new rows arrive without a new APK. Bookmarks, Settings, muted stock rows, extra rules you added, and signatures you added stay.",
-            "Export signatures moves that library to another phone, or keeps a copy before Restore defaults. Import signatures still opens an older .json export.",
+            "Settings → Update stock catalog from GitHub reads <font face='Courier'>dist/fieldwatch-signatures.rsi</font> from the Fieldwatch repository. New stock rows arrive without a new APK. Bookmarks, Settings, muted stock rows, extra rules you added, and signatures you added stay.",
+            "Settings → Export signatures writes <font face='Courier'>fieldwatch-signatures-YYYYMMDD.rsi</font>. That is the catalog on this phone, stock rows plus anything you added or edited, including Decode fields. Use it to move the library to another phone, or to keep a copy before Restore defaults. Import signatures still opens an older .json export.",
             "The watchlist, filters, settings, the log, and GPS stay out of the file.",
             "A phone on 1.1.12 through 1.1.44 still updates from <font face='Courier'>dist/fieldwatch-signatures-v2.json</font>. That file does not carry an appearance rule. A phone on 1.1.11 still updates from <font face='Courier'>dist/fieldwatch-signatures.json</font>.",
         ]),
-        P("<b>For someone writing another app.</b>"),
+        P("<b>For someone writing another detection app.</b>"),
+        P(
+            "Use RSI if your app names radios from broadcasts it can already hear. "
+            "The Fieldwatch library is already in this format. Reading that one file is how you take the detection signatures and the decode maps Fieldwatch ships, "
+            "without copying the rules into your own source and without waiting on a new build of your app when the catalog grows."
+        ),
+        P(
+            "The published library is <font face='Courier'>dist/fieldwatch-signatures.rsi</font> in the Fieldwatch repository. "
+            "It is the stock catalog: the detection signatures and the decode maps that ship with Fieldwatch. "
+            "Load it, match the fields you already parsed, and a hit is the same name Fieldwatch would show, with the same labels on the clear bytes. "
+            "A phone export is the same format and also includes signatures added on that phone. "
+            "Another project publishes its own library under its own name, ending in <font face='Courier'>-signatures.rsi</font>, and its own publisher token, so two libraries can share an id."
+        ),
         bullets([
-            "RSI is a proposal for one file that two apps can share. It is not an adopted standard. Fieldwatch 1.2.0 is the first app that reads and writes it.",
-            "The same file and the same already-parsed broadcast produce the same name in two apps that follow the specification. The scan, a connection, and decryption stay in each app.",
-            "A signature is a set of tests. A decode entry describes how to label bytes that are already in the clear.",
-            "Another project publishes its own library under its own name, ending in <font face='Courier'>-signatures.rsi</font>, and its own publisher token. Two libraries can then use the same id.",
-            "A reader that follows the specification skips a radio or a rule it has not implemented, and keeps matching the ones it knows. A field it does not know is left unused. Revision 1.1.0 adds an appearance rule. A reader of revision 1.0.0 skips that rule and still applies the other rules on that signature. The update file for phones through 1.1.44 leaves the appearance rule out.",
-            "Revision 1.0.0 defines Bluetooth LE and Wi-Fi. Revision 1.1.0 adds the appearance test on Bluetooth LE. A later radio is a profile, with tests, written by someone who can hear that radio.",
+            "The file gives you the tests and the decode maps. Your app still scans, parses, and decides what to show.",
+            "A reader skips a radio or a rule it has not implemented, and keeps matching the ones it knows. A field it does not know is left unused.",
+            "Revision 1.0.0 defines Bluetooth LE and Wi-Fi. Revision 1.1.0 adds an appearance test on Bluetooth LE. A reader of revision 1.0.0 skips that rule and still applies the other rules on that signature.",
+            "A later radio is a profile, with tests, written by someone who can hear that radio. The same pattern is how a detection app adds a radio Fieldwatch does not scan.",
         ]),
         P(
-            "The complete specification is RSI-1, revision 1.1.0, 30 November 2026, in this repository:<br/>"
-            "<font face='Courier'><link href='https://github.com/OffGridPete/radio-signature-interchange' color='#0B7A48'>https://github.com/OffGridPete/radio-signature-interchange</link></font>",
+            "The specification is RSI-1, revision 1.1.0, 30 November 2026. "
+            "Read it before you write a parser. It is the description of the file, the match, and how to publish a library of your own:<br/>"
+            "<font face='Courier'><link href='https://github.com/OffGridPete/radio-signature-interchange' color='#0B7A48'>https://github.com/OffGridPete/radio-signature-interchange</link></font><br/>"
+            "The Fieldwatch library is here:<br/>"
+            "<font face='Courier'><link href='https://github.com/OffGridPete/Fieldwatch/blob/main/dist/fieldwatch-signatures.rsi' color='#0B7A48'>https://github.com/OffGridPete/Fieldwatch/blob/main/dist/fieldwatch-signatures.rsi</link></font>",
             "body_left",
         ),
-        P("5.14 Another app", "h2"),
+        P("5.14 Automation", "h2"),
         P(
-            "Another app on this phone can open and close the Fieldwatch screen, start and stop a scan, start and stop a sit, "
-            "ask whether a scan is running, and write the newest saved sit or the radio log. "
-            "Send the action to the service <font face='Courier'>app.fieldwatch.AutomationService</font> "
-            "in the package <font face='Courier'>app.fieldwatch</font>, except Open. "
-            "Open goes to the activity <font face='Courier'>app.fieldwatch.MainActivity</font>. "
-            "A broadcast of a service action is forwarded when the phone allows it. "
-            "On Android 12 and later a broadcast from the background can fail to start the work, so the service is the sure path. "
-            "The scan service stays private. Any app can send these actions."
+            "Automation is two jobs on one page, and they do not depend on each other. "
+            "Let other apps control Fieldwatch lets another app on this phone start and stop work and write a file. "
+            "Send alerts to an app hands that app one local alert when something you asked for happens. "
+            "Neither one uses the network. Neither one is on until you turn it on."
+        ),
+        figure_wrap(
+            "fig-settings-lower.png",
+            "Fig. 34 — Settings, further down the list. Automation is after Logging. This phone says Other apps Off and Send alerts Off. Both start off.",
+            "The line under Automation is those two switches, each On or Off. "
+            "Save the sit when it ends and Start the scan when the phone starts are on the Automation page. They are not on this line.",
+        ),
+        figure_wrap(
+            "fig-automation.png",
+            "Fig. 35 — Settings → Automation. Save the sit when it ends and Start the scan when the phone starts are on in this shot. They start off.",
+            "Let other apps control Fieldwatch is the switch Tasker, or any other app, needs before it can run a scan, ask what is on the air, or save a file. "
+            "Send alerts to an app names one package on this phone. The token under that is for that app to check. This shot does not show the token. "
+            "Nothing on this page goes over the network.",
+        ),
+        P("Let other apps run Fieldwatch", "h3"),
+        P(
+            "Opening the screen does not need the switch. "
+            "Send <font face='Courier'>app.fieldwatch.OPEN</font> to the activity "
+            "<font face='Courier'>app.fieldwatch.MainActivity</font> in the package "
+            "<font face='Courier'>app.fieldwatch</font>. "
+            "A broadcast of Open is ignored. Tapping the Fieldwatch icon does the same open. "
+            "If the radio permissions are already granted and a scan is not already running, opening the screen starts a scan."
         ),
         P(
-            "Stop uses a stop, including when the scan is not running. "
-            "Starting the scan service always starts a scan, so do not use a start to stop it."
+            "The other actions go to the service "
+            "<font face='Courier'>app.fieldwatch.AutomationService</font> in that same package. "
+            "A broadcast of a service action is forwarded when the phone allows it. "
+            "On Android 12 and later a broadcast from the background can fail to start the work, so send the intent to the service. "
+            "The scan service itself stays private. "
+            "Until Let other apps control Fieldwatch is on, each of those actions writes "
+            "Other apps are not allowed. Turn on Let other apps control Fieldwatch in Settings. "
+            "A settings file cannot turn this switch on, and it cannot turn it off. Restore defaults turns it off."
+        ),
+        P(
+            "If you use Tasker, turn the switch on, then use Send Intent. "
+            "Action is one of the names in the table. "
+            "Package is <font face='Courier'>app.fieldwatch</font>. "
+            "Class is <font face='Courier'>app.fieldwatch.AutomationService</font>, and Target is Service. "
+            "Open is the exception: Class is <font face='Courier'>app.fieldwatch.MainActivity</font>, and Target is Activity. "
+            "Do not send a second stop after Close. Close only puts the screen in the background. The scan keeps running. "
+            "Do not force-stop Fieldwatch, and do not swipe it out of Recents from Tasker. "
+            "Swiping it out of Recents stops the scan. "
+            "Starting the scan service always starts a scan, so do not use a start to stop it. "
+            "Stop uses a stop, including when the scan is not running."
+        ),
+        P(
+            "<b>Save the sit when it ends</b> writes that sit when it ends, in the format last used on Sit export. "
+            "Until a format has been chosen, the file is CSV. GeoJSON, the ATAK package, and Collection stay available. "
+            "Both radios are written, unless Leave out Mine is on (§5.6.2). The file goes in the automation folder. "
+            "The switch stays off until you turn it on. "
+            "An open sit and the last 15 minutes stay out. Ending a sit on the screen writes the file and leaves the status file as it was. "
+            "Stop sit from another app writes the same file and puts the path and the format in the status file. "
+            "A failed write still ends the sit. "
+            "A settings pack can turn this switch on. Restore defaults turns it off and keeps the format."
+        ),
+        P(
+            "<b>Start the scan when the phone starts</b> begins a scan after the phone has finished starting and is unlocked. "
+            "Fieldwatch starts the scan in the background. The screen stays closed. "
+            "The Fieldwatch scanning notification comes up. "
+            "The switch stays off until you turn it on. "
+            "The radio permissions have to be granted already. "
+            "Let other apps control Fieldwatch can stay off. "
+            "A crash note that is still waiting leaves this start quiet. Dismiss it, then start the phone again. "
+            "A settings pack can turn this switch on. Restore defaults turns it off."
         ),
         table(
             ["Action", "What it does"],
             [
-                ["app.fieldwatch.OPEN", "Opens the screen. Send this to the activity app.fieldwatch.MainActivity, not to the service. A scan starts when the permissions are already granted and a scan is not already running."],
+                ["app.fieldwatch.OPEN", "Opens the screen. Send this to the activity, not the service. The control switch can stay off. A scan starts when the permissions are already granted and a scan is not already running."],
                 ["app.fieldwatch.CLOSE", "Sends the screen to the background. The scan keeps running. The app stays in Recents. Swiping it out of Recents still stops the scan. Already in the background still succeeds."],
                 ["app.fieldwatch.START_SCAN", "Starts the scan. The Fieldwatch scanning notification comes up."],
                 ["app.fieldwatch.STOP_SCAN", "Stops the scan, the same way Stop on that notification does."],
-                ["app.fieldwatch.SCAN_STATUS", "Writes whether a scan is running, and the open sit name when one is open. It does not start or stop anything."],
+                ["app.fieldwatch.SCAN_STATUS", "Writes whether a scan is running, the open sit name when one is open, and the watched signatures on the air, or none. It does not start or stop anything."],
                 ["app.fieldwatch.START_SIT", "Starts a sit. A blank name uses the usual date name. A sit that is already open stays open."],
-                ["app.fieldwatch.STOP_SIT", "Ends the open sit, including a drone that was inside the perimeter. No open sit leaves an error."],
+                ["app.fieldwatch.STOP_SIT", "Ends the open sit, including a drone that was inside the perimeter. No open sit leaves an error. When Save the sit when it ends is on, the status file names the written file and its format."],
                 ["app.fieldwatch.EXPORT_SIT", "Writes the newest saved sit, the one stopped most recently. An open sit is not saved yet. The last 15 minutes stay out."],
-                ["app.fieldwatch.EXPORT_LOG", "Writes the rotating radio log. GeoJSON and the ATAK package are sit only."],
+                ["app.fieldwatch.EXPORT_LOG", "Writes the rotating radio log. GeoJSON, the ATAK package, and Collection are sit only."],
             ],
-            [2.5 * inch, 4.0 * inch],
+            [2.35 * inch, 4.15 * inch],
         ),
         Spacer(1, 6),
         P(
-            "Three extras ride with the action. Leave one out and the usual choice is used."
+            "Three extras ride with a service action. Leave one out and the usual choice is used. "
+            "A named format is used for that one export. It does not change the format Sit export or Log export will open on next time."
         ),
         bullets([
-            "<b>app.fieldwatch.extra.FORMAT</b> — csv if you leave it out. Also jsonl, json, json lines, gpx, kml, geojson, wigle, or atak. The status file writes those as csv, jsonl, gpx, kml, geojson, wigle, or atak. GeoJSON and atak are refused for the log, with the error That format is for a sit.",
+            "<b>app.fieldwatch.extra.FORMAT</b> — csv if you leave it out. Also jsonl, json, json lines, gpx, kml, geojson, wigle, atak, or collection. Spelling and case do not matter. The status file writes csv, jsonl, gpx, kml, geojson, wigle, atak, or collection. GeoJSON, atak, and collection are refused for the log, with the error That format is for a sit.",
             "<b>app.fieldwatch.extra.RADIOS</b> — both if you leave it out. wifi or wi-fi, or ble or bluetooth.",
             "<b>app.fieldwatch.extra.NAME</b> — optional, and only for start sit. A blank name uses the usual date name.",
         ]),
         P(
-            "The result is <font face='Courier'>status.txt</font> in "
+            "The result is always rewritten to <font face='Courier'>status.txt</font> in "
             "<font face='Courier'>Android/data/app.fieldwatch/files/automation</font>. "
-            "The export file is written in that same folder, with the usual name and a time stamp. "
-            "The reading app needs access to Android/data. Fieldwatch does not hand the file over. "
-            "Each line of the status file is one field: ok, action, scanning, sit, saved, file, format, and error. "
-            "Those lines stay English. "
-            "A sit already open says A sit is already open. No open sit says No sit is open. "
-            "No saved sit says No saved sit. An unknown action or format is named. "
-            "A log export with no GPS-tagged radios says No GPS-tagged radios in the log. "
-            "A close that cannot leave the screen says The screen stayed open."
+            "An export file is written in that same folder. "
+            "The reading app needs access to Android/data. Fieldwatch does not hand the file over, and it does not copy a Share or a Save into that folder. "
+            "Each line is one field, in this order: ok, action, scanning, sit, saved, file, format, watching, error. "
+            "ok is true or false. scanning is true or false. "
+            "sit is the open sit name, or blank. saved is the saved sit name when an export used one. "
+            "file is the path that was just written, or blank. format is the short name above, or blank. "
+            "watching is the watched signature names on the air, comma-separated and sorted without caring about case, or none. "
+            "A radio marked gone stays out. A custom name is not a signature. "
+            "watching is written on every result, including the one that says other apps are not allowed. "
+            "The lines stay English."
         ),
+        P(
+            "The error line is blank when the action worked. Otherwise it is one of these:"
+        ),
+        bullets([
+            "Other apps are not allowed. Turn on Let other apps control Fieldwatch in Settings.",
+            "Unknown action. or Unknown format.",
+            "A sit is already open. or No sit is open. or No saved sit.",
+            "That format is for a sit.",
+            "No GPS-tagged radios in the log.",
+            "No other radios in this file. Leave out Mine removed every radio that would have been written.",
+            "The screen stayed open.",
+        ]),
         P(
             "While the action runs, a quiet notification stays up, on a channel named Automation, and then it goes away. "
             "That name stays English. "
             "A scan that starts with the screen off stays up. Location is added the next time Fieldwatch is on screen. §4.5.3."
+        ),
+        P("Send alerts to an app", "h3"),
+        P(
+            "Send alerts to an app posts one broadcast, action "
+            "<font face='Courier'>app.fieldwatch.ALERT</font>, and sets the package so only the app you named can receive it. "
+            "The placeholder on the page is <font face='Courier'>net.dinglisch.android.taskerm</font>, which is Tasker from the Play Store. "
+            "Tasker bought from the developer is <font face='Courier'>net.dinglisch.android.tasker</font>. "
+            "MacroDroid is <font face='Courier'>com.arlosoft.macrodroid</font>. "
+            "Automate is <font face='Courier'>com.llamalab.automate</font>. "
+            "Fieldwatch does not list the apps on the phone. You type the package. "
+            "An empty name, or a name that is not a package, sends nothing."
+        ),
+        P(
+            "This switch does not need Let other apps control Fieldwatch. "
+            "It stays off until you turn it on. While it is off, the package field and every switch under it are grey and keep what you saved. The token can still be copied. "
+            "Privacy mode sends nothing. "
+            "There is no queue and no retry. If Fieldwatch is not running, nothing is sent later. "
+            "If the other app is not running, or Android has force-stopped it, the broadcast is dropped. "
+            "Mute alert sound on the map does not stop these broadcasts. "
+            "A radio you muted raises no watch, so nothing is sent for that radio. "
+            "Hunt ticks, the test alert, and Extra attention are not on this feed. "
+            "The beep, the voice, the notification, and the TAK feed are separate. They still run when this switch is off."
+        ),
+        P(
+            "Watched radios starts on. The other rows stay off until you turn them on. "
+            "A warning that is off on its own page does not send, even when its row here is on. Turn the warning back on and the row here still remembers. "
+            "Signal strength starts on. Radio address and This phone's position start off. "
+            "The position is where this phone is. A drone's own position is not added. "
+            "Two drones in one pass send two broadcasts. A swarm sends once, when the warning opens. "
+            "A tracker sends once, when the warning opens, not again for the quiet notification that follows."
+        ),
+        P(
+            "The token is eight characters, made on this phone from 2–9 and A–Z with 0, O, 1, and I left out so it is easy to read aloud. "
+            "The other app should ignore an alert whose token does not match. "
+            "A settings file leaves Send alerts, the package name, the token, Radio address, and This phone's position as they are on this phone. "
+            "Kind rows and Signal strength come from the file. "
+            "Restore defaults turns Send alerts off, clears the package name, puts the kind rows back to the way they start, and keeps the token."
+        ),
+        P("The kind value is a fixed English token."),
+        table(
+            ["kind", "The row on the page"],
+            [
+                ["watched_radio", "Watched radios. A bookmarked signature, or a named radio."],
+                ["radio_quiet", "Named radio goes quiet."],
+                ["tracker", "Tracker warning."],
+                ["drone_near", "Drone within range."],
+                ["drone_swarm", "Drone swarm."],
+                ["remote_id", "Remote ID emergency."],
+                ["gnss", "GNSS warning."],
+                ["cell", "Cell connection warning."],
+                ["trusted_network", "Trusted network warning."],
+                ["camera", "Camera ahead."],
+            ],
+            [1.7 * inch, 4.8 * inch],
+        ),
+        Spacer(1, 6),
+        P(
+            "Every alert carries kind, time, text, and token. time is milliseconds. "
+            "text is the short line, at most 180 characters, with a MAC taken out of the sentence. "
+            "The other extras are added only when that alert has them and the switch allows them."
+        ),
+        table(
+            ["Extra", "When it is on the broadcast"],
+            [
+                ["class", "The signature class. Left off for gnss, cell, drone_swarm, camera, and trusted_network."],
+                ["signature", "The signature name. Same rows as class."],
+                ["name", "The custom name, when it is not the same as the signature. Same rows as class."],
+                ["radio", "ble or wifi. Left off for gnss, cell, drone_swarm, and camera."],
+                ["rssi", "The measured loudness, and only when Signal strength is on. Same rows as radio."],
+                ["address", "The radio MAC, uppercase with colons, and only when Radio address is on. Same rows as radio."],
+                ["lat, lon", "Where this phone is, and only when This phone's position is on and the phone has a fix. Not an aircraft position."],
+            ],
+            [1.15 * inch, 5.35 * inch],
+        ),
+        Spacer(1, 6),
+        P(
+            "In Tasker the trigger is Intent Received, action <font face='Courier'>app.fieldwatch.ALERT</font>. "
+            "The extras arrive as <font face='Courier'>%kind</font>, <font face='Courier'>%text</font>, "
+            "<font face='Courier'>%time</font>, and <font face='Courier'>%token</font>, and the others when they were sent. "
+            "Compare the token to the one on this page before you act on the alert. "
+            "Light bars, a spreadsheet, and Home Assistant do not listen for this broadcast. "
+            "ATAK uses the TAK feed (§5.8), not this one."
         ),
     ]
 
@@ -4447,7 +4757,7 @@ def story():
         P("6.1 Classic radar", "h2"),
         figure_wrap(
             "fig-radar.png",
-            "Fig. 31 — Classic radar.",
+            "Fig. 36 — Classic radar.",
             "<b>What it shows.</b> A polar plot. You are the center. Each filtered device is a blip.",
         ),
         bullets([
@@ -4474,7 +4784,7 @@ def story():
         P("6.2 Strength-ranked live list", "h2"),
         figure_wrap(
             "fig-list.png",
-            "Fig. 32 — Strength list. Privacy mode hides the end of each MAC.",
+            "Fig. 37 — Strength list. Privacy mode hides the end of each MAC.",
             "<b>What it shows.</b> Devices in Display → Sort order (default Strongest averaged over 30 s; every option is in §5.3). This is "
             "the view Display was built for: one row per radio, as dense or as spare as you set. "
             "Each row: class glyph in a circle (unmatched = ?); first line from Title line (default MAC); "
@@ -4487,7 +4797,7 @@ def story():
             "the values are on detail (§5.4, §9.6). A bookmarked new hit flashes the row for one second when the watchlist fires. A phosphor bell stays on the chip row for the rest of the session. "
             "Fit-the-row recipes: §5.3.",
         ),
-        P("<b>How to interpret.</b> Work top-down unless Sort is New at bottom (then new rows append). A sudden new row near the top is something loud that just appeared (strongest / newest sorts). A name of &lt;hidden&gt; is a hidden SSID AP. On the subtitle, unnamed BLE is unnamed (no advertised name and no useful decode — the Bluetooth icon already marks LE). Title Advertised name still says unnamed LE. Apple, Inc. · AirTag… on the subtitle is Name + type, a type guess. IEEE vendor is on the detail page. The number on the right is RSSI.", "body_left"),
+        P("<b>How to interpret.</b> Work top-down unless Sort is New at bottom (then new rows append). Longest heard puts the radio heard for the longest stretch at the top. A sudden new row near the top is something loud that just appeared (strongest / newest sorts). A name of &lt;hidden&gt; is a hidden SSID AP. On the subtitle, unnamed BLE is unnamed (no advertised name and no useful decode — the Bluetooth icon already marks LE). Title Advertised name still says unnamed LE. Apple, Inc. · AirTag… on the subtitle is Name + type, a type guess. IEEE vendor is on the detail page. The number on the right is RSSI.", "body_left"),
         P("<b>When it is most useful.</b> Default working view. Triage, tap a row for detail, confirm a filter, or pick a device to watch. Thin it (Subtitle None, extras off) in a plaza before you start hiding radios with Filters.", "body_left"),
         table(
             ["Strengths", "Weaknesses"],
@@ -4501,7 +4811,7 @@ def story():
         P("6.3 Timeline view", "h2"),
         figure_wrap(
             "fig-timeline.png",
-            "Fig. 33 — Timeline.",
+            "Fig. 38 — Timeline.",
             "<b>What it shows.</b> One card per filtered device heard in the last 15 minutes, in Display → Sort order. Title and subtitle follow the same Display lines as the list, including the class glyph and the Wi-Fi / Bluetooth icon on the subtitle. Under that identity is a time strip: left = 15 minutes ago, right = now. Solid segments are on-air windows; gaps are real dropouts. The number is current RSSI, not an average over the bar; Frequency, if on, sits under it. The clock ticks about once a second so a sitting radio's bar grows toward the right until it fills the window.",
         ),
         P("<b>How to interpret.</b> A continuous growing bar is a fixture (home AP, or a phone that keeps advertising). Wi-Fi scan waits do not count as dropouts — sitting APs stay one bar. A new segment appears only after the device is marked gone (longer of Stale and Brief hold) and then heard again. A short tick that repeats is a low-duty advertiser. A bar that starts when you turned a corner and ends when you left is geometry, not “the device left the universe.” After 15 minutes of continuous presence the bar is full width; it does not grow past the left edge.", "body_left"),
@@ -4518,7 +4828,7 @@ def story():
         P("6.4 Hybrid view", "h2"),
         figure_wrap(
             "fig-hybrid.png",
-            "Fig. 34 — Hybrid.",
+            "Fig. 39 — Hybrid.",
             "<b>What it shows.</b> The strength list (same Title/Subtitle, Sort, and extra-fact switches) plus a full-width sparkline of recent RSSI samples (up to 40 points kept per device) and the same &gt;&gt; / &lt;&lt; trend mark. Scale is fixed: top = −30 dBm, bottom = −100 dBm. A faint 10 dB grid with a left-hand scale (−30 / −50 / −70 / −100) and four vertical columns. A dot marks the newest packet. 127 (not available) is omitted from the line. There is no banner on this view; the grid is the legend. In a plaza, drop back to Strength list and Subtitle None before you blame the sparkline for the clutter.",
         ),
         P("<b>How to interpret.</b> Left = older packets, right = newest, up = stronger. A line high on the strip is loud. A line near the bottom is weak. A flat line at one height means the radio is sitting still at that strength — that is the usual Wi-Fi picture between 30 s scans. The line only climbs or drops when RSSI actually changes. After 40 samples the waveform shifts left. The chevron is the short answer: &gt;&gt; much stronger (~+8 dB), &gt; stronger (~+3 dB), = steady, &lt; weaker, &lt;&lt; much weaker. A sawtooth is often a Bluetooth radio that transmits in bursts, not motion.", "body_left"),
@@ -4535,7 +4845,7 @@ def story():
         P("6.5 By class", "h2"),
         figure_wrap(
             "fig-by-class.png",
-            "Fig. 35 — By class.",
+            "Fig. 40 — By class.",
             "<b>What it shows.</b> An outline of the same filtered Live display. Every signature class "
             "(Audio, Wearables, Cameras, …) is a row with the class glyph, A–Z by class name. "
             "Show all (default) keeps empty classes dimmed at 0 so the list does not jump; Collapse empty hides those zeros. "
@@ -4745,7 +5055,7 @@ def story():
                 ["OUI / MAC prefix", "First 1–6 octets of the address", "OUI is 24-bit. Full MAC is more specific but fragile on randomized BLE."],
                 ["Name / SSID", "Wi-Fi SSID or BLE AD local name", "Case-insensitive substring or glob (* and ?)."],
                 ["Service UUID", "BLE AD type 0x02/0x03/0x06/0x07 or service data keys", "16-bit values are compared as both short and Bluetooth-base 128-bit forms."],
-                ["Manufacturer ID", "BLE AD type 0xFF company identifier", "Apple 0x004C, Samsung 0x0075, Tile 0x00C7, XUNTONG 0x09C8, etc."],
+                ["Manufacturer ID", "BLE AD type 0xFF company identifier", "Apple 0x004C, Samsung 0x0075, XUNTONG 0x09C8, etc."],
                 ["Manufacturer data prefix", "Bytes after the company ID", "AirTag Offline Finding uses 0x12 as the first payload byte."],
                 ["Service data", "BLE AD type 0x16/0x21 payload after the UUID", "UUID plus prefix (Find Hub FEAA 40/41). UUID with empty prefix: any payload for that UUID (DULT FCB2). Empty UUID: those hex bytes anywhere in any service payload, also byte-reversed (Axon BWCDEVICE)."],
                 ["Appearance code", "BLE GAP appearance, AD type 0x19", "Hex, with or without 0x. A category code such as 0A40 matches the whole hearing-aid category, including 0A41, 0A42, and 0A43. An exact code matches only that value. Earbuds are 0940. Wi-Fi does not match. A shared service such as Common Audio 1853 is not this test."],
@@ -4908,7 +5218,7 @@ def story():
         P("8. Filters", "h1"),
         figure_wrap(
             "fig-filters-top.png",
-            "Fig. 36 — Filters. Presets and Radios stay open at the top.",
+            "Fig. 41 — Filters. Presets and Radios stay open at the top.",
             "Filters are how you stop staring at every radio in a plaza. They sit on the second "
             "tab, next to the Live display, because the usual loop is look at the list, then trim it. Nothing "
             "on this tab turns the radios off. Debrief, AI Export, and the on-disk log ignore "
@@ -4924,7 +5234,7 @@ def story():
         P("8.1 What this tab changes", "h2"),
         figure_wrap(
             "fig-filters-mid.png",
-            "Fig. 37 — The rest of Filters. A chevron opens that page.",
+            "Fig. 42 — The rest of Filters. A chevron opens that page.",
             "Hearing radios and showing them are separate jobs. Fieldwatch always records what it "
             "hears; the filter only changes what the Live display (radar, list, timeline, hybrid, By class) shows. The log "
             "still writes every observation, including radios the current filter would hide, so "
@@ -4941,7 +5251,7 @@ def story():
             "A preset still replaces the whole filter, including which sections are on. "
             "Reset filter, under the list, clears every clause, including class picks, remembered signature picks, and "
             "New detections only (the already-seen set is cleared). "
-            "Fig. 36 is the top of this list. Fig. 37 continues through Reset filter. Fig. 38 is Selected signatures. Fig. 39 is the class page."
+            "Fig. 41 is the top of this list. Fig. 42 continues through Reset filter. Fig. 43 is Selected signatures. Fig. 44 is the class page."
         ),
         P("Inside the pages, in the same order:", "body_left"),
         bullets([
@@ -4981,7 +5291,7 @@ def story():
         P("8.3 Keep signature matches only, classes, and selected families", "h2"),
         figure_wrap(
             "fig-filters-selected.png",
-            "Fig. 38 — Selected signatures. Show only or Hide these, then open a class.",
+            "Fig. 43 — Selected signatures. Show only or Hide these, then open a class.",
             "<b>Keep signature matches only</b> hides radios that match no signature, so the Live display is pattern hits "
             "of every class. If the list goes empty, nothing matching is in earshot — signatures "
             "always label; Filters only hide radios from the Live display. Class <b>Show only</b> or Show only "
@@ -4992,7 +5302,7 @@ def story():
         ),
         figure_wrap(
             "fig-filters-classes.png",
-            "Fig. 39 — Selected signature classes. Show only or Hide these, then the classes.",
+            "Fig. 44 — Selected signature classes. Show only or Hide these, then the classes.",
             "Selected signature classes is its own page. "
             "Pick Show only or Hide these, then the classes to show or hide on Live. "
             "Show only with nothing picked leaves Live unchanged. "
@@ -5103,7 +5413,7 @@ def story():
         P(
             "Tag detections with GPS must be on, Location must be high accuracy, and scanning "
             "must be running so the phone is giving live fixes. A last-known location older than "
-            "30 seconds is ignored. The operator path has to grow to about 45 m before the test "
+            "30 seconds is ignored. This phone's path has to grow to about 45 m before the test "
             "is even willing to run — sitting still does not count. Filters shows the path meter; "
             "the Live display shows Follow · path and the length while the switch is on. "
             "Under 1 km that length is whole meters. At 1 km and above it is one decimal kilometer."
@@ -5116,7 +5426,7 @@ def story():
             "<b>Heard recently.</b> Last packet in the last 90 seconds.",
             "<b>Loud enough right now.</b> Last RSSI about −75 dBm or stronger. A quiet dip below that drops the row until it is loud again.",
             "<b>A trail, not a single ping.</b> At least two GPS stamps on that radio. Stamps are only added when the phone has moved about 8 m (or 18 m within 30 s), so a stationary crowd does not pad the trail.",
-            "<b>The trail itself moved.</b> The radio's GPS path, and the box around those stamps, must each cover at least about 27 m (60 percent of the 45 m operator move). A radio heard only at the door has a tiny trail and fails here even if it is screaming loud.",
+            "<b>The trail itself moved.</b> The radio's GPS path, and the box around those stamps, must each cover at least about 27 m (60 percent of the 45 m this phone has to travel). A radio heard only at the door has a tiny trail and fails here even if it is screaming loud.",
             "<b>Loud along the trail, not just at the end.</b> At least two-thirds of those GPS stamps must also be about −75 dBm or stronger. A radio that was quiet for most of the drive and only woke up at the house does not qualify.",
             "<b>Still here, given how fast you are going.</b> The last time Fieldwatch heard that radio, the phone's GPS was somewhere. That stamp is compared with where the phone is now. How far you are allowed to have gone in between is the speed-aware part (§8.5.2).",
         ]),
@@ -5192,7 +5502,7 @@ def story():
             "walked/driven the ~45 m the test needs. Live display → Start over, then move again."
         ),
         P(
-            "Start over (on the Live display, above the tabs) clears the operator path and every radio's GPS "
+            "Start over (on the Live display, above the tabs) clears this phone's path and every radio's GPS "
             "trail so you can run the test again. It does not wipe the live list or the log. "
             "Turning Moving with you off does not clear the path. Reports → Debrief still writes "
             "the last-15-minute tracking callouts whether this filter is on or off — that sit "
@@ -5244,7 +5554,7 @@ def story():
         P("9.1 What a signature is", "h2"),
         figure_wrap(
             "fig-signatures.png",
-            "Fig. 3 (repeated) — Signatures. Bookmark to alert.",
+            "Fig. 5 (repeated) — Signatures. Bookmark to alert.",
             "The line under the title says Bookmark to alert. This figure is Class A–Z. Tap a class to open its signatures. "
             "A signature is a named bundle of match rules, a color, and optional cluster flags. "
             "It is not proof of vendor identity. Built-in only marks where a row came from; you "
@@ -5287,7 +5597,7 @@ def story():
             "omits the MAC pin. Save still lands in your catalog as a custom row — same editor, "
             "same Save. That is how you add a family without cataloging a house AP's BSSID. "
             "Share sends that family to another app. Save to SD card / storage writes that same file to a folder you pick. Share all and Save all to SD card / storage do that for the whole list, when you want it considered for the stock catalog. "
-            "It only mines <b>unmatched</b> radios. A floor of stock iBeacons will not list "
+            "It only reads <b>unmatched</b> radios. A floor of stock iBeacons will not list "
             "here; for a store UUID on radios that already chip iBeacon, use §9.2."
         ),
         P("9.3 Manual create and edit", "h2"),
@@ -5315,7 +5625,8 @@ def story():
             "Wi-Fi does not match. Use this when a service id is shared by more than one kind of "
             "product. Common Audio 1853 and Audio Stream Control 184E are on earbuds as well as "
             "on hearing aids, so those services alone cannot name an aid. The Hearing aid row is "
-            "appearance 0A40, or service 1854. The same test, a whole category or one exact "
+            "appearance 0A40, service 1854, Apple's hearing aid service, or Android's hearing aid "
+            "streaming service. The same test, a whole category or one exact "
             "value, is how a later signature names a kind of product when the service id is "
             "shared. Appendix B."
         ),
@@ -5339,7 +5650,7 @@ def story():
             "Built-in rows can be deleted; Restore default signatures brings the stock set back. "
             "Settings → Export signatures writes the whole catalog to "
             "<font face='Courier'>fieldwatch-signatures-YYYYMMDD.rsi</font>, "
-            "a file you can share or keep as a backup. An older .json export still imports. "
+            "a Radio Signature Interchange file you can share with another phone or with another detection app, or keep as a backup. §5.13. An older .json export still imports. "
             "Import signatures adds new rows and extra rules; it does not "
             "delete anything. Same id or the same match rules are skipped. A colliding name is "
             "imported as “Name (imported)”. Update stock catalog from GitHub replaces stock rows "
@@ -5389,27 +5700,27 @@ def story():
             ["Filter class", "Stock signatures (abbreviated)"],
             [
                 ["Finder tags", "AirTag / Find My, Samsung SmartTags, Tile, Chipolo, Pebblebee / moto tag, Google Find Hub, DULT tracker"],
-                ["Retail beacons", "iBeacon, Atrius cart tag, Minew, Estimote, Kontakt.io, Guardian, Uber Beacon"],
+                ["Retail beacons", "iBeacon, Atrius cart tag, Minew, Estimote, Kontakt.io, Guardian, Uber Beacon, Teltonika EYE, MikroTik BLE tag, ELA Innovation, Hubble"],
                 ["Signage", "Retail LED sign, Electronic shelf label"],
-                ["Wearables", "Garmin, Fitbit, Oura, Polar, Pokemon GO Plus, Fieldy, Plaud Note, Meta Quest"],
+                ["Wearables", "Garmin, Fitbit, Oura, Polar, Pokemon GO Plus, Fieldy, Plaud Note, Meta Quest, Huami band or watch, Movesense, Pebble"],
                 ["Surveillance", "Flock, Raven, Penguin, Pigvision, FS Ext Battery, Genetec, Rekor, Vigilant, Verkada, Avigilon, Axis, Hikvision, Dahua, Hanwha Wisenet, Uniview, Rhombus, UniFi Protect, BlueTOAD Spectra, BlipTrack"],
                 ["Drones", "Remote ID, DJI, Skydio, Autel, Parrot, HOVERAir, Tello, Potensic, Holy Stone, Hubsan, Yuneec, SwellPro, Crazyflie, UFO drone, Contixo F22"],
                 ["Pentest", "Hak5 Pineapple, Flipper Zero, Pwnagotchi, Marauder / Deauther, GhostESP, Bruce, Porkchop, Hobby BLE serial"],
                 ["Public safety", "Axon, WatchGuard Video, Cradlepoint, AirLink, Compex, Utility Inc. Used in law enforcement, not exclusive to it — government, municipal, and other corporate fleets likely run some of the same kit."],
-                ["Vehicle", "Tesla, Tesla tsTPMS, Rivian, Ford, Honda, Hyundai, Toyota, Nissan, Subaru, BMW, Volkswagen, Porsche, Jaguar Land Rover, BYD, Chevrolet hotspot, GM hotspot, Audi MMI, Mercedes MBUX, Uconnect, CarPlay, CARLINK, Motive, PeopleNet, Samsara, Maxtrack MXT-144, AUMOVIO, Winegard, Goodyear TPMS, Schrader TPMS, Pacific TPMS, Huf, FOBO TPMS, Aftermarket TPMS, SYTPMS, TireCheck, TPMS service"],
+                ["Vehicle", "Tesla, Tesla tsTPMS, Rivian, Ford, Honda, Hyundai, Toyota, Nissan, Subaru, BMW, Volkswagen, Porsche, Jaguar Land Rover, BYD, Chevrolet hotspot, GM hotspot, Audi MMI, Mercedes MBUX, Uconnect, CarPlay, CARLINK, Motive, PeopleNet, Samsara, Maxtrack MXT-144, AUMOVIO, Winegard, Goodyear TPMS, Schrader TPMS, Pacific TPMS, Huf, FOBO TPMS, Aftermarket TPMS, SYTPMS, TireCheck, TPMS service, Feniex 4200, Vgate iCar, Specialized Turbo, BM6"],
                 ["Glasses", "Ray-Ban / Meta glasses, Snap Spectacles, Vuzix"],
                 ["Audio", "Apple audio, Sony, Bose, JBL / Harman, Sonos, Shokz"],
                 ["Cameras", "Wyze, Ring, Arlo, eufy Security, Nest, Tapo, Reolink, GoPro, Osmo, Insta360"],
-                ["Thermostats", "Nest Thermostat, ecobee, Sensi, Honeywell Home"],
-                ["Access control", "August, Schlage, Nuki, Lockly, Kevo, Master Lock, igloohome, Tedee, Kwikset, ASSA ABLOY, SALTO, dormakaba, Paxton"],
-                ["Health", "Honeywell Xenon HC, Omron, Withings, Dexcom, Starkey, GN Hearing, Widex, Ceretone, Phonak, Hearing aid"],
-                ["Home IoT", "Nest Weave, Tuya, Govee, Haiku Fan, myQ, Hatch, Orbit B-hyve, Samsung appliance, EcoWater, Amazon, Amazon Sidewalk, HomeKit, Matter, BTHome, DJI Power, Logitech, HP, Epson, LG webOS TV, Roku, Nespresso, RadiaCode, Ruuvi, Blue Maestro, SensorPush, SnapAV"],
+                ["Thermostats", "Nest Thermostat, ecobee, Sensi, Honeywell Home, eQ-3"],
+                ["Access control", "August, Schlage, Nuki, Lockly, Kevo, Master Lock, igloohome, Tedee, Kwikset, ASSA ABLOY, SALTO, dormakaba, Paxton, Sesame"],
+                ["Health", "Honeywell Xenon HC, Omron, Withings, Dexcom, Starkey, GN Hearing, Widex, Ceretone, Phonak, SONNET 3, Hearing aid, BLE scale, eufy Smart Scale"],
+                ["Home IoT", "Nest Weave, Tuya, Govee, Haiku Fan, myQ, Hatch, Orbit B-hyve, Samsung appliance, EcoWater, Amazon, Amazon Sidewalk, HomeKit, Matter, BTHome, DJI Power, Logitech, HP, Epson, LG webOS TV, Roku, Nespresso, RadiaCode, Ruuvi, Blue Maestro, SensorPush, SnapAV, SwitchBot, Shelly BLU, Hi-Link LD2410 radar, Aranet, Airthings, Qingping, Sensirion, Chef iQ, Hörmann, Tilt hydrometer, Canon printer, Husqvarna, Inspector BLE, Improv Wi-Fi"],
                 ["ISP / routers", "UniFi, UniFi AP, Meraki, Cisco, Aruba, Ruckus, Ruijie, Fortinet, Mist, Sophos, Extreme, Edgecore, WatchGuard AP, Mojo, NETGEAR, TP-Link, ASUS, Linksys, Eero, Google Wifi, Huawei, Plume, D-Link, DWnet, Belkin, Xfinity, Spectrum, AT&amp;T, Verizon, Starlink, GL.iNet, MikroTik, EnGenius, Zyxel, Peplink, OpenWrt, Arris, T-Mobile, HUMAX, Sagemcom, Arcadyan, Askey, Calix, Nokia, AirTies, Tenda, WAVLINK, Sercomm, Luxul, CenturyLink, Adtran, Cambium, TRENDnet, Cudy, Vantiva, Hitron, Actiontec, Buffalo, Grandstream, Inseego, Franklin, Synology"],
                 ["Mesh", "Meshtastic, MeshCore, Helium, goTenna, SenseCAP, RAK WisGate"],
                 ["Two-way radios", "Icom ID-52. The Bluetooth name is ICOM BT(ID-52) while the radio is waiting to pair. This phone does not hear the voice channel. A renamed radio does not match. Wireless microphones, where Bluetooth is how the microphone works: Icom VS-3 (ICOM BT-002), Yaesu SSM-BT10, Yaesu SSM-BT20, Kenwood KHS-55BT, Kenwood KHS-56BT (the name plus a four-digit code), and VGC BHM-88. This phone hears a Low Energy advertisement of that name. A name that only appears on the Classic link stays quiet. Benshi radio is the amateur platform sold as BTECH, Radioddity, or Vero. The exact Bluetooth name is UV-PRO, UV-50PRO, GA-5WB, VR-N75, VR-N76, VR-N7500, VR-N7600, or DB50-B. BLE PTT button is a wireless button for a phone app. The exact name is PTT-Z, PTT-AZ, or PTT-Z01. A longer or shorter name does not match."],
                 ["Military", "Steiner M830 LRF binocular. The Bluetooth name starts with LRF X, Steiner LRF X, LRF1535, or Steiner LRF1535. It shows up around a measurement. A commercial product stays in its own class. Military use of that product does not move it here."],
-                ["Phones / PCs", "Apple Device, Exposure Notification, Fast Pair, Google, Microsoft Device, Phone hotspot"],
-                ["Other", "—"],
+                ["Phones / PCs", "Apple Device, Exposure Notification, Fast Pair, Google, Microsoft Device, Windows PC, Phone hotspot"],
+                ["Other", "Pinecil"],
             ],
             [1.7 * inch, 4.8 * inch],
         ),
@@ -5420,12 +5731,12 @@ def story():
                 ["Red", "Pentest / cheap serial", "Hak5 Pineapple, Flipper Zero, Pwnagotchi, Marauder / Deauther, GhostESP, Bruce, Porkchop, Hobby BLE serial"],
                 ["Amber", "Surveillance and drones (same chip color; class splits them)", "Flock, Raven, Penguin, Pigvision, FS Ext Battery, Genetec, Rekor, Vigilant, Verkada, Avigilon, Axis, Hikvision, Dahua, Hanwha Wisenet, Uniview, Rhombus, UniFi Protect, BlueTOAD Spectra, BlipTrack, Remote ID, DJI, Skydio, Autel, Parrot, HOVERAir, Tello, Potensic, Holy Stone, Hubsan, Yuneec, SwellPro, Crazyflie, UFO drone, Contixo F22"],
                 ["Purple", "Phones / Find My tags", "Apple Device, Exposure Notification, AirTag / Find My, Chipolo, Google Find Hub, DULT tracker, Fast Pair, Google (Pixel / 0x00E0), Phone hotspot"],
-                ["Cyan", "Wearable trackers", "Samsung SmartTags, Tile, Pebblebee / moto tag, Garmin, Fitbit, Oura, Polar, Pokemon GO Plus, Fieldy, Plaud Note, iBeacon, Atrius cart tag, Minew, Estimote, Kontakt.io, Guardian, Uber Beacon"],
+                ["Cyan", "Wearable trackers", "Samsung SmartTags, Tile, Pebblebee / moto tag, Garmin, Fitbit, Oura, Polar, Pokemon GO Plus, Fieldy, Plaud Note, iBeacon, Atrius cart tag, Minew, Estimote, Kontakt.io, Guardian, Uber Beacon, Teltonika EYE, MikroTik BLE tag, ELA Innovation, Pebble, Hubble"],
                 ["Green", "Mesh / LoRa, and Two-way radios (same chip color; class splits them)", "Meshtastic, MeshCore, Helium, goTenna, SenseCAP, RAK WisGate, Icom ID-52, Icom VS-3, Yaesu SSM-BT10, Yaesu SSM-BT20, Kenwood KHS-55BT, Kenwood KHS-56BT, VGC BHM-88, Benshi radio, BLE PTT button"],
                 ["Orange", "Glasses and audio (same chip color; class splits them)", "Ray-Ban / Meta glasses, Snap Spectacles, Apple audio, Sony, Bose, JBL / Harman, Sonos, Shokz"],
-                ["Teal", "Public safety, vehicle, and Military (same chip color; class splits them)", "Axon, WatchGuard Video, Cradlepoint, AirLink, Compex, Utility Inc, Tesla, Tesla tsTPMS, Rivian, Ford, Honda, Hyundai, Toyota, Nissan, Subaru, BMW, Volkswagen, Porsche, Jaguar Land Rover, BYD, Chevrolet hotspot, Mercedes MBUX, Uconnect, CarPlay, CARLINK, Motive, Samsara, Maxtrack MXT-144, Winegard, Goodyear / Schrader / Pacific / Huf / FOBO / Aftermarket / SYTPMS / TireCheck / TPMS service, Steiner M830 LRF binocular"],
-                ["Blue", "Health", "Honeywell Xenon HC, Omron, Withings, Dexcom, Starkey, GN Hearing, Widex, Ceretone, Phonak, Hearing aid"],
-                ["Silver", "Cameras / PCs / home IoT / home Wi-Fi / retail signage / access control", "GoPro, Osmo, Insta360, eufy, Wyze, Ring, Arlo, Nest, Tapo, Reolink, Microsoft Device, Amazon, Amazon Sidewalk, HomeKit, Matter, BTHome, DJI Power, Starlink, Logitech, HP, Epson, LG webOS TV, Nespresso, RadiaCode, Nest Thermostat, Nest Weave, ecobee, Sensi, Honeywell Home, Tuya, Govee, Haiku Fan, myQ, Hatch, Orbit B-hyve, August, Schlage, Nuki, Lockly, Kevo, Master Lock, igloohome, Tedee, Kwikset, ASSA ABLOY, SALTO, dormakaba, Paxton, Ruuvi, Blue Maestro, SensorPush, SnapAV, Retail LED sign, Electronic shelf label, UniFi, UniFi AP, Meraki, Cisco, Aruba, Ruckus, Fortinet, Mist, Sophos, Extreme, Edgecore, WatchGuard AP, Mojo, NETGEAR/TP-Link/ASUS/Linksys/Eero/Google Wifi/D-Link/Belkin/Xfinity/Spectrum/AT&amp;T/Verizon/GL.iNet/MikroTik/EnGenius/Zyxel/Peplink/OpenWrt/Arris"],
+                ["Teal", "Public safety, vehicle, and Military (same chip color; class splits them)", "Axon, WatchGuard Video, Cradlepoint, AirLink, Compex, Utility Inc, Tesla, Tesla tsTPMS, Rivian, Ford, Honda, Hyundai, Toyota, Nissan, Subaru, BMW, Volkswagen, Porsche, Jaguar Land Rover, BYD, Chevrolet hotspot, Mercedes MBUX, Uconnect, CarPlay, CARLINK, Motive, Samsara, Maxtrack MXT-144, Winegard, Goodyear / Schrader / Pacific / Huf / FOBO / Aftermarket / SYTPMS / TireCheck / TPMS service, Steiner M830 LRF binocular, Feniex 4200, Vgate iCar, Specialized Turbo, BM6"],
+                ["Blue", "Health", "Honeywell Xenon HC, Omron, Withings, Dexcom, Starkey, GN Hearing, Widex, Ceretone, Phonak, SONNET 3, Hearing aid, BLE scale, eufy Smart Scale"],
+                ["Silver", "Cameras / PCs / home IoT / home Wi-Fi / retail signage / access control", "GoPro, Osmo, Insta360, eufy, Wyze, Ring, Arlo, Nest, Tapo, Reolink, Microsoft Device, Amazon, Amazon Sidewalk, HomeKit, Matter, BTHome, DJI Power, Starlink, Logitech, HP, Epson, LG webOS TV, Nespresso, RadiaCode, Nest Thermostat, Nest Weave, ecobee, Sensi, Honeywell Home, Tuya, Govee, Haiku Fan, myQ, Hatch, Orbit B-hyve, August, Schlage, Nuki, Lockly, Kevo, Master Lock, igloohome, Tedee, Kwikset, ASSA ABLOY, SALTO, dormakaba, Paxton, Sesame, Canon printer, Zwift controller, eQ-3, Husqvarna, Inspector BLE, Improv Wi-Fi, Pinecil, Ruuvi, Blue Maestro, SensorPush, SnapAV, Retail LED sign, Electronic shelf label, UniFi, UniFi AP, Meraki, Cisco, Aruba, Ruckus, Fortinet, Mist, Sophos, Extreme, Edgecore, WatchGuard AP, Mojo, NETGEAR/TP-Link/ASUS/Linksys/Eero/Google Wifi/D-Link/Belkin/Xfinity/Spectrum/AT&amp;T/Verizon/GL.iNet/MikroTik/EnGenius/Zyxel/Peplink/OpenWrt/Arris"],
             ],
             [0.95 * inch, 1.7 * inch, 3.85 * inch],
         ),
@@ -5582,7 +5893,8 @@ def story():
         ),
         P(
             "<b>Signage vs retail beacons.</b> Signage is LED message displays and Bluetooth ESL 0x1857. "
-            "Retail beacons is iBeacon, an Atrius cart tag, Minew, Estimote, Kontakt.io, Guardian, and Uber Beacon. The advertised name on a LED sign "
+            "Retail beacons is iBeacon, an Atrius cart tag, Minew, Estimote, Kontakt.io, Guardian, Uber Beacon, Teltonika EYE, MikroTik BLE tag, ELA Innovation, and Hubble. "
+            "MikroTik BLE tag matches manufacturer data that starts with 01. The router row is separate. ELA Innovation matches ELA's company id when the tag sends manufacturer data. The advertised name on a LED sign "
             "is the sign text, not a product name. iBeacon is Apple 0x004C type 0x02/0x15 (any vendor can "
             "send it — mute in a mall). Some beacons send that company id with the bytes reversed. The type is still 0x02/0x15. "
             "Atrius cart tag is iBeacon UUID 5993A94C-… plus service 0xB1BB (shopping-cart tags; not Acuity 0x0346 on those radios). Minew is IEEE OUI AC:23:3F; Estimote is 0x015D; Kontakt.io is 0x01FD. Guardian is a Bluetooth name that starts with Guardian# or with Guardian #. Uber Beacon is the exact Bluetooth name Uber Beacon. "
@@ -5590,13 +5902,43 @@ def story():
         ),
         P(
             "<b>Environmental sensors (Home IoT).</b> Ruuvi 0x0499, Blue Maestro 0x0133, SensorPush custom UUIDs. "
-            "Ruuvi and Blue Maestro ship Decode fields (temp / humidity / pressure on the advertisement). SensorPush stays identity-only."
+            "Ruuvi and Blue Maestro ship Decode fields (temp / humidity / pressure on the advertisement). SensorPush stays identity-only. "
+            "Aranet shows carbon dioxide, temperature, pressure, humidity, and battery on the long advertisement. Airthings shows the serial only. "
+            "Qingping matches service FDCD. Some Qingping models also send Xiaomi's service. "
+            "Sensirion matches the Bluetooth name MyCO2, or SHT40, SHT41, or SHT45 Gadget. The company id is shared, so it is not the rule. "
+            "Chef iQ matches its company id or the exact Bluetooth name CQ60. Hörmann matches its BlueSecur service. "
+            "Tilt hydrometer matches Tilt's iBeacon id. The generic iBeacon label stays off that radio. None of these beep."
+        ),
+        P(
+            "Pebble is a watch. It matches while the watch is pairing or has no phone saved. The serial shows on that advertisement. "
+            "Sesame is a lock, or a Sesame hub, sensor, or remote. "
+            "Hubble is a retail beacon. The rotating id stays off the row. "
+            "Zwift controller is a Play, Ride, or Click. The company id alone is not the rule. "
+            "Feniex 4200 is a light and siren controller. The Bluetooth name is on while it waits for its app. "
+            "Vgate iCar is an OBD adapter. The Bluetooth name is IOS-Vlink. "
+            "Canon printer is a temporary Wi-Fi name that starts with Canon_ij_. The camera row is separate. "
+            "None of these beep."
+        ),
+        P(
+            "Specialized Turbo is a bike computer. It matches an Apple beacon whose id starts with TURBOHMI, a Bluetooth name that starts with WSBC, or older bikes that put TURBOHMI in the Nordic manufacturer data. "
+            "BM6 is a battery monitor. It matches the beacon id, including a unit named Battery Guard. "
+            "Husqvarna is a mower or other Husqvarna and Gardena Bluetooth gear. "
+            "Inspector BLE is a radiation meter. The Bluetooth name is InspectorBLE- plus four characters, or it advertises the Inspector service. "
+            "Improv Wi-Fi is a setup service. The setup state shows. "
+            "eQ-3 is a radiator thermostat. The Bluetooth name starts with CC-RT-BLE or CC-RT-M-BLE. "
+            "Pinecil is a soldering iron. The Bluetooth name starts with Pinecil-, or it advertises the Pinecil service. "
+            "eufy Smart Scale matches a Bluetooth name that starts with eufy T91 and two more characters. That radio is not labeled as the eufy camera. "
+            "Aftermarket TPMS matches TomTom's company id when the manufacturer data starts with the wheel byte and EACA. "
+            "Victron's company id matches when the manufacturer data starts with the instant-readout byte. "
+            "EcoFlow also matches manufacturer data that starts with the serial marker, and the model code shows. "
+            "None of the new rows beep."
         ),
         P(
             "<b>Smart locks / access (BLE).</b> ASSA ABLOY (0x012E / HID 0x0124 / Yale 0x0BDE / UUID FCBF / "
             "Seos / Yale*) — not Apple FCB2. August (0x01D1 / FE24). Schlage / Allegion (0x013B / FCF4). "
             "Nuki (a92ee* services). SALTO (0x0199). dormakaba (0x0C64). Paxton (0x0196). Lockly names. "
             "Kevo / Unikey (0x015E). Master Lock (0x014B). igloohome (0x05BA). Tedee (0x0725). Kwikset names. "
+            "Sesame is company 0x055A or service FD81. "
             "Access control class (silver), not Surveillance."
         ),
         P(
@@ -5609,9 +5951,11 @@ def story():
             "<b>Health vs wearables vs Home IoT.</b> Health is clinic and home-medical BLE: Honeywell Xenon "
             "healthcare scanners (Xenon_*HC* / CCB-U00-H*, not warehouse CCB-U00-G), Omron Healthcare 0x020E "
             "(cuffs and scales; not industrial OMRON 0x02D5), Withings scales / BPM Connect, Dexcom G6/G7. "
-            "Hearing aids are on this class too: Starkey, GN Hearing, Widex, Ceretone, Phonak, and Hearing aid. "
-            "Hearing aid matches a hearing-aid appearance, or the Hearing Access service. "
+            "Hearing aids are on this class too: Starkey, GN Hearing, Widex, Ceretone, Phonak, SONNET 3, and Hearing aid. "
+            "Hearing aid matches a hearing-aid appearance, the Hearing Access service, Apple's hearing aid service, or Android's hearing aid streaming service. Side and fit show when that streaming advertisement carries them. "
             "Phonak matches the default Bluetooth name R-Phonak hearing aid or L-Phonak hearing aid, and only while the aid accepts new devices. A renamed aid does not match. "
+            "SONNET 3 matches the Bluetooth name SONNET 3 while the processor accepts a new phone. A renamed processor does not match. "
+            "BLE scale matches the standard weight or body-composition service. It does not show a weight. "
             "Starkey matches Starkey's company id. A company id that covers more than that brand stays off. "
             "None of these beep. Appendix B. "
             "Garmin / Fitbit / Oura / Polar stay Wearables. Honeywell Home thermostats stay Thermostats. Pattern match, "
@@ -5633,7 +5977,7 @@ def story():
         P("9.6 Decode fields", "h2"),
         figure_wrap(
             "fig-decode-editor-row.png",
-            "Fig. 40 — Signature editor (Ruuvi).",
+            "Fig. 45 — Signature editor (Ruuvi).",
             "After a signature matches, Fieldwatch can map <b>cleartext</b> bytes "
             "in that advertisement to labels — temperature, model, Remote ID location, and so on. "
             "Remote ID uses this map on BLE FFFA and on Wi-Fi FA:0B:BC (framed as FFFA). "
@@ -5651,7 +5995,7 @@ def story():
         ),
         figure_wrap(
             "fig-decode-fields.png",
-            "Fig. 41 — Decode fields.",
+            "Fig. 46 — Decode fields.",
             "This is BLE advertisements only: no pairing, no GATT connect, no crypto. "
             "Encrypted or unknown payloads stay hex, the same as Maker data already does. "
             "Apple Continuity, Fast Pair, Eddystone, and Microsoft stay on the built-in "
@@ -5806,7 +6150,7 @@ def story():
                 ["Ruuvi", "Mfr 0x0499", "Format 5: temp / humidity / pressure / accel / battery / TX / movement / sequence / MAC in payload. Format 3: humidity / pressure / accel / battery (Format 3 temperature is sign-magnitude, not a plain int)."],
                 ["Remote ID", "BLE FFFA and Wi-Fi FA:0B:BC", "Same Decode fields map on both. Open Drone ID app code, counter, message type. Protocol 0–2: Basic ID, location (latitude / longitude / alt_geo / heading / hspeed). Heading is direction 0–179 plus 180 when flags bit 1 (east/west) is set — not ×2. hspeed is ×0.25, or ×0.75 + 63.75 when flags bit 0 (SpeedMult) is set. Self ID, System (op_lat / op_lon is the operator: takeoff, live GPS, or fixed). EU class and category show only when the plate says EU. Operator altitude is blank when unknown. Height can say takeoff or over ground. Wi-Fi packs are framed as FFFA. Location status is a Live row chip while that message is stored: Undeclared, Ground, Airborne, Emergency, RID failure. Emergency is strong. Authentication is a separate section, not a field in this map. The signature bytes stay off the page and are not checked. TAK Payload location uses the lat/lon ids plus track course/speed. Not a tail number. §5.4.1."],
                 ["Blue Maestro", "Mfr 0x0133", "Tempo Disc battery, log interval, stored logs, temperature, humidity."],
-                ["GoPro", "Mfr 0xF202", "Schema, processor awake/asleep, Wi-Fi AP, pairing, model name, media offload."],
+                ["GoPro", "Mfr 0x02F2", "Schema, processor awake/asleep, Wi-Fi AP, pairing, model name, media offload."],
                 ["Osmo / DJI / DJI Power", "Mfr 0x08AA", "Model id (Osmo Action / Pocket / 360, some aircraft, and Power 2000). Those rows share the map; identity rules still split cameras, the power station, and drones."],
                 ["Govee", "Mfr 0xEC88 / 0x0001", "H5074 / H5075 / H510x temperature, humidity, battery — after the name match. Lights with a Govee name may not fit those layouts; then the map does not apply."],
                 ["Kontakt.io", "Service FE6A", "Location packet: battery, TX, channel, moving."],
@@ -6059,7 +6403,7 @@ def story():
             "so writing the log does not stall the Live display. Export concatenates the current parts and "
             "strips extra CSV headers. If Tag detections with GPS is on and the phone has a fix, "
             "each written row includes <font face='Courier'>lat</font> and "
-            "<font face='Courier'>lon</font> — the operator phone at hear-time, not the other "
+            "<font face='Courier'>lon</font> — this phone at hear-time, not the other "
             "radio. Those fields are empty when tagging is off or there is no fix yet. "
             "New rows also append <font face='Courier'>vendor_ie</font> (Wi-Fi vendor-IE OUIs, "
             "up to eight, pipe-separated). That column is last so older 17-column parts in a "
@@ -6088,8 +6432,8 @@ def story():
                 ["uuids", "Service UUIDs joined with |."],
                 ["flags", "RAND and/or HIDDEN."],
                 ["raw", "Bluetooth advertisement hex the phone kept, up to 1024 characters (512 bytes). When the scan had no advertisement bytes, this is the manufacturer payload. Older rows stored manufacturer data here, cut at 160 characters, and left the advertisement out when manufacturer data was present."],
-                ["lat", "Operator latitude (WGS84 decimal degrees, 6 dp) when Tag detections with GPS is on and a fix exists. Empty otherwise. Phone GPS at hear-time, not the other radio."],
-                ["lon", "Operator longitude, same rules as lat."],
+                ["lat", "This phone's latitude (WGS84 decimal degrees, 6 dp) when Tag detections with GPS is on and a fix exists. Empty otherwise. The phone's GPS at hear-time, not the other radio."],
+                ["lon", "This phone's longitude, same rules as lat."],
                 ["vendor_ie", "Wi-Fi vendor-IE OUIs, pipe-separated, up to eight (for example C8:3A:6B|00:50:F2). Empty on BLE, on older 17-column rows, and when the scan reported none. Signature candidates clusters product IEs; 00:50:F2 (WPA), 00:0F:AC (RSN), 50:6F:9A (P2P), and 8C:FD:F0 (Qualcomm chip) are logged but not used as a family ID."],
                 ["mfg_hex", "Manufacturer payload hex, up to 512 characters. Empty when the advertisement had no manufacturer data. Older files omit this column. On those rows, raw holds the short manufacturer payload."],
                 ["adv_sid", "Advertising set on this Bluetooth advertisement. 0 is a real set. Empty when Android reported none, on Wi-Fi, and on older rows."],
@@ -6176,8 +6520,8 @@ def story():
                 ["vendor_ie", "Wi-Fi vendor-IE OUIs, pipe-separated, up to eight. Empty on older files and BLE. Same meaning as the CSV column."],
                 ["rand", "JSON only. Randomized address. CSV uses flags RAND instead."],
                 ["hidden", "JSON only. Hidden SSID. CSV uses flags HIDDEN instead."],
-                ["lat", "Operator latitude, or JSON null if tagging is off or there is no fix. Phone GPS at hear-time."],
-                ["lon", "Operator longitude, or JSON null. Same rules as lat."],
+                ["lat", "This phone's latitude, or JSON null if tagging is off or there is no fix. The phone's GPS at hear-time."],
+                ["lon", "This phone's longitude, or JSON null. Same rules as lat."],
                 ["adv_sid", "Advertising set on this advertisement, or omitted. 0 is a real set. CSV column adv_sid."],
                 ["adv_legacy", "JSON only. True for legacy, false for extended. Omitted when Android did not say. CSV column adv_type."],
                 ["adv_truncated", "JSON only. True when this advertisement was cut short, false when it was complete. Omitted when Android did not say. CSV column adv_data."],
@@ -6207,7 +6551,7 @@ def story():
             "Both use the selected sit (up to 6000 unique radios) or last 15 minutes in RAM (about 400; §11.4.1). "
             "Live view and Filters do not change that snapshot. Unmatched rotating BLE is omitted from lists by default; counts still include them (§5.6). "
             "Radios keep scanning while the share sheet opens. "
-            "Treat either share as sensitive: neighbor SSIDs, MACs, and operator GPS when tagging is on."
+            "Treat either share as sensitive: neighbor SSIDs, MACs, and this phone's GPS when tagging is on."
         ),
         bullets([
             "<b>Debrief (text)</b> — <font face='Courier'>text/plain</font> on the system share sheet. Paste into notes, chat, or a logbook.",
@@ -6216,7 +6560,7 @@ def story():
         P("11.4.1 What Debrief actually sees", "h3"),
         P(
             "Debrief is a sit report of the <b>live map in RAM</b>, not a replay of the log. "
-            "Tap the button and Fieldwatch takes the radios still in memory plus the operator GPS path, "
+            "Tap the button and Fieldwatch takes the radios still in memory plus this phone's GPS path, "
             "then keeps those whose first or last hear is in the last 15 minutes. "
             "Filters and the Live display view (radar / list / timeline / hybrid) do not change that snapshot. "
             "The rotating JSON lines file is a different file — that is Log export, and "
@@ -6264,7 +6608,7 @@ def story():
             "settings, GPS-tag on/off, overall distance traveled (along-track path length and "
             "straight-line span when tagging is on; a length or a span of 1 km or more is one decimal kilometer, and a shorter one stays in whole meters; "
             "Sit export, Log export, and the AI paste keep meters), then (1) executive summary, (2) <b>Where you were</b> "
-            "(stays vs transit along the operator path — coordinates once per stay, not on every radio line; "
+            "(stays vs transit along this phone's path — coordinates once per stay, not on every radio line; "
             "street names on those stays if Online place names ran), then an <b>Aircraft</b> section when a radio advertised a latitude and longitude "
             "(status word, last position, grid, distance and bearing from where this phone was when that position was heard, altitude, course, speed, a declared emergency, how many fixes; an older sit without that time shows the grid and leaves the distance and bearing off; the map is §5.6.1), "
             "then (3) <b>Observer notes</b> when any heard radio in this window has a Named-radio note "
@@ -6278,7 +6622,7 @@ def story():
             "signature has that field filled (full caution text on each hit; amber highlighted boxes on the PDF; "
             "pattern match, not a skimmer detector), anomalies, privacy, "
             "recommended actions, and a one-line takeaway. "
-            "When GPS tagging recorded a walk, a full-width operator-path figure sits with the report "
+            "When GPS tagging recorded a walk, a full-width path figure sits with the report "
             "(the map from Settings → Location and Maps when maps are on; stacked radios at one place share a Path-key number; "
             "a nearby advertised aircraft track is black chevrons on that figure, with a class icon at the last position and a person icon for the operator). "
             "<b>Anomalies</b> is not a second inventory: Extra attention, Signature hits, and tracking callouts already list named matches. "
@@ -6323,11 +6667,11 @@ def story():
         ),
         P(
             "When GPS tagging is on, <b>Where you were</b> splits the path into stays (~40 m clusters) and "
-            "transits. Each stay lists UTC time, dwell, lat/lon (operator phone), optional street name, "
+            "transits. Each stay lists UTC time, dwell, lat/lon (this phone), optional street name, "
             "and the loud radios GPS-stamped at that stay. Sitting still is one stay. A walk to a new "
             "block becomes stay → transit → stay. Coordinates are not dumped on every AP/BLE line. "
             "Settings → <b>Online place names and maps</b> (on by default) reverse-geocodes stay centroids via the "
-            "system geocoder when the phone has internet, and loads the map from Settings → Location and Maps on Reports → Path. Offline: a note, coords still print, Path stays the north-up trace. OpenStreetMap, the USGS maps, and FAA VFR Sectional show no error dialog. A map marked Key shows a popup when the key is missing, the service rejects it, or the map does not load. "
+            "system geocoder when the phone has internet, and loads the map from Settings → Location and Maps on Reports → Path. With the switch on and no connection, a note, coords still print, and Path stays the north-up trace unless a map file is loaded. That file draws with no connection. With the switch off, the path is the line alone, including when a file is loaded. Where the file has no picture, the path still draws. A missing file asks you to load it again. How to load one is §5.7.2. OpenStreetMap, the USGS maps, and FAA VFR Sectional show no error dialog. A map marked Key shows a popup when the key is missing, the service rejects it, or the map does not load. "
             "Phone GPS ≠ pole or tag location."
         ),
         P(
@@ -6363,11 +6707,11 @@ def story():
         ),
         P("11.5 Signature candidates", "h2"),
         P(
-            "Reports → Signature candidates is a log miner, not a sit report. It does not use "
+            "Reports → Signature candidates reads the radio log. It is not a sit report. It does not use "
             "the 15-minute RAM map. It concatenates the rotating parts under "
             "<font face='Courier'>files/logs/</font>, collapses rows to unique kind+MAC, "
             "runs the current catalog through SignatureEngine, and clusters unmatched radios "
-            "that share a unique on-air ID. Operator-facing cards and Create signature: §5.6.4. "
+            "that share a unique on-air ID. The cards on that page, and Create signature, are in §5.6.4. "
             "How a custom row is saved: §9.2.1. Device detail runs the same ID quality on "
             "<b>one</b> radio (Signature family card, §5.5) using the live set plus this log."
         ),
@@ -6400,13 +6744,13 @@ def story():
             "<b>Log export</b> (§5.6.3) is the rotating session tape: every hear written while logging was on. "
             "A radio heard many times is one sit-export row and many log-export lines. "
             "Clearing the log does not delete sits; deleting a sit does not touch the log. "
-            "Signature candidates mines the log, not Sit export."
+            "Signature candidates reads the log. Sit export does not feed it."
         ),
         P(
             "Logging on/off and rotate size stay on Settings. "
             "The rotating file is JSON lines (one hear per line). Format Log file — CSV / JSON lines / GPX / KML / WiGLE are Share/Save projections. Both radios / Wi-Fi only / BLE only filters the export. "
             "Signatures on either page keeps the signatures you check. A class checks every signature in that class. All signatures writes the whole file. The sit and the log stay complete. "
-            "Log GPX/KML/WiGLE are hear-point waypoints (this phone at hear-time, not a radio fix). A GPX or KML pin title that would repeat gains the end of the address, and a character a map app cannot read is left out. A sit GPX names the list with the sit name. A log GPX names it Fieldwatch. One signature or a whole class names the list. Several signatures use those names. Sit GPX, KML, and GeoJSON add the operator path as a track. "
+            "Log GPX/KML/WiGLE are hear-point waypoints (this phone at hear-time, not a radio fix). A GPX or KML pin title that would repeat gains the end of the address, and a character a map app cannot read is left out. A sit GPX names the list with the sit name. A log GPX names it Fieldwatch. One signature or a whole class names the list. Several signatures use those names. Sit GPX, KML, and GeoJSON add this phone's path as a track. "
             "Fieldwatch does not upload; you pick the target. "
             "Share uses the system share sheet. Save to storage uses the Storage Access "
             "Framework — pick internal storage or an SD card. Reset / clear log, on the Log Export page, deletes rotated "
@@ -6416,7 +6760,7 @@ def story():
             "authority is <font face='Courier'>app.fieldwatch.files</font>. There is no automatic "
             "off-device sync. Debrief (text or PDF) is the sit summary; Sit export is the sit roster file; "
             "the log file is the after-action tape. "
-            "If tagging was on, log rows include operator lat/lon. New Wi-Fi log rows also include vendor_ie. "
+            "If tagging was on, log rows include this phone's latitude and longitude. New Wi-Fi log rows also include vendor_ie. "
             "Privacy mode does not mask Sit export or Log export files."
         ),
         P("11.7 Reading history", "h2"),
@@ -6441,7 +6785,7 @@ def story():
             "New Wi-Fi rows also store vendor_ie. "
             "If Location is not high-accuracy, the path can stay 0 m while you drive. "
             "That stamp is hear-time correlation, not a survey-grade track. "
-            "A Log export with tagging on contains operator coordinates — treat the file as sensitive."
+            "A Log export with tagging on contains this phone's coordinates. Treat the file as sensitive."
         ),
     ]
 
@@ -6605,7 +6949,7 @@ def story():
         ),
         P(
             "<b>The downloaded lists are the other look.</b> Settings → Location and Maps → Known cameras can put published plate readers, speed cameras, red light cameras, gunshot detectors, and other cameras on the map, and can speak when you are moving toward one. "
-            "That is not a chip this phone heard. A Live row is still the broadcast. You can run both. How to load the two lists and update them is §5.7.2.",
+            "That is not a chip this phone heard. A Live row is still the broadcast. You can run both. How to load the two lists and update them is §5.7.3.",
             "body_left",
         ),
         P(
@@ -6715,7 +7059,7 @@ def story():
                 ["Long sit / parked vehicle", "Balanced or Saver. Timeline. RSSI floor −80 if unreadable. Logging on. Watchlist, not a stare."],
                 ["Drive, then arrive home", "Moving with you is BLE only — house APs stay off. If a bag tag still does not show, the path was too short or GPS only stamped at the destination."],
                 ["See the road and the list together", "Live → Tune → Show map with live path. The map sits over By class, the list, Timeline, or Hybrid. The line starts as soon as you move. Dots are watchlist alerts. Radar leaves the switch dimmed. §5.3.4."],
-                ["Watch the path grow", "Reports → Path, stay on that tab, when you want the full page. Show map with live path (§5.3.4) is the band on Live if the list should stay up. Open sit grows Start → Now; last 15 minutes is a sliding snake (tail drops off). An open sit also draws an advertised aircraft track as white chevrons, in the direction of travel, when the sit has one. An open ring is the first point. The last position is a class icon. The operator is a person icon. Black dot is the start. Blue dot is you, at the last point. MAC alerts and signature alerts are drawn once. A decoded latitude and longitude uses the last advertised position. Anything else is a class icon at the strongest hear. A count is several in one place. A lone class icon has no number box; tap it for that one radio. Tap a known-camera mark for the same kind of card. It names the kind, the company when the list has one, and the facing when one is stored. A number is several of that kind. A red diamond is a GNSS detection where this phone was. The note under the map has the time and what changed. Redraws about every 3 s. §5.6.1."],
+                ["Watch the path grow", "Reports → Path, stay on that tab, when you want the full page. Show map with live path (§5.3.4) is the band on Live if the list should stay up. Open sit grows Start → Now; last 15 minutes is a sliding snake (tail drops off). An open sit also draws an advertised aircraft track as white chevrons, in the direction of travel, when the sit has one. An open ring is the first point. The last position is a class icon. The operator is a person icon. Black dot is the start. Blue dot is you, at the last point. MAC alerts and signature alerts are drawn once. A decoded latitude and longitude uses the last advertised position. Anything else is a class icon at the strongest hear. A count is several in one place. A lone class icon has no number box; tap it for that one radio. Tap a known-camera mark for the same kind of card. It names the kind, the company when the list has one, and the facing when one is stored. A single camera also names when it was last edited on the map, who runs it, how it is mounted, and what it watches, when the list has those, and a plain note when it has not been edited or checked in over 2 years. A number does not. A number is several of that kind. A red diamond is a GNSS detection where this phone was. The note under the map has the time and what changed. Redraws about every 3 s. §5.6.1."],
                 ["Long drive (several km)", "Start sit for a 6000-radio window (random addresses drop first when full). Tap Debrief every 10–15 min or at stops and keep the shares (§11.4.1). Live RAM is still ~400. Debrief lists skip unmatched RAND BLE by default; Sit export has the roster. Log export is the hear-by-hear tape. Path on Reports can stay in front for the live trace."],
                 ["List too fast to tap", "Pause. Then detail. Resume. Or Display → Subtitle None so more of the list fits without Pause."],
                 ["Fit the row to the job", "§5.3. Display is look (Title/Subtitle, extras). Filters are who. Plaza: Subtitle None. Copy MAC: Title → MAC. Channel sit: Frequency on."],
@@ -6759,9 +7103,9 @@ def story():
                 ["Debrief (PDF)", "Same sit report, letter-size typeset (FIELDWATCH header, numbered sections, Observer notes after Where you were, amber Possible trackers with you / Possible tail callouts when those lists are non-empty, amber Extra attention callout per special note, full-width path figure with OSM / stays / numbered hits, takeaway box). Tracking does not care which Live display view or filter was on.", "Hand to someone, file the sit, print. Easier to read than the text dump."],
                 ["Compare (text / PDF)", "Presence-only this sit vs a second saved sit. Kind + MAC. Observer notes after Windows. Custom names. Path overlay on the PDF when both walks have GPS.", "Two rooms, two days, or last 15 minutes vs a named sit (RAM ~400 vs sit 6000)."],
                 ["AI Export (Reports)", "Sit-level analyst <i>prompt</i>: onboard Debrief verbatim, plus a compact working table (5/15-minute rates, RSSI bands, Extra attention, Observer notes, finder-tag IDs). Asks for an addendum — not a rewrite, not a second roster.", "Paste into a chat when you want numbers and a stress-test of tracking callouts. Not a legal memo."],
-                ["Signature candidates", "Log miner on Reports. The page explains it. Find candidates re-matches the rotating log, then lists unmatched families that share a unique on-air ID (2+ radios). Create signature is a draft with the shared rule, no MAC pin. Share all sends the list to another app. Save all to SD card / storage writes that file to a folder you pick. On a card, Share and Save to SD card / storage do that for one family. The file has each radio and the id that grouped it. Where this phone was is left out. The editor Save returns to the list and re-runs it. Offline.", "After a sit with logging on: recurring unmatched globs / vendor IEs / OUIs worth a custom signature, or a file to send for the stock catalog. Not every unknown radio. §5.6.4, §9.2.1, §11.5."],
+                ["Signature candidates", "A search of the radio log, on Reports. The page explains it. Find candidates re-matches the rotating log, then lists unmatched families that share a unique on-air ID (2+ radios). Create signature is a draft with the shared rule, no MAC pin. Share all sends the list to another app. Save all to SD card / storage writes that file to a folder you pick. On a card, Share and Save to SD card / storage do that for one family. The file has each radio and the id that grouped it. Where this phone was is left out. The editor Save returns to the list and re-runs it. Offline.", "After a sit with logging on: recurring unmatched globs / vendor IEs / OUIs worth a custom signature, or a file to send for the stock catalog. Not every unknown radio. §5.6.4, §9.2.1, §11.5."],
                 ["Log export", "Reports → Log export. Format: CSV, JSON lines, GPX, KML, WiGLE. Radios: Both / Wi-Fi / BLE. Checked signatures stay in the file. A class checks every signature in that class. All signatures is the whole file. The log stays complete. Rotating file is JSON lines. Map pins are this phone. Fieldwatch does not upload.", "After-action file, spreadsheet, Google Earth, or a WiGLE upload you start yourself."],
-                ["Sit export", "Reports → Sit export. One row per unique radio in the selected sit (or last 15 minutes). CSV / JSON lines include matched signatures and Extra attention families. Logging can be off. GPX, KML, and GeoJSON include the operator path. The ATAK data package is a zip ATAK can import: path, hear-points, an advertised aircraft and operator pin, and a GNSS hit as a pin. Checked signatures stay in the file. A class checks every signature in that class. The path and a GNSS pin stay. All signatures is the whole file. The sit stays complete. Not the rotating log.", "Take this walk's roster to a spreadsheet, Google Earth, or ATAK without the whole day's log."],
+                ["Sit export", "Reports → Sit export. One row per unique radio in the selected sit (or last 15 minutes). CSV / JSON lines include matched signatures and Extra attention families. Logging can be off. GPX, KML, and GeoJSON include this phone's path. The ATAK data package is a zip ATAK can import: path, hear-points, an advertised aircraft and operator pin, and a GNSS hit as a pin. Checked signatures stay in the file. A class checks every signature in that class. The path and a GNSS pin stay. All signatures is the whole file. The sit stays complete. Leave out Mine starts off. On, radios marked Mine stay out of the file. Not the rotating log.", "Take this walk's roster to a spreadsheet, Google Earth, or ATAK without the whole day's log."],
                 ["Share as text (detail)", "Plain dump of the open radio's detail page.", "Notes, a ticket, or to keep one MAC/payload without the whole sit."],
                 ["AI Export (detail)", "Prompt about <b>one</b> radio: dump plus registry/format decode job. Same disclaimer as sit-level AI Export.", "“What is this AP / tag / chip?” Do not use it as a following test — that is Reports → Debrief after you move."],
                 ["Hunt (detail, BLE)", "A heat cloud of where this phone heard that radio, with the large RSSI number and a sparkline. Hold the phone flat, screen up, top pointing the way you walk, and walk slowly in a pattern. The circle shows how sure the place is, and it turns amber when the phone is not flat. Hunt works on any phone. A phone with a step sensor tracks the walk better. About −45 dBm or louder means look around. Before GPS locks there are no streets, and the line says this walk is not on a map. Two fresh fixes place about the first 20 m. A longer walk stays blank.", "A ring on the hottest spot guides the next pass. It is where this phone heard the radio loudest, not the radio. A wall can shift that spot. Not a distance, and not a following test. §12.13."],
@@ -6783,6 +7127,7 @@ def story():
         P(
             "<b>Online place names and maps</b> (on by default) applies to Debrief, AI Export, and Path tiles. "
             "Offline: a note, no error, no streets. Distance traveled does not need internet. "
+            "Turning it off also leaves every map blank, including a file you loaded. The path still draws. §5.7.2. "
             "Leave it off if you do not want addresses in a chat paste.",
             "body_left",
         ),
@@ -6868,8 +7213,8 @@ def story():
         ),
         figure_wrap(
             "fig-hunt.png",
-            "Fig. 8 (repeated) — Hunt.",
-            "Fig. 8 shows a hunt that already has a map. Before GPS locks, this same page is blank, and the line reads No GPS yet. This walk is not on a map. How that picture works is just above.",
+            "Fig. 10 (repeated) — Hunt.",
+            "Fig. 10 shows a hunt that already has a map. Before GPS locks, this same page is blank, and the line reads No GPS yet. This walk is not on a map. How that picture works is just above.",
             "<b>Walk a pattern.</b> Cross the room, the car, or the floor in a loop: forward, back, and out to both sides. "
             "Walk slowly, and watch the heat, the large RSSI number, the sparkline, and loudest-this-hunt. Closer to 0 is louder where you are. "
             "Standing in one spot paints one patch. Keep moving so the colors can separate. "
@@ -7179,7 +7524,7 @@ def story():
             "<b>Keep screen on</b> (Settings, on by default) holds the display while Fieldwatch is in front so Samsung does not park BLE on screen-off. Turn it off when you pocket the phone.",
             "If the screen slowly gets lighter and darker, that is the phone's Adaptive brightness, not Fieldwatch. Turn it off in the phone's Display settings for the sit. Keep screen on only holds the display awake, so the pulse stays in view.",
             "<b>Allow background usage</b> opens Fieldwatch's Battery page (that switch). <b>Unrestricted battery</b> opens the same page; select Unrestricted. Some phones (Samsung among them) do not open onto that choice — tap Allow background usage to click through and select it. Background usage lets the scan run when the app is not in front; Unrestricted stops the phone from freezing the scan to save battery. Fieldwatch's switches follow those Android grants. They do not keep the screen on, and they leave Scan intensity alone. Battery saver still waits about 55 seconds, and you still miss short Bluetooth bursts. The Wi-Fi and Bluetooth icons still turn yellow. Samsung: also do not sleep Fieldwatch under Background usage limits. §4.5.3, §10.3.",
-            "<b>Night mode</b> (Settings → Appearance) is the red field overlay.",
+            "<b>Night mode</b> (Settings → Appearance) is the red field overlay. <b>Auto night mode</b> turns that overlay on at dusk and off at dawn, from this phone's location. It starts off. Dark theme does not drive it.",
             "A cheap USB battery pack is more useful than arguing with the saver slider if you need low-latency BLE all day.",
         ]),
         P("13.3 Crowded plazas", "h2"),
@@ -7228,12 +7573,12 @@ def story():
         P(
             "Six stages, left to right, then the next row. Filters hide radios on Live; Display "
             "(Tune) hides fields on the row. Matching, the log, and Debrief still see what was "
-            "heard. Fig. 42, then §7 (hear), §9 (match), §8 (filter), §5.3 (Display), §10 (watch), "
+            "heard. Fig. 47, then §7 (hear), §9 (match), §8 (filter), §5.3 (Display), §10 (watch), "
             "§11 (log / sits / Debrief), §5.8 (TAK)."
         ),
         diagram(
             "how-it-works.png",
-            "Fig. 42 — How a hear becomes a row.",
+            "Fig. 47 — How a hear becomes a row.",
         ),
         PageBreak(),
         P(
@@ -7308,12 +7653,12 @@ def story():
             ["Mine", "Switch on a radio you can already name. Live shows a Mine chip. No beep, voice, flash, or card for that radio while it is on. Other radios of a bookmarked signature still alert. Debrief and Compare list it under Marked mine and leave it out of the tracking callouts. A blank name is filled. Filters → Hide Mine takes those rows off Live. Settings backup includes the mark. §5.5, §5.6, §8.1."],
             ["Flood", "A burst of new Bluetooth addresses in a few seconds, or many new Wi-Fi names in one scan at about the same loudness, gone by the next scan. A name flood counts randomized addresses. A factory address with a stable name stays out of that count. The first Wi-Fi scan of a session stays quiet. A repeated name, a mesh, an extender, or a guest network is not counted. One dialog, then a red line: Pairing flood, Name flood, or Wi-Fi beacon flood. A pairing or name dialog says this can be many radios already advertising, such as in a store, or one radio changing its address. A Flipper Zero, or an ESP32 running Marauder or Bruce, can do the second. The advertisement does not name the tool. Hide these turns Hide this burst on and takes this burst, and later bursts in the hold, off Live. Continue leaves the radios up. During a sit, that answer holds until the sit ends. Later bursts keep the red line and do not open the dialog. Ending the sit asks again. With no sit open, the choice holds for about 15 minutes from the tap and does not slide. A later burst in that time keeps the red line. After 15 minutes the next burst asks again. Starting a sit while those 15 minutes are still running keeps the answer until the sit ends. Turning Hide this burst off brings the open burst back and leaves later bursts in that hold on Live. Hide this burst takes those addresses off the Live display until they would have left on their own. After the red line clears, Hiding N flood radios stays until they leave or that switch is turned off. The sit file and the log still keep those packets. Alerts stay quiet for those addresses. Debrief and Compare print one line per burst and leave those addresses out of the radio counts and lists. The line says how many were set aside. Compare names the sit. A sit saved before those addresses were stored still counts them with the other radios. §5.1, §5.6."],
             ["Privacy mode", "Settings switch, off by default. Masks the last three octets of MACs on the screen and in Debrief / AI Export / detail Share (AA:BB:CC:**:**:**). GPS last-fix and sit-report coordinates show as masked; street names omitted. Raw advertisement bytes on the radio page, in Share as text, and in one-radio AI Export show as masked, and the byte count stays. A Remote ID UAS id in Debrief, Compare, and AI Export, including the path key under the map, is masked. In a cell-connection warning on that sit report, the area and the cell id show as masked. The generation, the network, the country, and the operator stay. The dialog and the place page still show the numbers. Reports → Path still loads map tiles when Online place names and maps is on, and an aircraft card on the map can show the UAS id, with altitude, speed, and course. Logs, matching, filters, Hunt math, Moving with you, and saved signatures stay full. Pauses a TAK / CoT feed so full MACs and coordinates are not sent. §5.7, §5.8, §5.12."],
-            ["TAK / CoT feed", "Settings switch, off by default. UDP Cursor-on-Target markers to ATAK / WinTAK / iTAK. Destination chips: This phone (127.0.0.1:10011), LAN multicast (239.2.3.1:6969), Custom. UDP only — not a TAK server TCP client. Heard-here Extra attention at operator GPS at the loudest hear (callsign ends in (here)); advertised lat/lon on the aircraft (Remote ID BLE FFFA or Wi-Fi FA:0B:BC keeps one moving marker via sticky UAS ID, plus an operator pin when op_lat/op_lon decoded. The callsign says Takeoff, Pilot, or Fixed; Location heading/speed go in track). A radio that leaves keeps its name for How long a spot stays (1 hour unless you change it). This phone's marker still refreshes about every 2 minutes. Turning the feed off, or Privacy mode on, takes those radio spots off the map. What to send: Extra attention, Payload location, Watchlist, All signatures. Live list only starts off. On, only radios the current Filters are showing on the live list are sent, and each one still has to match What to send. GNSS warnings (Off, While alerting, Red line, Any hit) adds a line on this phone's marker and a pin or ellipse where the phone was. A short hit is a pin. A longer hit is an ellipse half as wide as the stretch, kept 1 hour, 6 hours, 24 hours, or until deleted. BLE Flood warnings (Off or On) adds a line and does not add a pin. A Wi-Fi beacon flood uses that same line. The Network warnings switch for a trusted network is on this page and stays dim until Watch trusted networks is on. Settings shows last send. Privacy mode pauses it. Not DF, not a Remote ID plugin, not the Live display. The GNSS mark is §5.8.13. §5.8, §5.8.12, §12.15, §12.16."],
-            ["Night mode", "Settings → Appearance, off by default. Red-on-black field display: text, chips, RSSI, Hunt, Extra attention, and the top-bar icons. Green and red become shades of red, so read the words beside the icons. Phone brightness is unchanged. Fig. 18, §5.1, §5.7."],
+            ["TAK / CoT feed", "Settings switch, off by default. UDP Cursor-on-Target markers to ATAK / WinTAK / iTAK. Destination chips: This phone (127.0.0.1:10011), LAN multicast (239.2.3.1:6969), Custom. UDP only — not a TAK server TCP client. Heard-here Extra attention at this phone's GPS at the loudest hear (callsign ends in (here)); advertised lat/lon on the aircraft (Remote ID BLE FFFA or Wi-Fi FA:0B:BC keeps one moving marker via sticky UAS ID, plus an operator pin when op_lat/op_lon decoded. The callsign says Takeoff, Pilot, or Fixed; Location heading/speed go in track). A radio that leaves keeps its name for How long a spot stays (1 hour unless you change it). This phone's marker still refreshes about every 2 minutes. Turning the feed off, or Privacy mode on, takes those radio spots off the map. What to send: Extra attention, Payload location, Watchlist, All signatures. Live list only starts off. On, only radios the current Filters are showing on the live list are sent, and each one still has to match What to send. GNSS warnings (Off, While alerting, Red line, Any hit) adds a line on this phone's marker and a pin or ellipse where the phone was. A short hit is a pin. A longer hit is an ellipse half as wide as the stretch, kept 1 hour, 6 hours, 24 hours, or until deleted. BLE Flood warnings (Off or On) adds a line and does not add a pin. A Wi-Fi beacon flood uses that same line. The Network warnings switch for a trusted network is on this page and stays dim until Watch trusted networks is on. Settings shows last send. Privacy mode pauses it. Not DF, not a Remote ID plugin, not the Live display. The GNSS mark is §5.8.13. §5.8, §5.8.12, §12.15, §12.16."],
+            ["Night mode", "Settings → Appearance, off by default. Red-on-black field display: text, chips, RSSI, Hunt, Extra attention, and the top-bar icons. Green and red become shades of red, so read the words beside the icons. Phone brightness is unchanged. Auto night mode, under that switch, turns the red display on at dusk and off at dawn, from this phone's location, and starts off. Until the phone has a location, it stays off. Dark theme does not drive it. While it is on, the Night mode switch shows that and cannot be changed. Fig. 20, §5.1, §5.7."],
             ["Diagnostics", "Settings, under Show Live tour. Shows whether scanning is running, and the state of Wi-Fi, Bluetooth, Location, and GPS. What to check names a switch that is off and needs to be on. It does not name Wi-Fi scanning or Bluetooth scanning while that radio is already on. The rest of the page is the phone, Android version, catalog, and the Faster Wi-Fi, background usage, and Unrestricted battery switches. When the GNSS check is on, it also shows settling or the monitor state, and the calibration grade. It also lists the registered cell, the generation when this phone is camped, which of Network, Area, or Cell were empty, the neighbor count, and a second SIM. A second SIM the phone did not answer says not returned. No network code, no country, no operator, and no GPS coordinates. Those cell lines stay when Cell connection monitoring is off. Copy puts those lines on the clipboard. No network names or addresses. An empty Live list points here when a scan is blocked. When Location is off, Live also shows a banner. Copy also lists recent stretches when Bluetooth or Wi-Fi was not collecting. §5.7, §5.9, §5.12."],
             ["GNSS interference", "A change in this phone's own GPS that can mean interference, or, with Warn when the signal holds on, a pattern that can mean spoofing. Not a located radio, The warning does not name a cause. Calibrate once outside before the check will turn on. The first minute is not the baseline. A warning can come after about two minutes. A cradle, a router, or another phone against this phone can cause a hit. Popup, then a red line on Live. Record raw GNSS during interference, off until you turn it on, saves the raw measurements around a hit. Share last recording is on that page. Privacy mode does not record. The top-bar GPS mark is red for that same stretch, gray while the check is warming up, paused, graded Poor, or the scan is stopped, and green once armed and quiet. Debrief lists the hit. The Path map marks where this phone was. That spot is not the source. On TAK, the same hit can leave a Magenta pin or ellipse where this phone was. §5.1, §5.8.13, §5.9."],
             ["Trusted networks monitoring", "Settings page for Wi-Fi names you mark on a radio's page. Watch trusted networks starts off. A later sighting of that exact name can alert when the security is weaker, the maker was not learned, or this phone is far from the places it usually hears that name. This network travels leaves the away check off for a hotspot, or a team network, that rides with you. A shop you visit every day can still notice a new factory maker, or the name showing up somewhere else. An open shop has no weaker security left to find. The phone does not join the network or ask for its password. The dialog does not name a cause. Debrief can list the alert, with no coordinates. The Network warnings switch starts off, on Settings → TAK / CoT, and stays dim until Watch trusted networks is on. §5.11."],
-            ["Cell connection monitoring", "Settings page for the tower this phone is camped on at a place. Monitor the cell connection starts off. The first still visit only learns. How long to learn starts at 3 days and can keep later visits quiet. None stops after that first visit. A later visit can then warn when the camp is one this phone has not used there. A place that learned only 4G and 5G can warn on a drop to 2G or 3G, including while the phone is moving inside that place, and that drop still warns during the learning time. The dialog says what this phone did. It can list the country, the operator, the channel, and the band. The place page lists the same lines. A channel that fits more than one band names each of them. Fieldwatch cannot tell the cause. This can be ordinary work by the carrier. A quiet watch is an empty report. It does not see another phone. Fig. 29 is the new-cell dialog. The numbers in that shot are an example. Debrief can list a warning that overlapped the sit, with no coordinates. Compare does not. There is no path mark and no TAK pin. §5.12."],
+            ["Cell connection monitoring", "Settings page for the tower this phone is camped on at a place. Monitor the cell connection starts off. The first still visit only learns. How long to learn starts at 3 days and can keep later visits quiet. None stops after that first visit. A later visit can then warn when the camp is one this phone has not used there. A place that learned only 4G and 5G can warn on a drop to 2G or 3G, including while the phone is moving inside that place, and that drop still warns during the learning time. The dialog says what this phone did. It can list the country, the operator, the channel, and the band. The place page lists the same lines. A channel that fits more than one band names each of them. Fieldwatch cannot tell the cause. This can be ordinary work by the carrier. A quiet watch is an empty report. It does not see another phone. Fig. 32 is the new-cell dialog. The numbers in that shot are an example. Debrief can list a warning that overlapped the sit, with no coordinates. Compare does not. There is no path mark and no TAK pin. §5.12."],
             ["GNSS mark (TAK)", "A Magenta map mark for a GNSS hit, separate from the Cyan Fieldwatch marker. Settings → TAK / CoT feed → GNSS warnings: Off, While alerting, Red line, or Any hit. Off sends nothing. A stretch under about 100 m is a pin at the start fix. A longer hit is one ellipse from that start to the latest fix, half as wide as it is long. The ellipse stops growing when the hit ends. The 10-minute ended line does not stretch it. Callsign Possible GNSS interference. The card says where this phone was, and that this is not the source. How long the mark stays: 1 hour (the start), 6 hours, 24 hours, or Until deleted. The time starts at the last update. Until deleted stays until GNSS warnings is set to Off. Needs the feed on, Privacy mode off, the check armed, and a GPS fix. A pause is not a hit. §5.8.13."],
             ["Heard here (TAK)", "CoT pin at this phone's GPS at the loudest hear so far. The other radio is in earshot, not on that point. Walking away does not drag it. Callsign ends in (here); Extra attention is Maroon. Needs GPS tagging and a live fix. Extra attention uses this unless a payload lat/lon exists. Not a bearing."],
             ["Advertised position (TAK)", "CoT pin from decode field ids latitude / longitude (optional alt_geo). Stock Remote ID fills them from the same Decode fields map on BLE FFFA and Wi-Fi FA:0B:BC. Sticky across ASTM message types. UAS ID is the TAK uid so one aircraft moves instead of leaving MAC dots. op_lat / op_lon are a second operator pin. The callsign says Takeoff, Pilot, or Fixed. Heading/speed go in track. GPS tagging can be off. §5.8.3."],
@@ -7322,9 +7667,9 @@ def story():
             ["Reports", "Bottom tab. Sits stay on this page. Using… names the sit for Path, Debrief, Sit export, and Compare. Those four open their own pages, marked by a green bar. Seen at more than one place, Remote ID aircraft, Log Export, and Signature candidates are under them. Remote ID aircraft is the last 14 days (§5.6.5). Clear log is on Log Export. AI Export is on Debrief, and again on Compare. GPS, place names, and logging on/off stay on Settings. §5.6."],
             ["Sit (named)", "Optional window of watching, started from Reports → Start sit. Path, Debrief, Compare this-sit, Sit export, and AI Export use that start/end instead of the last 15 minutes in RAM. Cap 6000 unique radios. Once it is keeping 6000, the Live line says how many it has heard, and that heard count keeps climbing. Extra attention / payload / bookmarks / watched signatures stay when full; random addresses drop first. Checkpoints to app storage about every 10 s. One at a time; keep 10 closed. Live list stays ~400. Not a bearing. §5.6."],
             ["Show map with live path", "Display switch, off by default, above RSSI bars. A north-up map of this phone across the top of Live, with the list still underneath on By class, Strength list, Timeline, and Hybrid. Radar dims the switch and does not turn it off. The line starts where you are when the map opens and draws as soon as you move. It keeps a point every few meters, so a bend follows the street. The road already driven stays where it was. Green is a real stop, about 25 m for about 40 seconds. With no sit, the line is the later of when the switch turned on and 15 minutes ago. An open sit draws from the start of the sit. Dots are watchlist alerts. Pinch or drag holds the view. Recenter follows you again. Two zoom levels: the whole path, and a close view that keeps this phone in the center with the short side about 220 m. Double-tap the map to switch zoom. Two facing modes: north up, and direction of travel. Tap the button to switch facing. Zoom stays. The picture shows which of the four you are in. Standing still keeps the last direction. A turn in place does not turn the map. Reports → Path stays north-up, with no button. A Remote ID already on this map draws white chevrons, in the direction of travel. An open ring is the first point. The last position stays the class icon. A declared emergency marks that stretch. The tiles that touch the picture draw at that zoom while the picture loads. The map waits for the measured view, so a wider first guess does not replace those tiles. A scroll into those tiles does not drop them. The next screen does not wait on them. A zoom already shown comes back with the sections around it. §5.7.1 is the map key. Not the Reports page. §5.3.4."],
-            ["Path", "Reports page. North-up plot of this phone for the selected sit (or last 15 minutes). The line is the same driven trace as Show map with live path (§5.3.4). The sit name is centered on the first line. The path, the span, the alert count, and the GNSS count are centered on the next line. Path is the length along the drive. Span is the straight-line distance across it. A path or a span of 1 km or more is one decimal kilometer. A shorter one stays in whole meters. One fix draws as a single point and a length of 0. Leave the page in front to watch an open sit grow, or the last-15-minute snake move; the plot redraws about every three seconds. On a long sit, while the finger is down, the line on screen is the section in view, and the next section continues that same line. Letting go shows the same line as before. Black dot is the start. Blue dot is you, at the last point. MAC alerts and signature alerts are drawn once. A decoded latitude and longitude uses the last advertised position. Anything else is a class icon at the strongest RSSI. A count is several in one place. A lone class icon has no number box; tap it for that one radio. Tap a known-camera mark for the same kind of card. It names the kind, the company when the list has one, and the facing when one is stored. A number is several of that kind. Extra attention alone does not plot unless that signature is bookmarked. The list puts the Wi-Fi or BLE icon next to the MAC. Observer notes sit on a MAC-alert row. Thick green is a real stop. Time ticks. Head labeled Now while live, End on a saved sit. On an open or saved sit, an advertised aircraft track within 2 km is white chevrons on that plot, in the direction of travel. An open ring is the first point. The letter figure draws the same track as black chevrons, with a class icon at the last position and a person icon for the operator. The card and the report show altitude, speed, and course. A declared emergency notes the time and marks that stretch. The last position is a class icon. Tap it for that one radio. A count means it shares that spot. One stored fix is that icon, with no line. The operator is a person icon. A farther aircraft with a UAS id gets its own map, up to three. Last 15 minutes stays this phone. The map from Settings → Location and Maps when Online place names and maps is on and the phone is online; offline: the trace only. The lower right names the map. Privacy mode does not hide those tiles. The Debrief and Compare path figures use those same MAC alerts and signature alerts. A decoded position is the last advertised fix. An advertised aircraft on that figure is the drone class icon in the Path key, with the live status, UAS id, last position, motion, and the operator position. Extra attention on that figure is red, a MAC alert is blue, and another signature alert is green. §5.6.1."],
-            ["Sit export", "Reports page. One row per unique radio in the selected sit (or last 15 minutes). CSV / JSON lines include matched signatures and Extra attention families. Logging can be off. GPX, KML, and GeoJSON include the operator path as a track. The ATAK data package is a zip for ATAK: path, hear-points, an advertised aircraft and operator pin, and a GNSS pin. Log Export does not have GeoJSON, the ATAK package, or Collection. Collection is JSON lines for stretches when Bluetooth or Wi-Fi was not collecting, with no addresses. Checked signatures stay in the file. A class checks every signature in that class. The path and a GNSS pin stay. All signatures is the whole file. The sit stays complete. Not the rotating log. Privacy mode does not mask the file. §5.6.2."],
-            ["Log export", "Reports → Log Export. Share/Save of the rotating session file (JSON lines on disk; CSV / GPX / KML / WiGLE at export). One line per hear while logging was on. Needs Write to disk. Checked signatures stay in the file. A class checks every signature in that class. All signatures is the whole file. The log stays complete. Reset / clear log is on this page. Clearing the log does not delete sits. §5.6.3, §11.6."],
+            ["Path", "Reports page. North-up plot of this phone for the selected sit (or last 15 minutes). The line is the same driven trace as Show map with live path (§5.3.4). The sit name is centered on the first line. The path, the span, the alert count, and the GNSS count are centered on the next line. Path is the length along the drive. Span is the straight-line distance across it. A path or a span of 1 km or more is one decimal kilometer. A shorter one stays in whole meters. One fix draws as a single point and a length of 0. Leave the page in front to watch an open sit grow, or the last-15-minute snake move; the plot redraws about every three seconds. On a long sit, while the finger is down, the line on screen is the section in view, and the next section continues that same line. Letting go shows the same line as before. Black dot is the start. Blue dot is you, at the last point. MAC alerts and signature alerts are drawn once. A decoded latitude and longitude uses the last advertised position. Anything else is a class icon at the strongest RSSI. A count is several in one place. A lone class icon has no number box; tap it for that one radio. Tap a known-camera mark for the same kind of card. It names the kind, the company when the list has one, and the facing when one is stored. A single camera also names when it was last edited on the map, who runs it, how it is mounted, and what it watches, when the list has those, and a plain note when it has not been edited or checked in over 2 years. A number does not. A number is several of that kind. Extra attention alone does not plot unless that signature is bookmarked. The list puts the Wi-Fi or BLE icon next to the MAC. Observer notes sit on a MAC-alert row. Thick green is a real stop. Time ticks. Head labeled Now while live, End on a saved sit. On an open or saved sit, an advertised aircraft track within 2 km is white chevrons on that plot, in the direction of travel. An open ring is the first point. The letter figure draws the same track as black chevrons, with a class icon at the last position and a person icon for the operator. The card and the report show altitude, speed, and course. A declared emergency notes the time and marks that stretch. The last position is a class icon. Tap it for that one radio. A count means it shares that spot. One stored fix is that icon, with no line. The operator is a person icon. A farther aircraft with a UAS id gets its own map, up to three. Last 15 minutes stays this phone. The map from Settings → Location and Maps when Online place names and maps is on and the phone is online; offline: the trace only. The lower right names the map. Privacy mode does not hide those tiles. The Debrief and Compare path figures use those same MAC alerts and signature alerts. A decoded position is the last advertised fix. An advertised aircraft on that figure is the drone class icon in the Path key, with the live status, UAS id, last position, motion, and the operator position. Extra attention on that figure is red, a MAC alert is blue, and another signature alert is green. §5.6.1."],
+            ["Sit export", "Reports page. One row per unique radio in the selected sit (or last 15 minutes). CSV / JSON lines include matched signatures and Extra attention families. Logging can be off. GPX, KML, and GeoJSON include this phone's path as a track. The ATAK data package is a zip for ATAK: path, hear-points, an advertised aircraft and operator pin, and a GNSS pin. Log Export does not have GeoJSON, the ATAK package, or Collection. Collection is JSON lines for stretches when Bluetooth or Wi-Fi was not collecting, with no addresses. Checked signatures stay in the file. A class checks every signature in that class. The path and a GNSS pin stay. All signatures is the whole file. The sit stays complete. Leave out Mine starts off. On, radios marked Mine stay out of the file. Log export uses the same switch. Not the rotating log. Privacy mode does not mask the file. §5.6.2."],
+            ["Log export", "Reports → Log Export. Share/Save of the rotating session file (JSON lines on disk; CSV / GPX / KML / WiGLE at export). One line per hear while logging was on. Needs Write to disk. Checked signatures stay in the file. A class checks every signature in that class. All signatures is the whole file. The log stays complete. Leave out Mine is the same switch as Sit export. Reset / clear log is on this page. Clearing the log does not delete sits. §5.6.3, §11.6."],
             ["Observer notes", "Optional 280-character field on a Named radio (same KIND+MAC as the custom name). Cyan block on detail; cyan notes chip on Live next to Extra attention “!”. Debrief lists them after Where you were; Compare after Windows. Path lists the note only if that radio is bookmarked. AI Export lists heard radios with the note. Not catalog Notes and not Extra attention gold. BLE privacy addresses hide the pencil. Settings backup includes the note. §5.5, §5.6."],
             ["Signature candidates", "Reports page. Find candidates re-matches the rotating log against the current catalog, then lists unmatched families that share a unique on-air ID on two or more radios. Randomized addresses and house-like names are skipped. Create signature opens the editor as a draft (shared rule, no MAC pin). Share all sends the list to another app. Save all to SD card / storage writes that file to a folder you pick. On a card, Share and Save to SD card / storage do that for one family. The file has each radio and the id that grouped it. Where this phone was is left out. The editor Save returns to the list and re-runs it. Offline. §5.6.4, §9.2.1, §11.5."],
             ["vendor_ie (log)", "CSV column and JSON field on Wi-Fi rows: pipe-separated vendor-IE OUIs, up to eight. Empty on BLE and on older 17-column rows. Signature candidates uses product IEs; WPA/RSN/P2P/Qualcomm chip IEs are logged but not clustered. §11.2, §11.5."],
@@ -7344,15 +7689,16 @@ def story():
             ["Marauder / Deauther", "Catalog signature (on). MarauderAP / Deauther default names. Extra attention. DIY boards match too."],
             ["Porkchop", "Catalog signature (on). Exact name PORKCHOP on either radio, or a name that starts with M5PORKCHOP. BACON fake-AP vendor IE 50:52:4B. Extra attention. Cardputer / CYD firmware, not every ESP32."],
             ["Moving with you", "Filter: loud BLE (about −75 dBm or stronger on the trail) with a GPS trail along your path, still being heard. Wi-Fi access points are excluded — hear-time GPS on a loud AP looks like it moved with you. “Still here” is not a fixed radius: allowed distance = the larger of 50 m or (recent speed × 15 s), plus 25 m of GPS slack. Walking holds a house-length; highway hold is a handful of advertisements so a car tag does not blink off between packets. Passing BLE still fails the trail-moved gates. Needs live tagging (not stale last-known) and ~45 m of path. Bag/car tag yes; a second iPhone usually no (BLE MAC rotation). The switch starts a BLE follow test (clears Keep signature matches only / Show only / Keep named only / Keep watched only; Hide these stays). The preset replaces the whole filter. Live display → Start over clears path and trails. Debrief still writes the same tracking assessment for the last 15 minutes even if this filter is off and even if the Live display is not on the list. §8.5."],
-            ["Start over", "Live display button while Moving with you is on. Clears the operator GPS path and radio GPS trails. The Show map with live path line clears with it. List and log stay. Path meter returns to 0 m. §5.3.4."],
+            ["Start over", "Live display button while Moving with you is on. Clears this phone's GPS path and radio GPS trails. The Show map with live path line clears with it. List and log stay. Path meter returns to 0 m. §5.3.4."],
             ["Header icons", "The counts under FIELDWATCH, on Live, Filters, Signatures, Reports, and Settings. Not on a radio's detail page, and not on Hunt. Wi-Fi count, Bluetooth count, signature count (the hub icon), and a GPS mark with no number while the GNSS interference check is on. The number uses the same color as its icon. Green is healthy, including the wait between Wi-Fi scans, a planned Bluetooth rest, and a signature count of 0. Gray is the scan stopped, or GPS warming up, paused by the phone, or graded Poor. Dim gray is Wi-Fi or Bluetooth switched off. Red is Location off, Android refusing Wi-Fi, Bluetooth retrying, or a GPS hit. Words after the icons name the wait or the problem: Wi-Fi scanning, Wi-Fi next Ns, Wi-Fi waiting on Android, BLE retrying, Bluetooth is off, BLE unavailable, BLE cycling, BLE parked · restarting. The line is blank when nothing is waiting. Counts are what the phone is hearing. Filters do not change them. Night mode folds the colors into the red display. §5.1, §7.1, §7.2, §5.9, §9."],
             ["Live display", "The first bottom tab (labeled Live on the phone). The on-screen picture of radios: radar, list, timeline, hybrid, or By class. Filters change who appears here; Tune (Display) changes the view and how each row looks. Not “live vs recorded” — Debrief, the log, and the TAK feed are separate. §4.4, §5.1–5.3."],
             ["By class", "Live display view (Display → By class). Outline of the filtered set: every class A–Z by name → signatures A–Z → radios → detail. Unmatched last. Show all (default) keeps empty classes; Collapse empty hides zeros. Those chips scroll with the list. Class headers use the same glyphs as Live display rows (unmatched = ?). Counts are radios, not packets. Radio rows follow Display (bars, chips, Frequency, first/last). Dual-chip radios sit in each class they matched. A watchlist hit opens that class and signature so the row can flash, and the jump keeps those headers on screen when the radio is close enough. Not a Report. §6.5."],
             ["Display (Live display)", "Tune (sliders icon, top right of Live). How the list looks for this mission: View, Sort, Brief hold, Title line, Subtitle line, Show map with live path, bars, signature names, Frequency, first/last. View is Radar, Strength list, Timeline, Hybrid, or By class. Show map with live path is off until you turn it on (§5.3.4). The circle on each row is a class glyph, not radio kind — that is the Wi-Fi / Bluetooth icon on the subtitle. Filters hide radios; Display hides fields. Not on Settings. §4.4, §5.3, §6.5."],
-            ["Sort (Display)", "Order of the list, hybrid, and timeline. Strongest signal; Strongest averaged over 30 s (the default); Newest heard; Newest alert; Newest arrival; New at bottom; Name A–Z (Title line); Signatures first. Does not hide radios. Radar still plots by RSSI radius. §5.3."],
+            ["Sort (Display)", "Order of the list, hybrid, and timeline. Strongest signal; Strongest averaged over 30 s (the default); Newest heard; Longest heard; Newest alert; Newest arrival; New at bottom; Name A–Z (Title line); Signatures first. Does not hide radios. Radar still plots by RSSI radius. §5.3."],
             ["Preset (Filters)", "Chip at the top of Filters. A tap replaces the whole filter, not Display. Short stock set: All traffic, Wi-Fi only, BLE only, Strong signal, Moving with you, Watched only — plus chips you saved. Class Show only (Cameras, Drones, Finder tags, …) is the chips further down; Save current as… if you want that sit as a preset. Show-only presets imply Keep signature matches only (switch dimmed). Long-press any chip to delete it. Stock chips you remove stay gone until Restore default signatures &amp; presets. Reset filter clears this tab; it is not undo. §8.4."],
             ["Signature class", "Bucket on every signature: Finder tags, Retail beacons, Signage, Wearables, Surveillance, Drones, Pentest, Public safety, Vehicle, Glasses, Audio, Cameras, Thermostats, Access control, Health, Home IoT, ISP / routers, Mesh, Two-way radios, Military, Phones / PCs, Other. Two-way radios is the radio itself, a wireless microphone whose Bluetooth link is how that microphone works, or a Low Energy push-to-talk button for a phone app. The stock rows are Icom ID-52, Icom VS-3, Yaesu SSM-BT10, Yaesu SSM-BT20, Kenwood KHS-55BT, Kenwood KHS-56BT, VGC BHM-88, Benshi radio, and BLE PTT button. The Military stock row is Steiner M830 LRF binocular. A programming adapter is not a Two-way radio or a Military signature, and neither is a headset that is not the radio's microphone. Cradlepoint stays Public safety. goTenna stays Mesh. Public safety is Axon / WatchGuard Video and public-safety vehicle APs (Cradlepoint, AirLink, Compex, Utility Inc). Those radios are used in law enforcement; they are not exclusive to it — government, municipal, and other corporate fleets likely run some of the same kit. Health is clinic / home-medical BLE (Honeywell Xenon HC scanners, Omron cuffs, Withings scales, Dexcom). Cameras is consumer / action cameras, not poles (Surveillance) and not Axon. Access control is door locks and readers (August / Schlage and ASSA ABLOY / SALTO / dormakaba / Paxton), not cameras. Glasses is Meta / Snap. Audio is AirPods / Sony / Bose / JBL / Sonos. Color is the Live display chip; class is the filter. Custom rows default to Other. An old Body-worn class folded into Wearables. The Locks class label is now Access control; the stored value is still LOCK. §8.3, §9.5."],
-            ["Signature pack", "File from Settings → Export signatures (fieldwatch-signatures-YYYYMMDD.rsi). The body is JSON. An older .json export still imports. Stock plus your edits. No logs, GPS, filters, or watchlist. Import skips the same id or the same match rules, merges extra rules onto a stock row, and renames a colliding name to “Name (imported)”. Restore defaults still wipes customs. A settings pack is a different file and stays .json. §5.7, §5.13, §9.3."],
+            ["Signature pack", "File from Settings → Export signatures (fieldwatch-signatures-YYYYMMDD.rsi). Radio Signature Interchange, format radio-signatures. The body is JSON. An older .json export still imports. Stock plus your edits, including Decode fields. No logs, GPS, filters, or watchlist. Import skips the same id or the same match rules, merges extra rules onto a stock row, and renames a colliding name to “Name (imported)”. Restore defaults still wipes customs. A settings pack is a different file and stays .json. §5.7, §5.13, §9.3."],
+            ["Radio Signature Interchange", "The file format Fieldwatch uses for signature definitions. Short name RSI. One JSON file, extension .rsi, format name radio-signatures. A signature is tests against a clear broadcast. A decode entry labels bytes that are already in the clear. Another detection app can load the stock Fieldwatch library, dist/fieldwatch-signatures.rsi, and get the detection signatures and decode maps that ship with Fieldwatch. A phone export is the same format and also includes signatures added on that phone. The specification is RSI-1, revision 1.1.0, 30 November 2026, a proposal at github.com/OffGridPete/radio-signature-interchange. §5.13."],
             ["Settings pack", "JSON file from Settings → Export settings (fieldwatch-settings-YYYYMMDD.json). Settings switches, the current filter, filter presets, named radios, and signature watches. Not the catalog, logs, GPS, or a map key. Import replaces those setup fields; the catalog stays. First-run disclaimer is not overwritten. Factory-reset / new-phone backup. §5.7, §5.7.1."],
             ["Show only / Hide these", "Filters → signature classes. Show only keeps radios matching the class chips you pick (unmatched stay hidden; Keep signature matches only is implied and the switch is dimmed). Hide these drops those classes and leaves unmatched. Live display only — matching, log, and Debrief still see them. Show only with no class picked leaves the Live display unchanged. §8.1–8.4."],
             ["Title line", "Display → first line of each list, hybrid, or timeline row. Advertised name, Name + type, or MAC (default). Stays bold even when it is a MAC. Name A–Z sorts by this line (so the default is MAC order). Radar labels ignore it."],
@@ -7378,28 +7724,30 @@ def story():
             ["Show all radios", "Debrief page switch, off by default. Off: Debrief and Compare lead with counts and list Extra attention, a custom name, Marked mine, a bookmark, or a Compare decoded value that changed. On lists every radio. PDF draws the counts as bars. Text has the same numbers. §5.6."],
             ["Debrief (PDF)", "Same sit report as Debrief (text), letter-size typeset PDF. Same window, same unmatched-RAND hide, same counts. Disclaimer, FIELDWATCH header, numbered sections, full-width path figure, amber tracking and Extra attention callouts, takeaway. Long trip: tap more than once (§11.4.1). Share as application/pdf."],
             ["Compare sits", "Reports page. This sit (open, selected, or last 15 minutes) vs a second saved sit. Presence counts for only in this sit, only in the second, and in both, split Wi-Fi and BLE, then by signature. A radio line when it is Extra attention, named, marked Mine, bookmarked, or its decoded value changed. Show all radios prints every kind + MAC. Text, PDF, and AI Export. Observer notes after Windows. Not a radio fix. §5.6."],
-            ["Online place names and maps", "Settings switch, on by default. Debrief, Places, and AI Export reverse-geocode GPS stamps via the system geocoder when online. Reports → Path and Show map with live path load the map from Settings → Location and Maps under the trace. Offline or no tiles: coordinates only, and the path stays the north-up trace. OpenStreetMap, the USGS maps, and FAA VFR Sectional show no error dialog. A map marked Key shows a popup when the key is missing, the service rejects it, or the map does not load. Privacy mode does not hide that map. It masks coordinates and leaves streets off. Turn off to keep streets and maps out together. §5.3.4, §5.6.1."],
-            ["Maps", "On Settings → Location and Maps, under Online place names and maps. The map under Show map with live path, Reports → Path, and the path figure in Debrief and Compare. OpenStreetMap is the start and covers the world. The USGS maps are USGS Imagery and USGS Topo. Both cover the United States. USGS Imagery Topo is not on the list. USGS retired that service. A phone that had it selected uses USGS Imagery. Under Map, Overlays can add USGS Shaded Relief and USGS Hydrography on that picture. Both cover the United States. License plate reader cameras and Other sensors are separate downloads. Neither list comes with the app. Load, update, colors, and the two kinds of alert are §5.7.2. FAA VFR Sectional is a United States chart and is not for navigation. A view that is too wide for that chart asks you to zoom in. Esri, MapTiler, Stadia, and Thunderforest cover the world, and those rows are marked Key. One key from that company's account covers every style from that company. It stays on this phone, and Export settings leaves it out. OpenStreetMap, the USGS maps, and FAA VFR Sectional do not ask for a key. Online place names and maps has to be on. The corner of the map names the source. On Show map with live path, double-tap switches the whole path and a close view, and the button switches north up and direction of travel. Reports → Path stays north-up. Corner readout can show where this phone is now on the lower left, as GPS or as a grid. Off leaves that corner empty. §5.3.4, §5.6.1, §5.7.1."],
+            ["Online place names and maps", "Settings switch, on by default. Debrief, Places, and AI Export reverse-geocode GPS stamps via the system geocoder when online. Reports → Path and Show map with live path load the map from Settings → Location and Maps under the trace. With the switch on and no connection, coordinates only, and the path stays the north-up trace unless a map file is loaded. That file draws with no connection. Where it has no picture, the path still draws. A missing file asks you to load it again. OpenStreetMap, the USGS maps, and FAA VFR Sectional show no error dialog. A map marked Key shows a popup when the key is missing, the service rejects it, or the map does not load. Privacy mode does not hide that map. It masks coordinates and leaves streets off. Turn off to keep streets and every map out together, including a loaded file. The path still draws. The Map list stays available. §5.3.4, §5.6.1, §5.7.2."],
+            ["Maps", "On Settings → Location and Maps, under Online place names and maps. The map under Show map with live path, Reports → Path, and the path figure in Debrief and Compare. OpenStreetMap is the start and covers the world. The USGS maps are USGS Imagery and USGS Topo. Both cover the United States. USGS Imagery Topo is not on the list. USGS retired that service. A phone that had it selected uses USGS Imagery. Under Map, Overlays can add USGS Shaded Relief and USGS Hydrography on that picture. Both cover the United States. License plate reader cameras and Other sensors are separate downloads. Neither list comes with the app. Load, update, colors, and the two kinds of alert are §5.7.3. FAA VFR Sectional is a United States chart and is not for navigation. A view that is too wide for that chart asks you to zoom in. Esri, MapTiler, Stadia, and Thunderforest cover the world, and those rows are marked Key. One key from that company's account covers every style from that company. It stays on this phone, and Export settings leaves it out. OpenStreetMap, the USGS maps, and FAA VFR Sectional do not ask for a key. Online place names and maps has to be on for an online map. Upload your own map sits under the list. Load map file copies a raster MBTiles file you already made, PNG, JPEG, or WebP, for example from USGS maps in QGIS. Fieldwatch does not download map areas. A vector file is refused. The file is a row in Map, selected the first time it loads. The check chooses it. Remove, on the file's own row, deletes only the copy on this phone. Rows are flipped is for a map that sits in the wrong place. Online place names and maps off leaves the file blank. The path still draws. §5.7.2. The corner of the map names the source. On Show map with live path, double-tap switches the whole path and a close view, and the button switches north up and direction of travel. Reports → Path stays north-up. Corner readout can show where this phone is now on the lower left, as GPS or as a grid. Off leaves that corner empty. §5.3.4, §5.6.1, §5.7.1."],
             ["Map key", "The key from your Esri, MapTiler, Stadia, or Thunderforest account. Settings → Location and Maps → Map, on a row marked Key. Map key appears only for those maps, and only while Online place names and maps is on. Paste it, then Done or leave the field. Letters, numbers, and . - _ only. One key per company. Switching styles from that company keeps it. Restore defaults returns the map to OpenStreetMap and leaves the keys. Missing, refused, rejected, or a map that does not load: one popup. OpenStreetMap, the USGS maps, and FAA VFR Sectional stay quiet. Left out of Export settings, the log, sit reports, PDFs, and TAK. §5.7.1."],
+            ["Longest heard", "Display → Sort. Longest time from the first packet to the last at the top, then the most recent. A radio heard once has no span. The list does not stick to the bottom."],
             ["New at bottom", "Display → Sort. First-seen order, oldest at top; new radios append; gone radios drop. List follows the bottom unless you scroll up."],
             ["unnamed LE", "BLE Advertised name / Name + type when there is no advertised name and no useful decode. On the subtitle the Bluetooth icon already marks LE, so the body is unnamed (not “unnamed LE” twice). Title Advertised name still shows unnamed LE. The title is the MAC unless you change it."],
             ["AI Export", "Three buttons. Reports sit: onboard Debrief + compact rates / Extra attention / Observer notes (addendum, not a roster). Reports Compare: overlap + exclusive Extra attention / Named / Observer notes. Device detail: that one radio (dump + registry decode). All paste into a chat, all open with the experimental disclaimer, all are hypotheses — not identity. Treat as sensitive."],
             ["Signature color (stock)", "Built-in rows share a palette by class: red pentest, amber cameras/ALPR/UniFi Protect/DJI, purple phones/Find My, cyan wearable trackers, green mesh, orange glasses and audio, teal public safety and vehicle, silver home IoT/ISP Wi-Fi (including UniFi AP)/retail signage/Unknown. Unmatched radios use RSSI color (≥−55 green, −55 to −70 amber, −70 to −85 orange, else red). Change any row. §9.5."],
             ["UniFi AP", "Wi-Fi-only catalog signature (ISP / routers). Factory SSIDs UniFi* / UAP-* / UBNT* plus Ubiquiti IEEE OUIs on the BSSID or a vendor IE. Virtual BSSIDs miss the MAC OUI but still hit on a Ubiquiti vendor IE. A separate UniFi row is name-only on either radio. A setup Wi-Fi name that starts with UDM Setup is on that row. The exact Bluetooth name UDM is a Dream Machine. A Bluetooth name that starts with AP-UBWAPM- is a Wave AP Micro. UniFi Protect cameras stay Surveillance. §9.5, Appendix B."],
-            ["Tag detections with GPS", "Settings switch, on by default. Current GPS/network updates while scanning; stamps each hear (detail, Moving with you, Places, Debrief, log lat/lon, heard-here TAK pins) and records the driven line for Show map with live path and Reports → Path. Last-known older than 30 s ignored. Operator phone at hear-time, not the other radio. Advertised TAK pins (Remote ID) do not need this. High-accuracy Location or the path stays 0. §5.3.4, §5.7, §5.8."],
+            ["Tag detections with GPS", "Settings switch, on by default. Current GPS/network updates while scanning; stamps each hear (detail, Moving with you, Places, Debrief, log lat/lon, heard-here TAK pins) and records the driven line for Show map with live path and Reports → Path. Last-known older than 30 s ignored. This phone at hear-time, not the other radio. Advertised TAK pins (Remote ID) do not need this. High-accuracy Location or the path stays 0. §5.3.4, §5.7, §5.8."],
             ["Places", "Settings switch, on by default. A stable tracker heard at two or more places in the last 7 days, and a return after a quiet stretch. Lines on the radio page, in the sit report, and on Reports → Seen at more than one place, with where this phone was. That report draws a map and does not need a sit. Each stop there is numbered. The name is the advertised name, or the type when there is no name. A saved name is used instead. Tap a radio to open it, including one that has left Live. Each radio has its own color. Each radio keeps the latest 8 stops. A ninth confirmed stop drops the oldest. Many hears at one stop are still one stop. A single jumped fix does not erase an older stop. A stop from another day includes the date. Online place names adds the street. Filters → Seen at more than one place limits Live to the ones you can hear now. A changing address is skipped. Ordinary Wi-Fi and Bluetooth stay off. No beep, no TAK marker. Not in Export settings. §5.5, §5.6, §5.7, §5.10, §8."],
             ["Share as text", "Device-detail button. Plain dump of the open radio (identity, signal, decode, session). Not the sit report and not the rotating log."],
             ["GitHub catalog request", "Device-detail button. Unmatched Bluetooth only, when a network claims internet and a factory-style name was heard on two addresses this session. Opens a GitHub issue draft. Nothing is sent before the tap. The address suffix, phone location, and raw advertisement stay out. §5.5."],
             ["Voice (watchlist)", "Settings → Signature watchlist alerts → Voice on watched signature, on by default. What to say (signature watches): Class, Signature, or Class + signature. Default Class + signature. Advertised Wi-Fi name and Hidden Wi-Fi name sit under What to say and start on. The first says the advertised name on a Wi-Fi alert, after the class and signature. A hidden or blank name is left out. The second says hidden only when that name is hidden. A name on one radio is still the whole announcement. A custom announcement does not add the network name or hidden. Independent of Beep. Not Hunt. Overlapping speech is dropped. On-device TTS. Test alert uses a finder example while both switches are off, and a Wi-Fi example when either is on. Jump works with voice alone. §5.7, §10.2.1."],
             ["Hunt", "Opened from the detail page of one Bluetooth radio. A full-screen heat cloud of where this phone heard that radio, with the large RSSI number and a sparkline. The map stays close on you. License plate readers and other sensors from Known cameras can sit under the cloud. Leave the page and the cloud is cleared. Hunt on that radio's detail page starts a new walk. Steps and the way the phone is facing fill in the walk. Until GPS is ready, the page says No GPS yet. This walk is not on a map. There are no streets, the corner stays empty, and the scale stays in meters, but the dot, the circle, the heat, and the ring still move. Known cameras stay off until the streets show. Two fresh fixes place a short walk, about the first 20 m, on the map, and the steps you already took stay behind the dot. A longer walk stays off the map. Opening Hunt again starts a new walk. Reset this hunt starts over too. When the signal is lost, the large number reads - - and the line under it reads -- dBm · Signal Lost. Once the walk is on the map, GPS corrects it only when a good fix agrees. Hunt works on any phone. A phone with a step sensor tracks the walk better. A missing or silent sensor counts steps from the walking motion, which is less steady. Turning in place does not move the dot. The circle around the dot shows how sure the place is. It starts at about four meters, grows as the walk gets longer, and turns amber when the phone is not held flat. Steps pause until it is flat again. On a mapped walk, the lower-left reading matches the dot. Before that, the corner stays empty. Color runs from blue (weak) through cyan, green, yellow, and orange to red (powerful, about −45 dBm or louder). Hold the phone flat, screen up, top pointing the way you walk, and walk slowly in a pattern so the cloud can build. A small ring marks the hottest spot. Let it guide the next pass. It is where this phone heard the radio loudest, not the radio, and a wall can shift that spot. The radio is usually nearby. Night mode leaves the cloud in its own colors. A reading of 127 is ignored. Loudest-this-hunt sits with the sparkline. Beep and Vibrate are at the bottom, off by default. They tick faster as the signal gets louder, go quiet when there is no packet or the radio has left, and they never speak. An optional body-block turn gives a rough heading (§12.13). Walls, metal, people, and floors change the number without a change in range. Not a distance, and not a pin on the other radio. The button switches between north up and the direction of travel. A double-tap changes the Show map with live path zoom. It does not point at the radio. §5.3.4. Wi-Fi is left out, because the phone only reports access points in batches, even with Faster Wi-Fi AP scans."],
-            ["lat / lon (log)", "CSV columns and JSON fields on each new log row when Tag detections with GPS is on and a fix exists. Operator phone at hear-time, not the other radio. Empty/null otherwise. In CSV these columns sit before vendor_ie so older files still parse."],
-            ["Where you were", "Debrief / AI Export section. Operator path split into stays (~40 m) and transits. Lat/lon once per stay, optional street name, loud radios heard there. Not lat/lon on every inventory line."],
+            ["lat / lon (log)", "CSV columns and JSON fields on each new log row when Tag detections with GPS is on and a fix exists. This phone at hear-time, not the other radio. Empty or null otherwise. In CSV these columns sit before vendor_ie so older files still parse."],
+            ["Where you were", "Debrief / AI Export section. This phone's path, split into stays (about 40 m) and transits. Lat/lon once per stay, optional street name, loud radios heard there. Not lat/lon on every inventory line."],
             ["Fast Pair", "Google tap-to-pair. Service UUID 0xFE2C. Catalog signature (on): Android phones and many buds. Three-byte model ID in pairing mode (Live display chip Fast Pair pairing); longer payloads are an account-key filter. Filters → Hide Fast Pair account-key drops account-key-only chips. Hide selected Fast Pair drops both. §8.1, §9.5."],
             ["iBeacon", "Apple manufacturer layout 0x02/0x15: UUID + major + minor + calibrated TX. Some beacons send the company id with the bytes reversed. The type is still 0x02/0x15."],
             ["Appearance", "BLE GAP field: what the device claims to be (hearing aid, headphones, mouse, watch). A signature can match the whole category, or one exact value. Also used in the detail “What this looks like” guess. §7.3, §9.3."],
             ["New detections only", "Filters switch. Mark seen / Reset seen are on the Live display above the tabs while the filter is on. Already-seen grows only on first turn-on (plus the next Wi-Fi scan) or Mark seen. Reset seen clears it to zero. New radios stay while heard, then at least Brief hold after the last packet. Live display hint: New only · N hidden."],
             ["Sit", "One session of watching radios — a room, a walk, or a drive. Path, Debrief, Sit export, and Compare this-sit use the selected sit, or last 15 minutes in memory. Log export is the rotating session file. §5.6, §11.4."],
-            ["Pipeline", "How a hear becomes a row: on the air → ScanService → catalog match → Live + Tune → watchlist / Hunt → log, sits, TAK. Fig. 42, Chapter 14."],
+            ["Automation", "Settings topic after Logging. The list row says Other apps On or Off, then Send alerts On or Off. Let other apps control Fieldwatch stays off until you turn it on. With it on, another app can close the screen, start and stop a scan or a sit, ask if a scan is running, ask which watched signatures are here, and save a sit or the log. Save the sit when it ends writes the finished sit in the format last used on Sit export. Start the scan when the phone starts begins a scan in the background after the phone is unlocked. The screen stays closed. Send alerts to an app sends one alert to an app you name on this phone. It stays off until you turn it on. Nothing goes over the network. §5.14."],
+            ["Pipeline", "How a hear becomes a row: on the air → ScanService → catalog match → Live + Tune → watchlist / Hunt → log, sits, TAK. Fig. 47, Chapter 14."],
             ["Hear-time", "The moment Fieldwatch heard that packet. GPS on a detection is this phone at hear-time, not the other radio's location."],
             ["Chip (signature)", "The colored signature name on a Live display row. A pattern hit, not identity. Display → Signature names hides chips without dropping the radio."],
             ["OUI", "Organizationally Unique Identifier — first 24 bits (three bytes) of a MAC, assigned to a vendor. The same module vendor appears in many products."],
@@ -7438,6 +7786,7 @@ def story():
             ["Exposure Notification", "BLE UUID FD6F", "Phones / PCs. The radio page says the identifier is there and that the metadata is encrypted. Those bytes stay off the page. It is not a finder tag and it does not name the phone. A rotating address can still be hidden by Hide randomized Bluetooth. It does not beep."],
             ["Apple audio", "0x004C / 07 Proximity Pairing; 0x004C / 09 AirPlay; names AirPods, Beats", "AirPods / Beats / AirPlay. Not tags, not Nearby Info phones."],
             ["Microsoft Device", "Company ID 0x0006; names Surface, Xbox", "Swift Pair / Nearby Sharing on Windows PCs."],
+            ["Windows PC", "Wi-Fi DIRECT- plus two characters plus DESKTOP- or LAPTOP-. Wi-Fi DESKTOP- plus seven characters, or LAPTOP- plus seven or eight, then a space and four characters. BLE DESKTOP- plus seven characters, or LAPTOP- plus seven or eight.", "Factory computer name. The question mark matches any character. A shorter name does not match. Swift Pair stays on Microsoft Device. A PC can match both. Phones / PCs. Does not beep."],
             ["Tesla", "Company 0x022B; UUIDs FE96/FE97; names Tesla / Cybertruck; BLE glob S????????????????C (VIN SHA1 phone-key); Apple iBeacon UUID 74278BDA-…; Wi-Fi TeslaGW* / tesla-vehicle / TeslaWallConnector* / Cybertruck*", "Phone-key ads are S + 16 hex + C. Tesla also uses iBeacon layout so iOS can find the car — Fieldwatch labels Tesla, not iBeacon. Vehicle class."],
             ["Ford", "Company 0x0723; BLE names Ford / Lincoln; Wi-Fi SYNC_ plus eight characters", "Phone-as-key / infotainment, or a SYNC in-car hotspot. Not a dealer SSID."],
             ["Honda", "Company 0x0915; BLE names Honda / Acura", "Not Sony Honda Mobility 0x0EDE."],
@@ -7453,14 +7802,14 @@ def story():
             ["Tesla tsTPMS", "BLE names tsTPMS*", "Tesla BLE tire sensors. Not company 0x022B on this row and not UUID 0x1122. Decode fields (awake ads): pressure, temperature, battery. Vehicle class."],
             ["Google", "Company 0x00E0; names Pixel / Chromecast", "Pixel / Chromecast. Fast Pair UUID FE2C is the Fast Pair row."],
             ["Fast Pair", "BLE UUID 0xFE2C", "Android phones and many buds/speakers. Pairing-mode 3-byte model ID (Live display: Fast Pair pairing / pair crumb) or a longer account-key filter (plaza noise). Filters → Hide Fast Pair account-key drops account-key-only chips. Hide selected Fast Pair drops both. Not a person. Not every unnamed LE. Phones / PCs class."],
-            ["Sony", "Company 0x012D; names Sony / WH-1000 / WF-1000 / WH-CH; BLE name starts with WF-C or LE_WF-C; BLE name contains WH-XB or ULT WEAR", "Headphones, TVs, cameras. WF-C is the WF-C500, WF-C700N, and WF-C710N. WH-XB and ULT WEAR cover the LE_ prefix. Not Sony Ericsson 0x0056."],
+            ["Sony", "Company 0x012D; names Sony / WH-1000 / WF-1000 / WH-CH; BLE name starts with WF-C or LE_WF-C; BLE name contains WH-XB or ULT WEAR; BLE name is LE_SRS-XB23", "Headphones, TVs, cameras. WF-C is the WF-C500, WF-C700N, and WF-C710N. WH-XB and ULT WEAR cover the LE_ prefix. LE_SRS-XB23 is an XB speaker. A longer name does not match. Not Sony Ericsson 0x0056."],
             ["Bose", "Company 0x009E; UUIDs FE21 / FEBE; name Bose", "Headphones / speakers. FEBE is the usual LE speaker/QC advertisement."],
             ["Garmin", "Company 0x0087; UUID FE1F; name Garmin; BLE name starts with BLE_dezl or BLE_dēzl", "Watches, inReach, or a dezl truck GPS."],
             ["Pokemon GO Plus", "Names Pokemon GO Plus*; UUIDs 138C35B6 (Plus +) and 21c50462-… (original)", "Nintendo clip-on. Not company 0x0553 or OUI 60:1A:C7 (Joy-Con / Switch). Wearable class."],
             ["Fieldy", "BLE names Fieldy*. Extra attention filled. Stock bookmark.", "Field Labs AI note-taker pendant. Not Arduino/ESP32 example UUID 4FAFC201-…, not company 0xFEFE. Not proof of recording. Beeps on a new match."],
             ["Plaud Note", "BLE names Plaud Note*. Extra attention filled. Stock bookmark.", "Plaud Note / NotePin AI recorder. Not proof of recording. Beeps on a new match."],
-            ["Amazon", "Company 0x0171; names Echo / Amazon / Fire TV", "Echo / Fire. Amazon Sidewalk is a separate row when UUID 03FE is also present."],
-            ["Amazon Sidewalk", "BLE UUID 03FE and company 0x0171, both required", "Home IoT. Beacon type and battery band. Registration mode shows Sidewalk registration on the live row. The hidden id stays off the page. An Echo with the company ID and no AMA UUID stays Amazon. It does not beep."],
+            ["Amazon", "Company 0x0171; names Echo / Amazon / Fire TV", "Echo / Fire. Amazon Sidewalk is a separate row when UUID FE03 is also present."],
+            ["Amazon Sidewalk", "BLE UUID FE03 and company 0x0171, both required", "Home IoT. Beacon type and battery band. Registration mode shows Sidewalk registration on the live row. The hidden id stays off the page. An Echo with the company ID and no AMA UUID stays Amazon. It does not beep."],
             ["HomeKit", "Apple 0x004C prefix 06", "Home IoT. Category and paired line. An unpaired accessory shows that category on the live row. Paired does not. Not an iPhone and not an AirTag. Prefix 06 is not the Apple Device row. It does not beep."],
             ["Matter", "BLE UUID FFF6", "Home IoT. Vendor and product IDs as hex. Discriminator while the device is offering setup. The live row says Matter setup. Proximity ranging is named and the hidden id stays off the page. Not Nest Weave. It does not beep."],
             ["BTHome", "BLE UUID FCD2", "Home IoT. v2 measurements the device advertises, including temperature, humidity, battery, door, and motion. An open door or window shows on the live row. Motion is quieter. An encrypted packet only says it is encrypted. It does not beep."],
@@ -7470,7 +7819,7 @@ def story():
             ["Logitech", "Company 0x01DA; UUID FE61; Logitech / Logi", "Mice / keyboards. Office noise."],
             ["JBL / Harman", "Company 0x0057; JBL / Harman", "Audio."],
             ["Sonos", "Company 0x05A7; UUID FE07; name Sonos", "Speakers (S41 / S57 LE)."],
-            ["GoPro", "UUIDs FEA5/FEA6; GoPro*", "Action cameras. Cameras class, not Glasses. A Polar strap that also sends FEA5 stays on Polar. Decode fields: company 0xF202 schema / awake / Wi-Fi AP / pairing / model / offload (§9.6)."],
+            ["GoPro", "UUIDs FEA5/FEA6; company 0x02F2; GoPro*", "Action cameras. Cameras class, not Glasses. A Polar strap that also sends FEA5 stays on Polar. Decode fields: company 0x02F2 schema / awake / Wi-Fi AP / pairing / model / offload (§9.6)."],
             ["Osmo", "0x08AA model IDs 0x0006–0x0022; OsmoAction* / OsmoPocket* / Osmo360* / OsmoNano* / XtraEdgePro*", "DJI Osmo Action / Pocket / 360 / Nano cameras. Not Osmo Mobile gimbals. Not DJI aircraft (those stay DJI). Cameras class. Decode fields: 0x08AA model id (§9.6)."],
             ["Insta360", "Company 0x10D7; Insta360* / X3 * / X4 * / X5 * / Ace Pro* / GO 3* / ONE X* / ONE RS*", "Arashi Vision action / 360 cameras. Cameras class, not Surveillance."],
             ["DJI", "Company 0x08AA; DJI* on BLE and Wi-Fi; Wi-Fi vendor IE 26:37:12", "Drones / RC / setup AP. Osmo cameras are the Osmo row. A Bluetooth name that starts with Power2000 is the DJI Power row. OcuSync is not an AP. The older DroneID beacon is vendor IE 26:37:12. It labels this row and does not fill a position. Android 11 or newer can see that field. §4.1.1. In-flight ASTM Remote ID is the Remote ID row. Drones class. Decode fields: 0x08AA model id (§9.6). Stock bookmark."],
@@ -7554,15 +7903,15 @@ def story():
             ["DWnet", "DWnet Technologies IEEE OUIs", "Consumer / SMB APs. Cloud SSIDs are house names. ISP / routers class."],
             ["WAVLINK", "Wi-Fi WAVLINK* plus Winstars IEEE OUI 80:3F:5D", "Consumer APs. ISP / routers class."],
             ["Samsung SmartTags", "Names SmartTag / Smart Tag / Galaxy SmartTag; UUID FD5A", "FD5A is the SmartTag service. Company ID 0x0075 is Samsung generally and is not this row."],
-            ["Samsung TV", "BLE name starts with [TV], [AV], or [Monitor] Samsung, or contains QLED, The Frame, Crystal UHD, CU7000, CU8000, Business TV, Hotel TV, or Smart Monitor.", "TV, soundbar, Smart Monitor, or Hotel TV. A Wi-Fi name does not match. Home IoT. Does not beep."],
-            ["Tile Trackers", "Name Tile; UUIDs FEED, FEEC, FEDD; mfg 0x00C7", "FEEC is a Tile that is not activated yet. Older Tiles are noisier on name than on UUID. Decode fields: FEED 8-byte rotating private id (not a serial). §9.6."],
+            ["Samsung TV", "BLE name starts with [TV], [AV], or [Monitor] Samsung, or contains QLED, The Frame, Crystal UHD, CU7000, CU8000, Business TV, Hotel TV, or Smart Monitor. BLE manufacturer data that starts with 4204.", "TV, soundbar, Smart Monitor, or Hotel TV. A phone, watch, or buds advertisement does not use that prefix. A Wi-Fi name does not match. Home IoT. Does not beep."],
+            ["Tile Trackers", "Name Tile; UUIDs FEED, FEEC", "FEEC is a Tile that is not activated yet. Older Tiles are noisier on name than on UUID. FEDD is not a Tile. Company ID 0x00C7 is not a Tile. Decode fields: FEED 8-byte rotating private id (not a serial). §9.6."],
             ["Google Find Hub", "BLE service FEAA, data prefix 40 (not separated) or 41 (separated)", "Google Find Hub tags. Not generic Eddystone UID/URL/TLM. The list shows Not separated or Separated. Separated is the heavier chip and can hold a MAC about a day. Not separated is quiet and does not say the tag is with its owner. Finder tags class. Decode: mode, a 20-byte or 32-byte ephemeral id, and whether the hashed flags byte is present. That byte is encrypted. Chipolo / Pebblebee / moto tag name rows may dual-label. §5.4.1."],
             ["DULT tracker", "BLE service data FCB2 (any payload). Finder tags class. No Extra attention.", "IETF Detecting Unwanted Location Trackers location-enabled advertisement. The list shows Near owner or Separated. Separated is the heavier chip and can hold a MAC about a day. Decode: Network ID plus that bit. A bare FCB2 UUID list does not match. Chipolo / Pebblebee / moto tag names may dual-label. §5.4.1."],
             ["iBeacon", "Apple 0x004C type 0x02 length 0x15, including when those company-id bytes are reversed; names *iBeacon*", "Protocol, not a vendor. Some beacons send the company id with the bytes reversed. A reversed id without type 0x02/0x15 does not match. Dropped when a product signature already labeled the radio (Sony TV, Tesla phone-key). Minew / Estimote / Kontakt / Atrius cart tag still dual-label. Not Nearby Info 0x10 / AirTags 0x12 / AirPods 0x07. Not Eddystone FEAA."],
             ["Atrius cart tag", "Apple iBeacon UUID 5993A94C-7D97-4DF7-9ABF-E493BFD5D000; service 0xB1BB", "Atrius cart tag. The advertisement does not name the store. Hundreds of unnamed radios, unique major/minor, TX 0xC3. Not Acuity company 0x0346 on those radios. Dual-labels with iBeacon. Retail beacons class."],
             ["Minew", "IEEE OUI AC:23:3F; names Minew*", "Shenzhen Minew beacons / sensors. Field AC:23:3F often also iBeacon or Eddystone."],
             ["Estimote", "BLE company 0x015D; service FE9A; names Estimote*", "Location beacons / stickers. Decode fields: frame type (Nearable / Telemetry). Packed sensors are not expanded. §9.6."],
-            ["Kontakt.io", "BLE company 0x01FD; names Kontakt*", "Kontakt Micro-Location beacons. Decode fields: UUID FE6A Location packet (battery / TX / channel / moving). §9.6."],
+            ["Kontakt.io", "BLE company 0x01FD; service FE6A; names Kontakt*", "Kontakt Micro-Location beacons. A tag that sends only the service still matches. Decode fields: UUID FE6A Location packet (battery / TX / channel / moving). §9.6."],
             ["Penguin", "Glob Penguin-*; mfg 0x09C8 (XUNTONG). Extra attention filled. Stock bookmark.", "Flock-family external battery. 0x09C8 is the usual fingerprint. A name that starts with Penguin- is older firmware. A 10-digit name hits only through that manufacturer ID. Decode: TN serial from manufacturer data. Beeps on a new match."],
             ["Pigvision", "Name / glob Pigvision*. Extra attention filled. Stock bookmark.", "Flock-family / roadside camera name. Name-only. Beeps on a new match."],
             ["FS Ext Battery", "Name FS Ext Battery; glob FS Ext*. Extra attention filled. Stock bookmark. Surveillance class.", "Usually a Flock-style camera pack. The name is the hit. Silicon Labs prefixes are not this row. Current poles are often quiet on Wi-Fi and BLE. Beeps on a new match."],
@@ -7617,7 +7966,7 @@ def story():
             ["Rivian", "BLE company 0x0941; names Rivian*", "Phone-as-key / camp speaker / sensors."],
             ["Govee", "BLE names Govee* / GBK_* / ihoment_* / GV5108* / GV5111* / GVH5* / GVH6*", "Lights and sensors (H5075 / H510x hygrometers). A Bluetooth name that starts with GV5111 or GVH6 is a Govee. Identity is name-only. Decode fields: 0xEC88 H5074/H5075 and 0x0001 H510x temp / humidity / battery after that match. Lights may not fit those layouts. §9.6."],
             ["HP", "BLE company 0x0065; UUID FE78; ENVY*; Wi-Fi HP-Print*", "Printers. Office / home noise."],
-            ["Epson", "Wi-Fi / BLE names *EPSON-ET-* / *EPSON-WF-*; Wi-Fi name contains EPSON-EP-; BLE name XP-* Series", "EcoTank, Expression, and WorkForce. A Wi-Fi Direct name can contain EPSON-EP-. A Bluetooth name that starts with XP- and ends with Series is an Expression. Not Seiko Epson 0x0040. Home IoT."],
+            ["Epson", "Wi-Fi / BLE names *EPSON-ET-* / *EPSON-WF-*; Wi-Fi name contains EPSON-EP-; BLE names XP-* Series, L3250 Series, and L6270 Series", "EcoTank, Expression, and WorkForce. A Wi-Fi Direct name can contain EPSON-EP-. A Bluetooth name that starts with XP- and ends with Series is an Expression. An EcoTank Bluetooth name can be L3250 Series or L6270 Series. Not Seiko Epson 0x0040. Home IoT."],
             ["LG webOS TV", "BLE names [LG] webOS* / webOS TV*; UUID FEB9", "Living-room TVs. Not LG company 0x00C4. Unnamed FEB9 can be other LG radios. Home IoT."],
             ["Roku", "Wi-Fi Roku IEEE OUIs (BSSID or vendor IE C8:3A:6B); DIRECT-roku* / Roku-*", "Streaming stick / Roku TV. Hidden Wi-Fi Direct remote APs hit on the vendor IE even with a randomized BSSID. Not WPS 00:50:F2 or P2P 50:6F:9A. Home IoT."],
             ["Nespresso", "BLE company 0x0225; Vertuo/Venus/Barista/Mini UUIDs; names Vertuo* / Venus_*", "Coffee machines. Not a bare Venus word. Home IoT."],
@@ -7758,8 +8107,9 @@ def story():
             ["Dreo", "BLE name starts with DREO.", "Fan or heater. Wi-Fi does not match. Home IoT. Does not beep."],
             ["GN Hearing", "BLE company 0x0089; service FEFE.", "ReSound hearing aid. Pattern match, not a person. Health. Does not beep."],
             ["Starkey", "BLE company 0x00BA.", "Hearing aid. Pattern match, not a person. Health. Does not beep."],
-            ["Hearing aid", "BLE appearance hearing aid, or service 1854.", "Any brand. Pattern match, not a person. Health. Does not beep."],
+            ["Hearing aid", "BLE appearance hearing aid, service 1854, Apple's hearing aid service, or Android's streaming service.", "Any brand. Side and fit show on the streaming advertisement. Pattern match, not a person. Health. Does not beep."],
             ["Phonak", "BLE name is R-Phonak hearing aid or L-Phonak hearing aid.", "Hearing aid. Only while it accepts new devices. A renamed aid does not match. Pattern match, not a person. Health. Does not beep."],
+            ["SONNET 3", "BLE name is SONNET 3.", "MED-EL audio processor. Only while it accepts a new phone. A renamed processor does not match. SONNET 3 EAS does not match. Pattern match, not a person. Health. Does not beep."],
             ["Grundfos", "BLE name starts with ALPHA HWR, or the name is Grundfos.", "Pump. A longer name that only contains Grundfos does not match. The company service is not the rule. Wi-Fi does not match. Home IoT. Does not beep."],
             ["HughesNet", "Wi-Fi name starts with HughesNet or HNS_.", "Satellite gateway. Bluetooth does not match. ISP / routers class. Does not beep."],
             ["Concept2", "BLE name PM5, or PM5 followed by a space; Concept2 discovery service.", "Rower, ski machine, or bike with a PM5 monitor. Home IoT. Does not beep."],
@@ -7787,7 +8137,9 @@ def story():
             ["Victron", "BLE company 0x02E1; names SmartSolar, SmartShunt, or Cerbo GX, each followed by a space; Wi-Fi name starts with venus-HQ.", "Solar controller, shunt, or GX monitor. Common on an RV or a boat. The venus-HQ name is the GX Wi-Fi. Vehicle class. Does not beep."],
             ["Vivint", "BLE company 0x0DE8; names VIVINT-HUB-, DBC350_, or HALIBUT2-.", "Hub or doorbell camera. Residential alarm gear, not a municipal pole. Cameras class. Does not beep."],
             ["Air-Weigh", "BLE company 0x0A30.", "Truck or trailer scale. Vehicle class. Does not beep."],
-            ["Amazfit", "BLE name starts with Amazfit.", "Watch. Huami's company id is shared, so this row uses the name. Wearables. Does not beep."],
+            ["Amazfit", "BLE name starts with Amazfit.", "Watch. Huami's company id is shared, so this row uses the name. An unnamed band is the Huami row. Wearables. Does not beep."],
+            ["Huami band or watch", "BLE company id 0x0157.", "Mi Band, Amazfit, or Zepp. An Amazfit name still matches Amazfit too. Heart rate shows when that broadcast is on. Wi-Fi does not match. Wearables. Does not beep."],
+            ["Movesense", "BLE name is Movesense plus a serial.", "Heart-rate or motion sensor. The bare name Movesense does not match. Wi-Fi does not match. Wearables. Does not beep."],
             ["CalAmp", "BLE name starts with LMU_.", "Fleet gateway. Vehicle class. Does not beep."],
             ["Maxtrack MXT-144", "BLE name is MXT-144 plus seven characters, and the address starts with 44:34:8F. Both are required. Extra attention filled. Stock bookmark.", "Fleet tracker. A match is the name pattern, not the owner. Beeps on a new match. Vehicle class."],
             ["ClickShare", "Wi-Fi name contains ClickShare-.", "Barco meeting-room display. A room prefix still matches. Bluetooth does not match. Home IoT. Does not beep."],
@@ -7824,6 +8176,33 @@ def story():
             ["Vantrue", "Wi-Fi name starts with VANTRUE_, or the name contains _VANTRUE_.", "Dashcam. It is on while the camera Wi-Fi is on. Bluetooth does not match. Vehicle class. Does not beep."],
             ["Vizio", "BLE company 0x0058, or a Wi-Fi name that starts with VIZIOCastDisplay.", "TV or the Vizio app. Home IoT. Does not beep."],
             ["WQ scooter", "BLE name starts with WQ-87X or WQ-88X.", "Scooter dashboard. The cycling speed service is not the rule. Vehicle class. Does not beep."],
+            ["JLab", "BLE name that contains JLab.", "Earbuds. The chip company id is shared, so the name is the rule. The name T21 alone does not match. Wi-Fi does not match. Audio class. Does not beep."],
+            ["SwitchBot", "BLE company 0x0969, or service FD3D.", "Button, meter, curtain, or other SwitchBot device. The scan response names the product. A newer model can leave that type blank. Wi-Fi does not match. Home IoT. Does not beep."],
+            ["Shelly BLU", "BLE name is SBDW-002C, SBBT-002C, SBHT-003C, or SBMO-003Z.", "Door, button, climate, or motion sensor. A shared sensor service still matches BTHome too. Wi-Fi does not match. Home IoT. Does not beep."],
+            ["Hi-Link LD2410 radar", "BLE name starts with HLK-LD2410.", "Presence radar. The chip company id is shared, so the name is the rule. Wi-Fi does not match. Home IoT. Does not beep."],
+            ["Aranet", "BLE company 0x0702, service FCE0, or a BLE name of Aranet4 plus a serial.", "CO2 sensor. The bare name Aranet4 does not match. Readings show on the long advertisement. Wi-Fi does not match. Home IoT. Does not beep."],
+            ["Airthings", "BLE company 0x0334.", "Radon or air-quality monitor. The advertisement carries the serial only. Wi-Fi does not match. Home IoT. Does not beep."],
+            ["Teltonika EYE", "BLE company 0x089A with data that starts with 01.", "EYE sensor or beacon. The company id alone does not match. Routers stay on Teltonika. Wi-Fi does not match. Retail beacons. Does not beep."],
+            ["Qingping", "BLE service FDCD.", "Thermometer, hygrometer, air monitor, clock, or door sensor. Some models also match Xiaomi Mi Home. Wi-Fi does not match. Home IoT. Does not beep."],
+            ["MikroTik BLE tag", "BLE company 0x094F with data that starts with 01.", "TG-BT5 tag. The company id alone does not match. Routers stay on MikroTik. Readings stay hidden when encryption is on. Retail beacons. Does not beep."],
+            ["Hörmann", "BLE service 669A9001-0008-968F-E311-6050405558B3.", "Garage door operator with BlueSecur. The company id is not the rule. How far the door is open stays off the row. Wi-Fi does not match. Home IoT. Does not beep."],
+            ["Sensirion", "BLE name is MyCO2, or SHT40, SHT41, or SHT45 Gadget.", "CO2 or temperature and humidity gadget. The company id is shared, so the name is the rule. Wi-Fi does not match. Home IoT. Does not beep."],
+            ["Tilt hydrometer", "Apple company 0x004C with data that starts with 0215A495BB.", "Home-brew hydrometer. The generic iBeacon label stays off this radio. Wi-Fi does not match. Home IoT. Does not beep."],
+            ["BLE scale", "BLE service 181D or 181B.", "Bathroom or body-composition scale. It does not show a weight. A Xiaomi scale can also match Huami. Health. Does not beep."],
+            ["Chef iQ", "BLE company 0x05CD, or the BLE name CQ60.", "Meat probe or iQ Sense base. Battery shows on the older temperature packet. Wi-Fi does not match. Home IoT. Does not beep."],
+            ["ELA Innovation", "BLE company 0x0757.", "Blue PUCK, COIN, or LITE tag in manufacturer-data mode. A standard temperature reading does not match. The name is a serial. Retail beacons. Does not beep."],
+            ["Pebble", "BLE company 0x0154 or 0x0EEA, or service FED9.", "Pebble watch. Heard while it is pairing or has no phone saved. The serial shows on that advertisement. Wi-Fi does not match. Wearables. Does not beep."],
+            ["Sesame", "BLE company 0x055A, or service FD81.", "Sesame lock, hub, sensor, or remote. Wi-Fi does not match. Access control. Does not beep."],
+            ["Hubble", "BLE service FCA6.", "Hubble Network tag or sensor. Version and sequence can show. The rotating id stays off the row. Wi-Fi does not match. Retail beacons. Does not beep."],
+            ["Zwift controller", "BLE company 0x094A with data that starts with 02, 03, 07, 08, or 09.", "Play, Ride, or Click. The company id alone does not match. A trainer is not this row. Wi-Fi does not match. Other. Does not beep."],
+            ["Feniex 4200", "BLE name is Feniex 4200.", "Light and siren controller. That name is on while it waits for its app. Wi-Fi does not match. Vehicle class. Does not beep."],
+            ["Vgate iCar", "BLE name is IOS-Vlink.", "OBD adapter. It is on while the car powers the port. The Classic name does not match. Wi-Fi does not match. Vehicle class. Does not beep."],
+            ["Canon printer", "Wi-Fi name starts with Canon_ij_.", "Inkjet printer during wireless setup. That network is temporary. The camera row is separate. Bluetooth does not match. Home IoT. Does not beep."],
+            ["Marshall", "BLE name is STANMORE II, STANMORE III [LE], or ACTON III [LE].", "Speaker. Another Marshall name does not match. Wi-Fi does not match. Audio class. Does not beep."],
+            ["BlueDriver", "BLE name is BlueDriv.", "OBD adapter. The advertised name is eight characters. The word BlueDriver does not match. Wi-Fi does not match. Vehicle class. Does not beep."],
+            ["Oral-B", "BLE name is Oral-B Toothbrush.", "Toothbrush. The bare name Oral-B does not match. Wi-Fi does not match. Home IoT. Does not beep."],
+            ["Furbo", "BLE name is Furbo3-S3.", "Pet camera. Furbo3 alone does not match. Wi-Fi does not match. Cameras class. Does not beep."],
+            ["MOCREO", "BLE name is MOCREO.", "Temperature or leak sensor. A longer name does not match. Wi-Fi does not match. Home IoT. Does not beep."],
         ]
     stock_sigs.sort(key=lambda row: row[0].replace("&amp;", "&").lower())
     flow.append(table(
@@ -7900,8 +8279,8 @@ def story():
             ["I want a Cameras / Drones / Surveillance chip", "Those class sits are not stock presets.", "Filters → Show only, pick the class chip, Save current as… Restore default signatures & presets puts the short stock set back and wipes custom chips."],
             ["Filters chips look dead while Pause is on", "Pause freezes only the Live display.", "Expected. Filters and Settings still take taps. The frozen list does not change until you tap Live again while you are already on that tab."],
             ["I deleted a preset but the Live display still looks the same", "Delete removes the snapshot, not the filter that is on.", "Expected. Apply another chip or tap Reset filter to change what the Live display shows."],
-            ["Cannot find Radar / list / By class / how to change the view", "Display is closed, or you are looking on Settings / Filters.", "Live display → tap Tune (sliders icon, top right). View is the first dropdown. Tap Tune again or tap the dimmed list to close. §4.4, §5.3, Fig. 4."],
-            ["Cannot find Title line / Subtitle line / Frequency under RSSI", "Display is closed, or you are looking on Settings.", "Live display → tap Tune (sliders icon, top right). Title and Subtitle are dropdowns under Brief hold. Frequency is a switch; channel · MHz sit under the RSSI, not on the identity line. Fig. 4."],
+            ["Cannot find Radar / list / By class / how to change the view", "Display is closed, or you are looking on Settings / Filters.", "Live display → tap Tune (sliders icon, top right). View is the first dropdown. Tap Tune again or tap the dimmed list to close. §4.4, §5.3, Fig. 2."],
+            ["Cannot find Title line / Subtitle line / Frequency under RSSI", "Display is closed, or you are looking on Settings.", "Live display → tap Tune (sliders icon, top right). Title and Subtitle are dropdowns under Brief hold. Frequency is a switch; channel · MHz sit under the RSSI, not on the identity line. Fig. 2."],
             ["List still shows “Apple, Inc. · AirTag…”", "Display → Subtitle is Name + type, which uses the same type guess as detail.", "IEEE vendor is on the detail page. To stop seeing the guess, set Subtitle to Advertised name or None."],
             ["A “!” on a Live display row", "A matched signature has Extra attention filled (stock: Hobby BLE serial, Axon, WatchGuard Video, Ray-Ban / Meta glasses, Snap Spectacles, Fieldy, Plaud Note, Hak5 Pineapple, Flipper Zero, Pwnagotchi, Marauder / Deauther, GhostESP, Bruce, Porkchop, Cradlepoint, AirLink, Compex, Utility Inc, Flock, Penguin, Pigvision, FS Ext Battery, Genetec AutoVu, Rekor, Motorola Vigilant, Verkada, Avigilon, Axis, Hikvision, Dahua, Hanwha Wisenet, Uniview, Rhombus).", "Open detail and read Extra attention. Pattern match, not identity. A Quest or Meta Quest name is Meta Quest and does not beep. A Meta company ID without that name can still match the glasses row. Fieldy / Plaud Note are recording wearables, not proof someone is recording you. Camera / ALPR rows are roadside or public CCTV / plate readers, not that pole. Hide that family on Filters if it is local noise. Not the decode hexagon and not the phosphor alerted bell."],
             ["A bell on a Live display row", "That radio already fired a watchlist alert this session (beep / voice / flash).", "Expected. It stays until you leave Fieldwatch. Extra attention is the red “!”. Newest alert sorts by the same event. Radar keeps a phosphor ring on that blip after the ping."],
@@ -7940,7 +8319,7 @@ def story():
             ["Hunt starts off where I am, or the dot sticks", "GPS has not locked, the phone is not flat, or this phone has no working step sensor. A walk that is already on the map can still sit a few meters off a coarse fix.", "Before GPS locks, the page says No GPS yet. This walk is not on a map. Hold the phone flat, screen up, and walk a slow pattern. The circle starts at about four meters and grows as you walk. Amber means the phone is tilted and steps are paused. Two fresh fixes place about the first 20 m. A longer blank walk stays off the map. Allow physical activity if Android asks. Hunt works on any phone. A phone with a step sensor tracks the walk better. §12.13."],
             ["Where you were has coords but no street", "Online place names is off, or on with no internet / no geocoder.", "Expected. Stays still print lat/lon. Distance does not need internet. Turn the switch off if you want no lookup attempt."],
             ["Last fix or Debrief shows “masked” instead of lat/lon", "Privacy mode is on.", "Expected. Settings → Privacy mode hides GPS coordinates on the screen and in sit reports. Street names are omitted too. The log still has lat/lon. A TAK / CoT feed is paused. Turn Privacy mode off when you need the pin or the overlay."],
-            ["The whole UI went red / I want green chips back", "Night mode is on.", "Settings → Appearance → Night mode Off. Restore defaults also turns Night mode off. Fig. 18."],
+            ["The whole UI went red / I want green chips back", "Night mode is on, or Auto night mode is on and it is dusk or night at this phone's location.", "Settings → Appearance → Night mode Off, and Auto night mode Off. Restore defaults turns both off. Fig. 20."],
             ["Screen pulses lighter and darker", "The phone's Adaptive brightness is chasing the light sensor. Fieldwatch does not set the brightness. Keep screen on only holds the display awake, so the pulse stays in view.", "Turn Adaptive brightness off in the phone's Display settings for the sit. Night Light and Extra dim can change the look too. Fieldwatch Night mode only turns the screen red. §13.2."],
             ["ATAK map stays empty", "TAK feed off, Privacy mode on, wrong destination, or no qualifying radio with a pin.", "Settings → TAK / CoT feed On, Privacy mode Off. Extra attention and Payload location on. Destination: This phone for ATAK CIV on this phone, LAN multicast for other ATAKs. Confirm Feed status shows a send. Heard-here also needs GPS tagging and a live fix. Live list only can also keep a hidden radio off the map. §5.8, §5.8.7, §12.15."],
             ["A matching radio is not on ATAK", "Live list only is on, and that radio is not on the live list.", "The current Filters are hiding it, or it has gone. Turn Live list only off, or change Filters so it shows. It still has to match What to send and have a pin. A radio that drops off the list keeps its spot for How long a spot stays. §5.8.7."],
@@ -7954,6 +8333,8 @@ def story():
             ["Every TAK spot says Fieldwatch", "That name is this phone's marker. A radio keeps its own name.", "Heard-here names end in (here). Open the card for the MAC and the strength. A spot from an older build can still say Fieldwatch until it times out. §5.8.7."],
             ["Remote ID is a cloud of dots on ATAK", "UID was the BLE MAC, which Remote ID rotates.", "1.0.3 keys the aircraft on sticky UAS ID. One marker should move. Until the first Basic ID packet, it still keys on MAC, then jumps once."],
             ["Path on Reports is not growing while I drive", "Reports is not in front, GPS tagging is off, or you picked a saved sit.", "Stay on Reports. The plot redraws about every 3 s while that tab is open. Last 15 minutes or an open sit are live (head labeled Now). A saved sit is a still (End). Tag detections with GPS on, high-accuracy Location, scanning running. §5.6.1."],
+            ["A loaded map does not show", "Online place names and maps is off, the view is outside the file, or the copy is gone.", "Turn the switch on. The path still draws either way. Outside the file, the note says No offline map here. A missing file asks you to load it again. §5.7.2."],
+            ["Map file was not loaded", "The file is not a raster map Fieldwatch can read, the copy stopped, or the phone is out of space.", "The popup says why. A vector file is refused. Nothing from that try is kept. The map you already had stays. §5.7.2."],
             ["GPS path stays 0 m while I drive / Moving with you says keep moving", "The phone is not giving a live fix.", "Turn on Tag detections with GPS and high-accuracy Location. Scanning must be running. Wait until the path meter is not 0, then walk or drive."],
             ["No Magenta GNSS mark on ATAK", "GNSS warnings is Off, the feed is off, Privacy mode is on, the check is still settling or off, this phone graded Poor, or there is no usable GPS fix.", "TAK / CoT feed On. Privacy Off. GNSS warnings: While alerting, Red line, or Any hit. Tag detections with GPS On. Wait until Diagnostics says armed. Under about 100 m the mark is a pin at the start. §5.8.13, §5.8.17."],
             ["GNSS ellipse cuts across a bend", "The ellipse is a straight span from the first fix to the latest.", "Expected. It does not trace the road. Width is half the length. A TAK app that only plots points shows the center. §5.8.14."],
@@ -7973,6 +8354,10 @@ def story():
             ["Import settings says that is a signature pack", "You picked a signature file: a .rsi export, or an older fieldwatch-signatures JSON.", "Use Import signatures for the catalog. Settings backup is Export settings / Import settings (fieldwatch-settings)."],
             ["Import settings did not bring my custom signatures", "Settings pack does not include the catalog.", "Expected. Import signatures for rows you added or edited. Import settings for switches, presets, and named radios."],
             ["Import added nothing", "Every row in the pack already matches an id or the same rules on this phone.", "Expected for a second import of the same pack, or two phones on the same stock catalog. Only new customs and extra rules on stock rows are added."],
+            ["Another app says other apps are not allowed", "Let other apps control Fieldwatch is off.", "Settings → Automation. Turn that switch on. Open still opens the screen while the switch is off. §5.14."],
+            ["Another app never receives an alert", "Send alerts to an app is off, the package is blank, that app is not running, or Privacy mode is on.", "Settings → Automation. Turn Send alerts to an app on and name that app's package. The app has to be running. Privacy mode sends nothing. §5.14."],
+            ["The scan did not start after a restart", "Start the scan when the phone starts is off, the radio permissions are missing, or a crash note is still waiting.", "Settings → Automation. Turn the switch on, and grant the radio permissions, before the next start. Dismiss a crash note, then start the phone again. The screen stays closed. The scanning notification comes up. §5.14."],
+            ["A finished sit has no file in the automation folder", "Save the sit when it ends is off, or the window was still open or was the last 15 minutes.", "Settings → Automation. Turn the switch on before the sit ends. The file uses the format last used on Sit export. §5.14."],
             ["Counts freeze", "Process still up but scans failing, or you are looking at a stale filter.", "Swipe the scan notification. If it is gone, relaunch. Reset filter. Reboot radios (Airplane 5 s)."],
         ],
         [1.7 * inch, 2.2 * inch, 2.6 * inch],
@@ -7990,9 +8375,9 @@ def story():
                 ["X", "@OGridPete"],
                 ["Document", "User Manual and Technical Documentation"],
                 ["Application ID", "app.fieldwatch"],
-                ["Software version", "1.2.5 (versionCode 60), field build of 2 December 2026"],
-                ["Document version", "1.2.5"],
-                ["Document date", "2 December 2026"],
+                ["Software version", "1.2.6 (versionCode 61), field build of 9 December 2026"],
+                ["Document version", "1.2.6"],
+                ["Document date", "9 December 2026"],
                 ["License", "MIT License (see LICENSE); third-party: NOTICE"],
                 ["Platform", "Android 10+ (minSdk 29), targetSdk 35"],
                 ["Classification", "A copy filled with a sit log is sensitive."],
@@ -8002,7 +8387,7 @@ def story():
         Spacer(1, 10),
         P("E. About this document", "h2"),
         P(
-            "This manual describes the field build named in Document control. That build is labeled 1.2.5. "
+            "This manual describes the field build named in Document control. That build is labeled 1.2.6. "
             "The document version and date are in Document control. "
             "The software is licensed under the MIT License (LICENSE; also on the Notice page). Third-party notices: NOTICE."
         ),

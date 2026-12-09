@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class SitExportTest {
@@ -138,6 +139,92 @@ class SitExportTest {
         assertEquals("", loaded.logExportFleet)
         assertEquals("", loaded.sitExportClass)
         assertEquals("", loaded.sitExportFleet)
+        assertFalse(loaded.exportOmitMine)
+    }
+
+    @Test
+    fun leaveOutMineDropsThatRadioAndKeepsTheRest() {
+        val dropped = sitCsv(omitKeys = setOf(wifi.key))
+        assertFalse(dropped.contains("CafeWiFi"))
+        assertTrue(dropped.contains("Tag"))
+        val whole = sitCsv(omitKeys = emptySet())
+        assertTrue(whole.contains("CafeWiFi"))
+        assertTrue(whole.contains("Tag"))
+        val json = sitFile(LogExportKind.LOG_JSONL, setOf(wifi.key)).toString(Charsets.UTF_8)
+        assertFalse(json.contains("CafeWiFi"))
+        assertTrue(json.contains("Tag"))
+    }
+
+    @Test
+    fun leaveOutMineRefusesAFileThatWouldOnlyHoldThatRadio() {
+        try {
+            sitFile(LogExportKind.LOG_CSV, setOf(wifi.key, ble.key))
+            fail()
+        } catch (err: IllegalStateException) {
+            assertEquals(Automation.NONE_OTHER, err.message)
+        }
+    }
+
+    @Test
+    fun leaveOutMineKeepsThePhonePathAndTheOtherRadio() {
+        val located = ble.copy(
+            gpsTrail = listOf(GpsSample(1_700_000_000_000L, 37.50, -122.20, -60)),
+            latitude = 37.50,
+            longitude = -122.20,
+        )
+        val path = listOf(
+            GpsSample(1_700_000_000_000L, 37.44, -122.14, -40),
+            GpsSample(1_700_000_060_000L, 37.45, -122.15, -40),
+        )
+        val gpx = AutomationExport.sitBytes(
+            kind = LogExportKind.GPX,
+            devices = listOf(wifi, located),
+            path = path,
+            gnss = emptyList(),
+            fleets = fleets,
+            watchlist = listOf(mineRow()),
+            radios = LogExportRadios.BOTH,
+            versionName = "1.2.5",
+            deviceInfo = "model=test",
+            now = 1_700_000_000_000L,
+            tag = "AB23",
+            callsign = "",
+            sitName = "Lot",
+            omitKeys = setOf(wifi.key),
+        ).toString(Charsets.UTF_8)
+        assertFalse(gpx.contains("AA:BB:CC:DD:EE:01"))
+        assertTrue(gpx.contains("11:22:33:44:55:66"))
+        assertTrue(gpx.contains("37.45"))
+    }
+
+    @Test
+    fun leaveOutMineIsOffUntilAsked() {
+        assertEquals(emptySet<String>(), RadioBookmarks.exportOmitKeys(false, listOf(mineRow())))
+        assertEquals(setOf(wifi.key), RadioBookmarks.exportOmitKeys(true, listOf(mineRow())))
+        val other = LogRadio(
+            kind = RadioKind.BLE,
+            mac = ble.mac,
+            name = "Tag",
+            vendor = null,
+            manufacturerId = null,
+            manufacturerDataHex = "",
+            serviceUuids = emptyList(),
+            vendorIeOuis = emptyList(),
+            randomized = false,
+            hiddenSsid = false,
+            rssi = -70,
+            firstSeen = 1L,
+            lastSeen = 2L,
+            hits = 1,
+        )
+        val mine = other.copy(kind = RadioKind.WIFI, mac = wifi.mac, name = "CafeWiFi")
+        assertEquals(listOf(other), AutomationExport.logRadios(listOf(mine, other), setOf(wifi.key)))
+        try {
+            AutomationExport.logRadios(listOf(mine), setOf(wifi.key))
+            fail()
+        } catch (err: IllegalStateException) {
+            assertEquals(Automation.NONE_OTHER, err.message)
+        }
     }
 
     @Test
@@ -216,6 +303,32 @@ class SitExportTest {
         val whole = SitExport.rows(devices, LogExportRadios.BOTH, ExportPick.ALL, catalog)
         assertEquals(3, whole.size)
     }
+
+    private fun sitCsv(omitKeys: Set<String>): String =
+        sitFile(LogExportKind.LOG_CSV, omitKeys).toString(Charsets.UTF_8)
+
+    private fun sitFile(
+        kind: LogExportKind,
+        omitKeys: Set<String>,
+        path: List<GpsSample> = emptyList(),
+    ): ByteArray = AutomationExport.sitBytes(
+        kind = kind,
+        devices = listOf(wifi, ble),
+        path = path,
+        gnss = emptyList(),
+        fleets = fleets,
+        watchlist = listOf(mineRow()),
+        radios = LogExportRadios.BOTH,
+        versionName = "1.2.5",
+        deviceInfo = "model=test",
+        now = 1_700_000_000_000L,
+        tag = "AB23",
+        callsign = "",
+        sitName = "Lot",
+        omitKeys = omitKeys,
+    )
+
+    private fun mineRow() = WatchTarget(id = "mine", deviceKey = wifi.key, label = "porch", mine = true)
 
     private fun radio(
         key: String,

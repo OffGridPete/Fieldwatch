@@ -505,7 +505,7 @@ class AdvPayloadDecoderTest {
 
     @Test
     fun sidewalkRegistrationNamesTheBeaconAndHidesTheTail() {
-        val facts = Sidewalk.read(listOf(MfgRecord(0x0171, "0433DEAD")), listOf("03FE"))!!
+        val facts = Sidewalk.read(listOf(MfgRecord(0x0171, "0433DEAD")), listOf("FE03"))!!
         assertEquals(0x04, facts.applicationId)
         assertEquals(SidewalkMode.REGISTRATION, facts.mode)
         assertEquals(SidewalkBattery.NORMAL, facts.battery)
@@ -585,11 +585,11 @@ class AdvPayloadDecoderTest {
         val heardHex = "2121"
         val stored = RadioFacts(
             mfgRecords = listOf(MfgRecord(0x0171, storedHex)),
-            sidewalk = Sidewalk.read(listOf(MfgRecord(0x0171, storedHex)), listOf("03FE")),
+            sidewalk = Sidewalk.read(listOf(MfgRecord(0x0171, storedHex)), listOf("FE03")),
         )
         val heard = RadioFacts(
             mfgRecords = listOf(MfgRecord(0x0171, heardHex)),
-            sidewalk = Sidewalk.read(listOf(MfgRecord(0x0171, heardHex)), listOf("03FE")),
+            sidewalk = Sidewalk.read(listOf(MfgRecord(0x0171, heardHex)), listOf("FE03")),
         )
         val merged = stored.merge(heard)
         assertEquals(listOf(storedHex, heardHex), merged.mfgRecords.map { it.dataHex })
@@ -599,7 +599,7 @@ class AdvPayloadDecoderTest {
         assertFalse(text.contains("Registration / provisioning"))
         val fragment = RadioFacts(
             mfgRecords = listOf(MfgRecord(0x0171, "04")),
-            sidewalk = Sidewalk.read(listOf(MfgRecord(0x0171, "04")), listOf("03FE")),
+            sidewalk = Sidewalk.read(listOf(MfgRecord(0x0171, "04")), listOf("FE03")),
         )
         assertEquals(SidewalkBeacon.PRESENCE, merged.merge(fragment).sidewalk!!.beacon)
         assertEquals(SidewalkBeacon.PRESENCE, merged.merge(RadioFacts()).sidewalk!!.beacon)
@@ -834,7 +834,7 @@ class AdvPayloadDecoderTest {
 
     private fun sidewalkSighting(payload: String): Sighting {
         val rec = MfgRecord(0x0171, payload)
-        val uuids = listOf("03FE")
+        val uuids = listOf("FE03")
         return bleSighting("").copy(
             manufacturerId = 0x0171,
             manufacturerDataHex = payload,

@@ -1,6 +1,9 @@
 package app.fieldwatch.domain
 
 import java.io.Reader
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 class FlockParseException(message: String) : Exception(message)
 
@@ -68,6 +71,10 @@ private fun JsonPull.readFeature(): FlockCamera? {
     var highway = ""
     var enforcement = ""
     var surveillance = ""
+    var osmTimestamp = ""
+    var checkDate = ""
+    var mountType = ""
+    var surveillanceZone = ""
     while (true) {
         val key = nextName() ?: break
         when (key) {
@@ -92,6 +99,10 @@ private fun JsonPull.readFeature(): FlockCamera? {
                 highway = props.highway
                 enforcement = props.enforcement
                 surveillance = props.surveillance
+                osmTimestamp = props.osmTimestamp
+                checkDate = props.checkDate
+                mountType = props.mountType
+                surveillanceZone = props.surveillanceZone
             }
             else -> skipValue()
         }
@@ -119,6 +130,11 @@ private fun JsonPull.readFeature(): FlockCamera? {
         plateBrand(brand, operatorName),
         isFlock(brand, operatorName),
         kind,
+        parseOsmInstant(osmTimestamp),
+        parseCheckDay(checkDate),
+        cameraOperator(operatorName),
+        cameraMount(mountType),
+        cameraZone(surveillanceZone),
     ).forStore()
 }
 
@@ -194,6 +210,10 @@ private data class FlockProps(
     val highway: String,
     val enforcement: String,
     val surveillance: String,
+    val osmTimestamp: String,
+    val checkDate: String,
+    val mountType: String,
+    val surveillanceZone: String,
 )
 
 private fun JsonPull.readGeometry(): Pair<Double, Double>? {
@@ -242,6 +262,10 @@ private fun JsonPull.readProperties(): FlockProps {
     var highway = ""
     var enforcement = ""
     var surveillance = ""
+    var osmTimestamp = ""
+    var checkDate = ""
+    var mountType = ""
+    var surveillanceZone = ""
     while (true) {
         val key = nextName() ?: break
         when (key) {
@@ -256,6 +280,14 @@ private fun JsonPull.readProperties(): FlockProps {
             "highway" -> highway = optionalString()
             "enforcement" -> enforcement = optionalString()
             "surveillance:type", "surveillance_type" -> surveillance = optionalString()
+            "osmTimestamp" -> osmTimestamp = optionalString()
+            "checkDate" -> checkDate = optionalString()
+            "check_date" -> {
+                val alt = optionalString()
+                if (checkDate.isEmpty()) checkDate = alt
+            }
+            "mountType" -> mountType = optionalString()
+            "surveillanceZone" -> surveillanceZone = optionalString()
             else -> skipValue()
         }
     }
@@ -271,10 +303,15 @@ private fun JsonPull.readProperties(): FlockProps {
         highway,
         enforcement,
         surveillance,
+        osmTimestamp,
+        checkDate,
+        mountType,
+        surveillanceZone,
     )
 }
 
-private fun emptyProps(): FlockProps = FlockProps(0L, "", "", "", "", "", emptyList(), "", "", "", "")
+private fun emptyProps(): FlockProps =
+    FlockProps(0L, "", "", "", "", "", emptyList(), "", "", "", "", "", "", "", "")
 
 private fun isFlock(brand: String, operatorName: String): Boolean {
     return brand.contains("flock", ignoreCase = true) || operatorName.contains("flock", ignoreCase = true)
@@ -299,6 +336,110 @@ internal fun plateBrand(brand: String, operatorName: String): String {
     var clipped = cleaned.take(48)
     while (clipped.encodeToByteArray().size > 48) clipped = clipped.dropLast(1)
     return clipped
+}
+
+/** Map edit instant, in seconds. A date with no time, or a bad value, is missing. */
+internal fun parseOsmInstant(raw: String): Long {
+    val text = raw.trim()
+    if (text.isEmpty()) return 0L
+    val sec = try {
+        java.time.Instant.parse(text).epochSecond
+    } catch (_: Exception) {
+        return 0L
+    }
+    return if (sec > 0L) sec else 0L
+}
+
+/** A real UTC calendar day, as days since 1970-01-01. Day 0 and a bad date are missing. */
+internal fun parseCheckDay(raw: String): Int {
+    val text = raw.trim()
+    if (text.length != 10 || text[4] != '-' || text[7] != '-') return 0
+    val year = text.substring(0, 4).toIntOrNull() ?: return 0
+    val month = text.substring(5, 7).toIntOrNull() ?: return 0
+    val day = text.substring(8, 10).toIntOrNull() ?: return 0
+    if (month !in 1..12 || day !in 1..31) return 0
+    return try {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+        cal.isLenient = false
+        cal.clear()
+        cal.set(year, month - 1, day, 0, 0, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        val ms = cal.timeInMillis
+        if (cal.get(Calendar.YEAR) != year || cal.get(Calendar.MONTH) != month - 1 || cal.get(Calendar.DAY_OF_MONTH) != day) {
+            return 0
+        }
+        val days = Math.floorDiv(ms, 86_400_000L).toInt()
+        if (days > 0) days else 0
+    } catch (_: Exception) {
+        0
+    }
+}
+
+/** Operator as stored, clipped for the card. The flock check uses the raw string first. */
+internal fun cameraOperator(raw: String): String = clipFact(collapseFact(raw))
+
+/** A known mount is its short token. Anything else keeps its words, with a capital first letter. */
+internal fun cameraMount(raw: String): String {
+    val cleaned = collapseFact(raw)
+    if (cleaned.isEmpty()) return ""
+    val token = cleaned.lowercase(Locale.US).replace(' ', '_')
+    if (token == "pole" || token == "wall" || token == "ceiling" || token == "street_lamp") return token
+    return clipFact(capitalFirst(cleaned))
+}
+
+/** A known zone is its short token. Anything else keeps its words, with a capital first letter. */
+internal fun cameraZone(raw: String): String {
+    val cleaned = collapseFact(raw)
+    if (cleaned.isEmpty()) return ""
+    val token = cleaned.lowercase(Locale.US)
+    if (
+        token == "traffic" || token == "parking" || token == "entrance" || token == "town" ||
+        token == "building" || token == "street" || token == "area"
+    ) {
+        return token
+    }
+    return clipFact(capitalFirst(cleaned))
+}
+
+/** One line, at most 60 characters and 60 UTF-8 bytes, so the saved length fits in one byte. */
+internal fun clipFact(raw: String): String {
+    val cleaned = collapseFact(raw)
+    if (cleaned.isEmpty()) return ""
+    var body = cleaned
+    var cut = false
+    if (body.length > 57) {
+        body = body.take(57)
+        cut = true
+    }
+    fun packed(): String = if (cut) "$body..." else body
+    while (body.isNotEmpty() && packed().encodeToByteArray().size > 60) {
+        body = body.dropLast(1)
+        cut = true
+    }
+    var out = packed()
+    while (out.encodeToByteArray().size > 60 && out.isNotEmpty()) out = out.dropLast(1)
+    return out
+}
+
+private fun collapseFact(raw: String): String {
+    val out = StringBuilder(raw.length)
+    var space = false
+    for (ch in raw) {
+        if (ch == '\n' || ch == '\r' || ch == '\t' || ch == ' ') {
+            if (out.isNotEmpty() && !space) out.append(' ')
+            space = true
+        } else {
+            out.append(ch)
+            space = false
+        }
+    }
+    return out.toString().trim()
+}
+
+private fun capitalFirst(text: String): String {
+    if (text.isEmpty()) return text
+    val first = text.substring(0, 1).uppercase(Locale.US)
+    return first + text.substring(1)
 }
 
 private const val MAX_KEPT = 400_000

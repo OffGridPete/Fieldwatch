@@ -14,6 +14,7 @@ import android.location.LocationManager
 import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
+import app.fieldwatch.alert.AlertFeedSender
 import app.fieldwatch.alert.Alerter
 import app.fieldwatch.crash.CrashNotes
 import app.fieldwatch.radio.CellRadio
@@ -27,6 +28,10 @@ import app.fieldwatch.data.FlockFiles
 import app.fieldwatch.data.SensorList
 import app.fieldwatch.data.LanguageStore
 import app.fieldwatch.domain.LanguageText
+import app.fieldwatch.domain.PayloadLocation
+import app.fieldwatch.domain.LogExportKind
+import app.fieldwatch.domain.LogExportRadios
+import app.fieldwatch.domain.SitExport
 import app.fieldwatch.data.DeviceStore
 import app.fieldwatch.data.GnssProfileStore
 import app.fieldwatch.data.GnssRawFiles
@@ -36,6 +41,9 @@ import app.fieldwatch.data.PlaceStore
 import app.fieldwatch.data.SitStore
 import app.fieldwatch.data.TrackerPassFile
 import app.fieldwatch.data.TrustedNetworkStore
+import app.fieldwatch.domain.AlertFeed
+import app.fieldwatch.domain.Automation
+import app.fieldwatch.domain.AutomationExport
 import app.fieldwatch.domain.BatteryFloorLive
 import app.fieldwatch.domain.CellCopy
 import app.fieldwatch.domain.TrackerCopy
@@ -69,18 +77,22 @@ import app.fieldwatch.domain.huntAccelStepCounts
 import app.fieldwatch.domain.FloodBurst
 import app.fieldwatch.domain.PairingFlood
 import app.fieldwatch.domain.DroneNear
+import app.fieldwatch.domain.DroneNearFire
 import app.fieldwatch.domain.DroneNearMark
 import app.fieldwatch.domain.DroneNearOutcome
 import app.fieldwatch.domain.GpsAccFix
 import app.fieldwatch.domain.RemoteIdEmergency
+import app.fieldwatch.domain.RemoteIdEmergencyFire
 import app.fieldwatch.domain.RemoteIdEmergencyOutcome
 import app.fieldwatch.domain.RemoteIdSwarm
 import app.fieldwatch.domain.SignatureClass
 import app.fieldwatch.domain.WifiBeaconFlood
 import app.fieldwatch.domain.RadioBookmarks
+import app.fieldwatch.domain.Rssi
 import app.fieldwatch.domain.RadioDb
 import app.fieldwatch.domain.RadioKind
 import app.fieldwatch.domain.Sighting
+import app.fieldwatch.radio.RadioPermissions
 import app.fieldwatch.radio.ScanService
 import app.fieldwatch.radio.TakPublisher
 import kotlinx.coroutines.CancellationException
@@ -92,7 +104,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 data class TrustFix(
@@ -107,6 +122,8 @@ class FieldwatchApp : Application() {
     lateinit var config: ConfigStore
         private set
     lateinit var mapKeys: MapKeyStore
+        private set
+    lateinit var offlineMaps: app.fieldwatch.data.OfflineMapStore
         private set
     lateinit var devices: DeviceStore
         private set
@@ -128,6 +145,7 @@ class FieldwatchApp : Application() {
     private val cellVoiced = HashSet<Long>()
     lateinit var alerter: Alerter
         private set
+    private lateinit var alertFeedSender: AlertFeedSender
     val flockIndex = FlockIndex()
     private val cameraReportLock = Any()
     private var cameraReportStamp = Long.MIN_VALUE
@@ -252,6 +270,7 @@ class FieldwatchApp : Application() {
         if (!::alerter.isInitialized || outcome.fires.isEmpty()) return
         val settings = config.settings
         outcome.fires.forEachIndexed { index, fire ->
+            offerDrone(fire)
             val first = index == 0
             alerter.droneNearAlert(
                 title = fire.title,
@@ -272,6 +291,7 @@ class FieldwatchApp : Application() {
      */
     fun announceSwarm(outcome: RemoteIdSwarm.Outcome) {
         if (!::alerter.isInitialized) return
+        if (outcome.beep) offerSwarm(outcome)
         if (outcome.clearNote) {
             alerter.clearSwarmNote()
             return
@@ -315,6 +335,7 @@ class FieldwatchApp : Application() {
         val settings = config.settings
         val phrase = if (settings.swarmVoice) outcome.fires.joinToString(" ") { it.body } else null
         outcome.fires.forEachIndexed { index, fire ->
+            offerEmergency(fire)
             val first = index == 0
             alerter.emergencyAlert(
                 title = fire.title,
@@ -340,6 +361,13 @@ class FieldwatchApp : Application() {
     var lastFix: Pair<Double, Double>? = null
     @Volatile
     var lastFixAt: Long = 0L
+    /** Last place close enough to decide dusk and dawn. Kept after the live fix goes stale. */
+    @Volatile
+    var nightLat: Double = Double.NaN
+        private set
+    @Volatile
+    var nightLon: Double = Double.NaN
+        private set
     /** GPS fix good enough for the Hunt cloud. Network fixes stay out. */
     @Volatile
     private var lastGpsFix: Pair<Double, Double>? = null
@@ -385,7 +413,7 @@ class FieldwatchApp : Application() {
             return
         }
         alerter.trackerNote(
-            title = TrackerCopy.title(notice.kind),
+            title = TrackerCopy.title(notice),
             text = TrackerCopy.notification(notice, config.settings.demoMode),
             deviceKey = notice.deviceKey,
         )
@@ -394,12 +422,142 @@ class FieldwatchApp : Application() {
     /** Beep and speak a tracker warning that just opened. No vibration. */
     fun announceTracker(notice: TrackerWatch.Notice) {
         if (!::alerter.isInitialized) return
+        offerTracker(notice)
         val settings = config.settings
         if (!settings.trackerBeep && !settings.trackerVoice) return
         alerter.trackerCue(
-            phrase = if (settings.trackerVoice) TrackerCopy.title(notice.kind) else null,
+            phrase = if (settings.trackerVoice) TrackerCopy.title(notice) else null,
             beep = settings.trackerBeep,
         )
+    }
+
+    /**
+     * One local broadcast. Privacy, the master switch, and the kind switch are decided here.
+     * Phone position comes from this phone's GPS fix. A drone or tracker coordinate is not accepted.
+     */
+    fun offerAlert(event: AlertFeed.Event) {
+        if (!::alertFeedSender.isInitialized || !::config.isInitialized) return
+        try {
+            val settings = config.settings
+            val fix = gpsAccFix()
+            val extras = AlertFeed.extras(settings, settings.demoMode, event, fix?.lat, fix?.lon) ?: return
+            alertFeedSender.send(settings.alertFeedPackage, extras)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun offerDrone(fire: DroneNearFire) {
+        try {
+            val text = listOf(fire.title, fire.body).filter { it.isNotBlank() }.joinToString(". ")
+            val uas = fire.uasId.trim()
+            val device = if (uas.isEmpty() || !::devices.isInitialized) {
+                null
+            } else {
+                devices.devices.value
+                    .filter { !it.gone && it.payloadUasId?.trim() == uas }
+                    .maxWithOrNull(compareBy { if (Rssi.measured(it.rssi)) it.rssi else Int.MIN_VALUE })
+            }
+            offerAlert(
+                AlertFeed.radioEvent(
+                    kind = AlertFeed.KIND_DRONE,
+                    text = text,
+                    timeMs = System.currentTimeMillis(),
+                    device = device,
+                    fleets = if (::config.isInitialized) config.fleets else emptyList(),
+                    custom = device?.let { namedLabel(it.key) }.orEmpty(),
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun offerEmergency(fire: RemoteIdEmergencyFire) {
+        try {
+            val device = if (::devices.isInitialized) {
+                devices.devices.value
+                    .filter { remoteIdIdentity(it) == fire.id }
+                    .maxWithOrNull(compareBy { if (Rssi.measured(it.rssi)) it.rssi else Int.MIN_VALUE })
+            } else {
+                null
+            }
+            offerAlert(
+                AlertFeed.radioEvent(
+                    kind = AlertFeed.KIND_EMERGENCY,
+                    text = fire.body,
+                    timeMs = System.currentTimeMillis(),
+                    device = device,
+                    fleets = if (::config.isInitialized) config.fleets else emptyList(),
+                    custom = device?.let { namedLabel(it.key) }.orEmpty(),
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun offerTracker(notice: TrackerWatch.Notice) {
+        try {
+            val device = if (::devices.isInitialized) {
+                devices.devices.value.firstOrNull { it.key == notice.deviceKey }
+            } else {
+                null
+            }
+            val radio = if (device != null && !device.gone) AlertFeed.radioToken(device.kind) else "ble"
+            offerAlert(
+                AlertFeed.radioEvent(
+                    kind = AlertFeed.KIND_TRACKER,
+                    text = TrackerCopy.title(notice),
+                    timeMs = System.currentTimeMillis(),
+                    device = device,
+                    fleets = if (::config.isInitialized) config.fleets else emptyList(),
+                    custom = notice.name,
+                    radio = radio,
+                    rssi = notice.rssi,
+                    address = notice.mac,
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun offerSwarm(outcome: RemoteIdSwarm.Outcome) {
+        try {
+            val title = LanguageText.text("ui.swarm.title")
+            val lead = LanguageText.text(
+                "ui.swarm.body",
+                mapOf("n" to outcome.count.toString(), "s" to outcome.windowSec.toString()),
+            )
+            offerAlert(
+                AlertFeed.Event(
+                    kind = AlertFeed.KIND_SWARM,
+                    text = "$title. $lead",
+                    timeMs = System.currentTimeMillis(),
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun namedLabel(deviceKey: String): String {
+        if (!::config.isInitialized) return ""
+        return config.watchlist.firstOrNull { it.deviceKey == deviceKey }?.label.orEmpty()
+    }
+
+    /** Same identity Remote ID emergency uses. Kept here so a lookup miss cannot skip the TAK tick. */
+    private fun remoteIdIdentity(device: Sighting): String? {
+        if (device.gone) return null
+        if (DroneNear.REMOTE_ID_FLEET !in device.fleetIds) return null
+        val uas = device.payloadUasId?.trim().orEmpty()
+        return if (uas.isNotEmpty()) "uas:$uas" else "key:${device.key}"
     }
 
     /** GPS fix for this phone's cell. A held receiver is paused even when the fix is fresh. */
@@ -829,6 +987,7 @@ class FieldwatchApp : Application() {
     override fun onCreate() {
         super.onCreate()
         mapKeys = MapKeyStore(File(filesDir, "map-keys.json"))
+        offlineMaps = app.fieldwatch.data.OfflineMapStore.create(this)
         CrashNotes.install(this)
         pendingCrash = runCatching { CrashNotes.pending(this) }.getOrNull()
         if (pendingCrash != null) return
@@ -858,7 +1017,9 @@ class FieldwatchApp : Application() {
         aircraft = AircraftStore(File(filesDir, "aircraft-history.json"))
         trusted = TrustedNetworkStore(File(filesDir, "trusted-networks.json"), scope)
         cells = CellStore(File(filesDir, "cell-places.json"), scope)
+        alertFeedSender = AlertFeedSender(this)
         alerter = Alerter(this)
+        alerter.onFeed = { offerAlert(it) }
         tak = TakPublisher(this)
         gnssProfile = GnssProfileStore(this)
         gnssRaw = GnssRawFiles(File(filesDir, "gnss-raw"))
@@ -1028,6 +1189,13 @@ class FieldwatchApp : Application() {
         ContextCompat.startForegroundService(this, intent)
     }
 
+    /** After unlock, when Start the scan when the phone starts is on and the radio permissions are already granted. */
+    fun startScanIfBootSwitchOn() {
+        if (!::config.isInitialized) return
+        if (!Automation.scanAfterBoot(config.settings.scanOnBoot, RadioPermissions.granted(this))) return
+        startScanning()
+    }
+
     fun stopScanning() {
         stopService(Intent(this, ScanService::class.java))
     }
@@ -1039,10 +1207,59 @@ class FieldwatchApp : Application() {
     }
 
     /** Same end the Reports button uses, including a drone-near span that is still open. */
-    suspend fun endOpenSit(): Boolean {
+    suspend fun endOpenSit(): Automation.ClosedSit {
         val closing = droneNear.closeOpen(System.currentTimeMillis())
         sits.noteNear(closing)
-        return sits.end(config.fleets) != null
+        if (sits.end(config.fleets) == null) return Automation.ClosedSit(ended = false)
+        val cur = config.config.value
+        val kind = Automation.sitExportOnClose(cur.settings.exportSitOnEnd, cur.sitExportKind)
+            ?: return Automation.ClosedSit(ended = true)
+        return runCatching { writeClosedSit(kind) }.fold(
+            onSuccess = { path ->
+                Automation.ClosedSit(ended = true, file = path, format = Automation.formatName(kind))
+            },
+            onFailure = { Automation.ClosedSit(ended = true) },
+        )
+    }
+
+    /** Last sit format, both radios, into the automation folder. A failed write leaves the sit ended. */
+    private suspend fun writeClosedSit(kind: LogExportKind): String = withContext(Dispatchers.IO) {
+        val file = sits.newestSavedFile() ?: error("No saved sit.")
+        val now = System.currentTimeMillis()
+        val bytes = AutomationExport.sitBytes(
+            kind = kind,
+            devices = file.radios.map { it.toSighting() },
+            path = file.operatorPath,
+            gnss = file.gnss,
+            fleets = config.fleets,
+            watchlist = config.watchlist,
+            radios = LogExportRadios.BOTH,
+            versionName = BuildConfig.VERSION_NAME,
+            deviceInfo = listOf(
+                "model=${android.os.Build.MODEL}",
+                "release=${android.os.Build.VERSION.RELEASE}",
+                "device=${android.os.Build.DEVICE}",
+            ).joinToString(","),
+            now = now,
+            tag = config.takInstallTag,
+            callsign = config.settings.takCallsign,
+            sitName = file.summary.name,
+            collection = file.collection,
+            startAt = file.summary.startAt,
+            endAt = file.summary.endAt ?: now,
+            omitKeys = RadioBookmarks.exportOmitKeys(config.config.value.exportOmitMine, config.watchlist),
+        )
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))
+        val name = SitExport.suggestedName(kind, file.summary.name, stamp)
+        val base = getExternalFilesDir(null) ?: filesDir
+        val folder = File(base, "automation").apply { mkdirs() }
+        val out = File(folder, name)
+        val tmp = File(folder, "$name.tmp")
+        tmp.writeBytes(bytes)
+        if (out.exists() && !out.delete()) tmp.copyTo(out, overwrite = true)
+        if (!tmp.renameTo(out)) tmp.copyTo(out, overwrite = true)
+        tmp.delete()
+        out.absolutePath
     }
 
     fun systemLocationOn(): Boolean {
@@ -1168,6 +1385,9 @@ class FieldwatchApp : Application() {
             cellVoiced.add(shown.id)
         }
         val sentence = CellCopy.sentence(shown.kind)
+        if (first) {
+            offerAlert(AlertFeed.Event(AlertFeed.KIND_CELL, sentence, System.currentTimeMillis()))
+        }
         alerter.cellAlert(
             title = sentence,
             body = CellCopy.body(shown.kind),
@@ -1203,8 +1423,35 @@ class FieldwatchApp : Application() {
     fun refreshFix() {
         if (!hasFineLocation()) return
         runCatching {
-            seedLastKnown(getSystemService(LOCATION_SERVICE) as LocationManager)
+            val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+            seedNightPlace(manager)
+            seedLastKnown(manager)
         }
+    }
+
+    /** A fix from the last week, within 20 km, is enough to know if the sun is down. */
+    private fun seedNightPlace(manager: LocationManager) {
+        val now = System.currentTimeMillis()
+        val week = 7L * 24L * 60L * 60L * 1000L
+        val best = listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER,
+        ).mapNotNull { provider ->
+            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+        }.filter { now - it.time < week }
+            .filter { !it.hasAccuracy() || it.accuracy <= 20_000f }
+            .minByOrNull { if (it.hasAccuracy()) it.accuracy else 20_000f }
+            ?: return
+        noteNightPlace(best.latitude, best.longitude, best.time)
+    }
+
+    private fun noteNightPlace(lat: Double, lon: Double, at: Long) {
+        val age = System.currentTimeMillis() - at
+        if (age > 7L * 24L * 60L * 60L * 1000L || age < -60_000L) return
+        if (!PayloadLocation.validCoord(lat, lon)) return
+        nightLat = lat
+        nightLon = lon
     }
 
     private fun seedLastKnown(lm: LocationManager) {
@@ -1217,6 +1464,9 @@ class FieldwatchApp : Application() {
     }
 
     private fun acceptFix(loc: Location, gps: Boolean) {
+        if (!loc.hasAccuracy() || loc.accuracy <= 20_000f) {
+            noteNightPlace(loc.latitude, loc.longitude, loc.time)
+        }
         if (loc.hasAccuracy() && loc.accuracy > 75f) return
         val age = System.currentTimeMillis() - loc.time
         if (age > 30_000L) return
@@ -1379,7 +1629,9 @@ class FieldwatchApp : Application() {
             val groupM = if (settings.groupCameraAlerts) FlockApproach.GROUP_M else 0.0
             flockLatch.consider(lat, lon, travelDeg, floodSpeed(), nearby, groupM)
         }.getOrNull() ?: return
-        alerter.flockNote(spokenAlert(hit.hit, hit.cameras))
+        val line = spokenAlert(hit.hit, hit.cameras)
+        offerAlert(AlertFeed.Event(AlertFeed.KIND_CAMERA, line, System.currentTimeMillis()))
+        alerter.flockNote(line)
     }
 
     /** One line per separated hear. Privacy mode leaves the place columns blank. */

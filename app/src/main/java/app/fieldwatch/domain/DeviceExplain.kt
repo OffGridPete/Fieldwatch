@@ -223,7 +223,7 @@ object DeviceExplain {
             0xFE2C -> tx("explain.uuid.fastpair")
             0xFD5A -> tx("explain.uuid.smarttag")
             0xFD44 -> tx("explain.uuid.findmy")
-            0xFEED, 0xFEDD, 0xFEEC -> tx("explain.uuid.tile")
+            0xFEED, 0xFEEC -> tx("explain.uuid.tile")
             0xFEEE -> tx("explain.uuid.polar")
             0xFE33 -> tx("explain.uuid.chipolo")
             0xFD50 -> tx("explain.uuid.tuya")
@@ -330,7 +330,7 @@ object DeviceExplain {
                 0xFE2C -> out += Hint("audio-personal", tx("explain.buds"), tx("explain.fastpair.why"), 4)
                 0xFD5A -> out += Hint("tag", tx("explain.smarttag"), tx("explain.smarttag.why"), 7)
                 0xFD44 -> out += Hint("tag", tx("explain.findmy.acc"), tx("explain.findmy.why"), 6)
-                0xFEED, 0xFEDD, 0xFEEC -> out += Hint("tag", tx("explain.tile"), tx("explain.tile.why"), 7)
+                0xFEED, 0xFEEC -> out += Hint("tag", tx("explain.tile"), tx("explain.tile.why"), 7)
                 0xFEEE -> out += Hint("wearable", tx("explain.polar"), tx("explain.polar.why"), 7)
             }
         }

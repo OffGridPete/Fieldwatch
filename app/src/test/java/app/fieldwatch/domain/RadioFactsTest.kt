@@ -136,8 +136,8 @@ class RadioFactsTest {
 
     @Test
     fun laterShorterSidewalkReplacesTheRegistrationBlock() {
-        val registration = Sidewalk.read(listOf(MfgRecord(0x0171, "0433DEAD")), listOf("03FE"))!!
-        val presence = Sidewalk.read(listOf(MfgRecord(0x0171, "2121")), listOf("03FE"))!!
+        val registration = Sidewalk.read(listOf(MfgRecord(0x0171, "0433DEAD")), listOf("FE03"))!!
+        val presence = Sidewalk.read(listOf(MfgRecord(0x0171, "2121")), listOf("FE03"))!!
         val stored = RadioFacts(
             mfgRecords = listOf(MfgRecord(0x0171, "0433DEAD")),
             sidewalk = registration,
@@ -150,7 +150,7 @@ class RadioFactsTest {
         assertEquals(presence, merged.sidewalk)
         // Different application-id prefixes stay as two records. The longer hex is not the facts.
         assertEquals(listOf("0433DEAD", "2121"), merged.mfgRecords.map { it.dataHex })
-        val fragment = RadioFacts(sidewalk = Sidewalk.read(listOf(MfgRecord(0x0171, "04")), listOf("03FE")))
+        val fragment = RadioFacts(sidewalk = Sidewalk.read(listOf(MfgRecord(0x0171, "04")), listOf("FE03")))
         assertNull(fragment.sidewalk)
         assertEquals(presence, merged.merge(fragment).sidewalk)
         assertEquals(presence, merged.merge(RadioFacts()).sidewalk)

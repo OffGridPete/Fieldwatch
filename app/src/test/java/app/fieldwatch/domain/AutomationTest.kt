@@ -1,6 +1,7 @@
 package app.fieldwatch.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +20,28 @@ class AutomationTest {
         assertEquals(Automation.Action.EXPORT_LOG, Automation.action(Automation.EXPORT_LOG))
         assertNull(Automation.action("app.fieldwatch.INCLUDE_LOCATION"))
         assertEquals("app.fieldwatch.STOP_SCAN", Automation.STOP_SCAN)
+    }
+
+    @Test
+    fun otherAppsStayOffUntilTheSwitchIsOn() {
+        assertFalse(AppSettings().automationAllowed)
+        val actions = listOf(
+            Automation.CLOSE,
+            Automation.START_SCAN,
+            Automation.STOP_SCAN,
+            Automation.SCAN_STATUS,
+            Automation.START_SIT,
+            Automation.STOP_SIT,
+            Automation.EXPORT_SIT,
+            Automation.EXPORT_LOG,
+        )
+        for (name in actions) {
+            assertEquals(name, Automation.NOT_ALLOWED, Automation.refusal(false, name))
+            assertNull(name, Automation.refusal(true, name))
+        }
+        assertEquals(Automation.UNKNOWN_ACTION, Automation.refusal(false, Automation.OPEN))
+        assertEquals(Automation.UNKNOWN_ACTION, Automation.refusal(true, Automation.OPEN))
+        assertEquals(Automation.UNKNOWN_ACTION, Automation.refusal(true, "app.fieldwatch.NOPE"))
     }
 
     @Test
@@ -99,8 +122,81 @@ class AutomationTest {
         assertTrue(text.contains("ok=true"))
         assertTrue(text.contains("saved=Lot A"))
         assertTrue(text.contains("file=/tmp/sit.csv"))
+        assertTrue(text.contains("watching=none"))
+        assertTrue(text.indexOf("watching=") < text.indexOf("error="))
         assertTrue(text.endsWith("error=\n"))
     }
+
+    @Test
+    fun watchedNamesOrNone() {
+        val fleets = listOf(Fleet("a", "Zebra"), Fleet("b", "alpha"), Fleet("c", "Other"))
+        val watch = listOf(
+            WatchTarget("1", fleetId = "a", label = "Zebra"),
+            WatchTarget("2", fleetId = "b", label = "alpha"),
+            WatchTarget("3", fleetId = "c", label = "Other"),
+            WatchTarget("4", deviceKey = "BLE:AA", label = "Mine"),
+        )
+        assertEquals("none", Automation.watchedOnAir(emptyList(), watch, fleets))
+        val here = listOf(
+            heard("1", setOf("b", "a")),
+            heard("2", setOf("a")),
+            heard("3", setOf("c"), gone = true),
+            heard("4", setOf("missing")),
+        )
+        assertEquals("alpha, Zebra", Automation.watchedOnAir(here, watch, fleets))
+        val named = listOf(WatchTarget("9", deviceKey = "BLE:AA", fleetId = "a", label = "Mine"))
+        assertEquals("none", Automation.watchedOnAir(listOf(heard("5", setOf("a"))), named, fleets))
+    }
+
+    @Test
+    fun sitExportOnCloseUsesTheLastSitFormat() {
+        assertNull(Automation.sitExportOnClose(false, LogExportKind.ATAK.name))
+        assertEquals(LogExportKind.LOG_CSV, Automation.sitExportOnClose(true, null))
+        assertEquals(LogExportKind.LOG_CSV, Automation.sitExportOnClose(true, "nope"))
+        assertEquals(LogExportKind.ATAK, Automation.sitExportOnClose(true, LogExportKind.ATAK.name))
+        assertEquals(LogExportKind.COLLECTION, Automation.sitExportOnClose(true, LogExportKind.COLLECTION.name))
+    }
+
+    @Test
+    fun scanAfterBootNeedsTheSwitchAndPermissions() {
+        assertFalse(Automation.scanAfterBoot(false, true))
+        assertFalse(Automation.scanAfterBoot(true, false))
+        assertTrue(Automation.scanAfterBoot(true, true))
+    }
+
+    @Test
+    fun sitSaveAndBootStayOffUntilChosen() {
+        val stock = AppSettings()
+        assertFalse(stock.exportSitOnEnd)
+        assertFalse(stock.scanOnBoot)
+    }
+
+    private fun heard(key: String, fleetIds: Set<String>, gone: Boolean = false) = Sighting(
+        key = key,
+        kind = RadioKind.BLE,
+        mac = "AA:BB:CC:DD:EE:99",
+        name = "",
+        rssi = -50,
+        rssiMin = -50,
+        rssiMax = -50,
+        channel = 0,
+        frequencyMhz = 0,
+        vendor = null,
+        randomized = false,
+        hiddenSsid = false,
+        serviceUuids = emptyList(),
+        manufacturerId = null,
+        manufacturerDataHex = "",
+        rawHex = "",
+        extras = "",
+        firstSeen = 1L,
+        lastSeen = 1L,
+        hitCount = 1,
+        fleetIds = fleetIds,
+        rssiHistory = emptyList(),
+        presence = emptyList(),
+        gone = gone,
+    )
 
     private fun sit(id: String, name: String, start: Long, end: Long?) = SitSummary(
         id = id,

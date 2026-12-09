@@ -73,7 +73,7 @@ object AppUpdateInstall {
         info(pm, packageName, archive = false)
 
     private fun info(pm: PackageManager, name: String, archive: Boolean): PackageInfo? {
-        val flags = PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+        val flags = packageInfoFlags(archive)
         return if (Build.VERSION.SDK_INT >= 33) {
             val wrapped = PackageManager.PackageInfoFlags.of(flags)
             if (archive) pm.getPackageArchiveInfo(name, wrapped) else pm.getPackageInfo(name, wrapped)
@@ -88,15 +88,47 @@ object AppUpdateInstall {
     }
 
     private fun currentCerts(info: PackageInfo): Set<List<Byte>>? {
-        val signing = info.signingInfo ?: return null
+        @Suppress("DEPRECATION")
+        val legacy = info.signatures?.map { it.toByteArray() }
+        return certificateBytes(signingBytes(info.signingInfo), legacy)
+    }
+
+    private fun signingBytes(signing: android.content.pm.SigningInfo?): List<ByteArray>? {
+        if (signing == null) return null
         val raw = if (signing.hasMultipleSigners()) {
             signing.apkContentsSigners
         } else {
-            val history = signing.signingCertificateHistory ?: return null
-            if (history.isEmpty()) return null
-            arrayOf(history.last())
+            val history = signing.signingCertificateHistory
+            if (history.isNullOrEmpty()) null else arrayOf(history.last())
         }
-        if (raw.isEmpty()) return null
-        return raw.map { it.toByteArray().asList() }.toSet()
+        if (raw.isNullOrEmpty()) return null
+        return raw.map { it.toByteArray() }
     }
+}
+
+/**
+ * An archive on Android 10 collects certificates only when [PackageManager.GET_SIGNATURES]
+ * is set. [PackageManager.GET_SIGNING_CERTIFICATES] alone leaves signingInfo empty, so a
+ * good download looks unsigned and Update now refuses it. Android 13 had the same gap.
+ * The copy already installed fills signingInfo without the older flag.
+ */
+@Suppress("DEPRECATION")
+internal fun packageInfoFlags(archive: Boolean): Long {
+    val certificates = PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+    if (!archive) return certificates
+    return certificates or PackageManager.GET_SIGNATURES.toLong()
+}
+
+/**
+ * Prefer the current signing certificates. When that list is empty, use the older
+ * signature list. Android 10 fills only the older list for a file that is not installed.
+ */
+internal fun certificateBytes(
+    signing: List<ByteArray>?,
+    legacy: List<ByteArray>?,
+): Set<List<Byte>>? {
+    val current = signing?.takeIf { it.isNotEmpty() }?.map { it.asList() }?.toSet()
+    if (current != null) return current
+    val older = legacy?.takeIf { it.isNotEmpty() } ?: return null
+    return older.map { it.asList() }.toSet()
 }

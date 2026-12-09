@@ -102,7 +102,7 @@ object Sidewalk {
         )
     }
 
-    fun isAmaUuid(uuid: String): Boolean = "03FE" in uuidAliases(uuid)
+    fun isAmaUuid(uuid: String): Boolean = "FE03" in uuidAliases(uuid)
 
     private fun hexToBytes(hex: String): ByteArray? {
         val h = hex.filter { it.isLetterOrDigit() }

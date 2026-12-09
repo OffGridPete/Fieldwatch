@@ -55,6 +55,8 @@ internal fun PlaceReportPage(
     }
     val streets by vm.placeStreetNames.collectAsStateWithLifecycle()
     val mapKeyRev by vm.mapKeyRevision.collectAsStateWithLifecycle()
+    val offlineRev by vm.offlineRevision.collectAsStateWithLifecycle()
+    val offlineMap = remember(settings.offlineMapId, offlineRev) { vm.offlineDraw() }
     LaunchedEffect(settings.onlineLookup, settings.demoMode) {
         vm.refreshPlaceReportStreets()
     }
@@ -84,7 +86,7 @@ internal fun PlaceReportPage(
         val focus = PlaceReport.newest(rows)
         val pins = PlaceReport.pins(rows)
         val mapKey = remember(settings.mapBasemap, mapKeyRev) { vm.mapKey(settings.mapBasemap) }
-        if (focus != null && pins.isNotEmpty() && settings.onlineLookup && !settings.demoMode) {
+        if (focus != null && pins.isNotEmpty() && !settings.demoMode && settings.onlineLookup) {
             PlaceStopsMap(
                 pins = pins,
                 focusLat = focus.lat,
@@ -92,6 +94,7 @@ internal fun PlaceReportPage(
                 basemap = settings.mapBasemap,
                 mapKey = mapKey,
                 overlays = settings.mapOverlays,
+                offline = offlineMap,
             )
         }
         rows.forEach { row ->

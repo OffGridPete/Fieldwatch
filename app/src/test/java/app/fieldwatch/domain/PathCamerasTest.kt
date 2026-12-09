@@ -1,11 +1,15 @@
 package app.fieldwatch.domain
 
 import app.fieldwatch.ui.component.CAMERA_BUTTON_DP
+import app.fieldwatch.ui.component.CAMERA_CHOICE_GAP_DP
 import app.fieldwatch.ui.component.CAMERA_UNDER_GAP_DP
 import app.fieldwatch.ui.component.COMPASS_PAD_DP
 import app.fieldwatch.ui.component.COMPASS_SIZE_DP
 import app.fieldwatch.ui.component.cameraCardClearDp
+import app.fieldwatch.ui.component.cameraChoiceShiftDp
+import app.fieldwatch.ui.component.LiveMapControl
 import app.fieldwatch.ui.component.cameraUnderCompass
+import app.fieldwatch.ui.component.liveMapControl
 import app.fieldwatch.ui.component.flockWedges
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -313,6 +317,65 @@ class PathCamerasTest {
         assertEquals(pad, plain.top, 0.01f)
         assertEquals(width - pad - plain.size, plain.left, 0.01f)
         assertTrue(cameraCardClearDp(false) < cameraCardClearDp(true))
+    }
+
+    @Test
+    fun noCameraListLeavesOnlyTheAlertSoundButton() {
+        assertEquals(
+            LiveMapControl.SOUND,
+            liveMapControl(camerasReady = false, hasCycle = true, hasAlerts = true, hasSound = true),
+        )
+        assertEquals(
+            LiveMapControl.CHOICES,
+            liveMapControl(camerasReady = true, hasCycle = true, hasAlerts = true, hasSound = true),
+        )
+        assertEquals(
+            LiveMapControl.MARKS,
+            liveMapControl(camerasReady = true, hasCycle = true, hasAlerts = false, hasSound = false),
+        )
+        assertEquals(
+            LiveMapControl.NONE,
+            liveMapControl(camerasReady = false, hasCycle = true, hasAlerts = false, hasSound = false),
+        )
+    }
+
+    @Test
+    fun theLiveChoicesSlideLeftFromTheOpener() {
+        val step = CAMERA_BUTTON_DP + CAMERA_CHOICE_GAP_DP
+        assertEquals(0f, cameraChoiceShiftDp(0, 0f), 0.01f)
+        assertEquals(0f, cameraChoiceShiftDp(1, 0f), 0.01f)
+        assertEquals(0f, cameraChoiceShiftDp(2, 0f), 0.01f)
+        assertEquals(step, cameraChoiceShiftDp(0, 1f), 0.01f)
+        assertEquals(step * 2f, cameraChoiceShiftDp(1, 1f), 0.01f)
+        assertEquals(step * 3f, cameraChoiceShiftDp(2, 1f), 0.01f)
+        assertEquals(step / 2f, cameraChoiceShiftDp(0, 0.5f), 0.01f)
+        assertTrue(cameraChoiceShiftDp(2, 1f) > cameraChoiceShiftDp(1, 1f))
+    }
+
+    @Test
+    fun oneCameraVoiceTurnsTheAlertGlyphOnAndATapClearsEveryVoice() {
+        val quiet = AppSettings()
+        assertFalse(quiet.knownCameraAlertsOn())
+        assertFalse(knownCameraAlertsOnScreen(pending = null, saved = false))
+        val gun = quiet.copy(gunshotAlert = true)
+        assertTrue(gun.knownCameraAlertsOn())
+        val cleared = gun.knownCameraAlertsSet(false)
+        assertFalse(cleared.knownCameraAlertsOn())
+        assertFalse(cleared.flockAlert)
+        assertFalse(cleared.speedAlert)
+        assertFalse(cleared.redAlert)
+        assertFalse(cleared.gunshotAlert)
+        assertFalse(cleared.cameraAlert)
+        val all = quiet.knownCameraAlertsSet(true)
+        assertTrue(all.flockAlert && all.speedAlert && all.redAlert && all.gunshotAlert && all.cameraAlert)
+        assertTrue(knownCameraAlertsOnScreen(pending = true, saved = false))
+        assertFalse(knownCameraAlertsOnScreen(pending = false, saved = true))
+        assertTrue(knownCameraAlertsOnScreen(pending = true, saved = true))
+        assertFalse(AppSettings().alertSoundMuted)
+        assertFalse(alertSoundMutedOnScreen(pending = null, saved = false))
+        assertTrue(alertSoundMutedOnScreen(pending = true, saved = false))
+        assertFalse(alertSoundMutedOnScreen(pending = false, saved = true))
+        assertFalse(alertSoundMutedOnScreen(pending = false, saved = false))
     }
 
     @Test

@@ -112,7 +112,8 @@ fun AircraftRecordScreen(
     LaunchedEffect(record, settings.onlineLookup, settings.demoMode) {
         if (!settings.demoMode) vm.refreshAircraftStreets()
     }
-    LaunchedEffect(record, settings.onlineLookup, settings.mapBasemap, settings.mapOverlays) {
+    val offlineRev by vm.offlineRevision.collectAsStateWithLifecycle()
+    LaunchedEffect(record, settings.onlineLookup, settings.offlineMapId, offlineRev, settings.mapBasemap, settings.mapOverlays) {
         val shown = record ?: return@LaunchedEffect
         vm.refreshAircraftPath(shown)
     }
@@ -208,6 +209,7 @@ fun AircraftRecordScreen(
                     picture.model,
                     tiles = shot?.tiles.orEmpty(),
                     zoomIn = shot?.zoomIn == true,
+                    uncovered = shot?.uncovered == true,
                     pictureHeight = 320.dp,
                 )
             }

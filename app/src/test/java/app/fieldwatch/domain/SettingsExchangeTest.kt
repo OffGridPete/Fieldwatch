@@ -74,6 +74,120 @@ class SettingsExchangeTest {
     }
 
     @Test
+    fun importKeepsThisPhonesAutomationSwitch() {
+        val off = localConfig(settings = AppSettings(automationAllowed = false))
+        val packOn = SettingsExchange.pack(
+            settings = AppSettings(automationAllowed = true),
+            filter = FilterState(),
+            presets = stockPresets,
+            watchlist = emptyList(),
+            hiddenPresetIds = emptySet(),
+            appVersion = "1.2.5",
+            exportedAt = "2026-12-07T00:00:00Z",
+        )
+        assertFalse(SettingsExchange.apply(off, packOn).first.settings.automationAllowed)
+        val on = localConfig(settings = AppSettings(automationAllowed = true))
+        val packOff = SettingsExchange.pack(
+            settings = AppSettings(automationAllowed = false),
+            filter = FilterState(),
+            presets = stockPresets,
+            watchlist = emptyList(),
+            hiddenPresetIds = emptySet(),
+            appVersion = "1.2.5",
+            exportedAt = "2026-12-07T00:00:00Z",
+        )
+        assertTrue(SettingsExchange.apply(on, packOff).first.settings.automationAllowed)
+    }
+
+    @Test
+    fun savedSettingsWithoutTheSwitchStayOff() {
+        val settings = SettingsExchange.json.decodeFromString(AppSettings.serializer(), "{}")
+        assertFalse(settings.automationAllowed)
+        assertFalse(settings.exportSitOnEnd)
+        assertFalse(settings.scanOnBoot)
+        assertFalse(settings.alertSoundMuted)
+        assertFalse(settings.alertFeed)
+        assertEquals("", settings.alertFeedPackage)
+        assertEquals("", settings.alertFeedToken)
+        assertTrue(settings.alertFeedWatched)
+        assertFalse(settings.alertFeedQuiet)
+        assertFalse(settings.alertFeedTracker)
+        assertFalse(settings.alertFeedDrone)
+        assertFalse(settings.alertFeedSwarm)
+        assertFalse(settings.alertFeedEmergency)
+        assertFalse(settings.alertFeedGnss)
+        assertFalse(settings.alertFeedCell)
+        assertFalse(settings.alertFeedTrusted)
+        assertFalse(settings.alertFeedCamera)
+        assertTrue(settings.alertFeedRssi)
+        assertFalse(settings.alertFeedAddress)
+        assertFalse(settings.alertFeedPosition)
+    }
+
+    @Test
+    fun importKeepsThisPhonesAlertFeedAim() {
+        val local = localConfig(
+            settings = AppSettings(
+                alertFeed = false,
+                alertFeedPackage = "net.dinglisch.android.taskerm",
+                alertFeedToken = "K7M2N4P8",
+                alertFeedAddress = false,
+                alertFeedPosition = false,
+                alertFeedWatched = true,
+                alertFeedQuiet = false,
+                alertFeedRssi = true,
+            ),
+        )
+        val pack = SettingsExchange.pack(
+            settings = AppSettings(
+                alertFeed = true,
+                alertFeedPackage = "com.arlosoft.macrodroid",
+                alertFeedToken = "ZZZZZZZZ",
+                alertFeedAddress = true,
+                alertFeedPosition = true,
+                alertFeedWatched = false,
+                alertFeedQuiet = true,
+                alertFeedRssi = false,
+            ),
+            filter = FilterState(),
+            presets = stockPresets,
+            watchlist = emptyList(),
+            hiddenPresetIds = emptySet(),
+            appVersion = "1.2.5",
+            exportedAt = "2026-12-07T00:00:00Z",
+        )
+        val next = SettingsExchange.apply(local, pack).first.settings
+        assertFalse(next.alertFeed)
+        assertEquals("net.dinglisch.android.taskerm", next.alertFeedPackage)
+        assertEquals("K7M2N4P8", next.alertFeedToken)
+        assertFalse(next.alertFeedAddress)
+        assertFalse(next.alertFeedPosition)
+        assertFalse(next.alertFeedWatched)
+        assertTrue(next.alertFeedQuiet)
+        assertFalse(next.alertFeedRssi)
+    }
+
+    @Test
+    fun importCanTurnOnSitSaveAndBootScan() {
+        val local = localConfig(
+            settings = AppSettings(automationAllowed = true, exportSitOnEnd = false, scanOnBoot = false),
+        )
+        val pack = SettingsExchange.pack(
+            settings = AppSettings(automationAllowed = false, exportSitOnEnd = true, scanOnBoot = true),
+            filter = FilterState(),
+            presets = stockPresets,
+            watchlist = emptyList(),
+            hiddenPresetIds = emptySet(),
+            appVersion = "1.2.5",
+            exportedAt = "2026-12-07T00:00:00Z",
+        )
+        val next = SettingsExchange.apply(local, pack).first.settings
+        assertTrue(next.automationAllowed)
+        assertTrue(next.exportSitOnEnd)
+        assertTrue(next.scanOnBoot)
+    }
+
+    @Test
     fun factorySettingsVoiceAndJump() {
         val stock = AppSettings()
         assertTrue(stock.alertVoice)
@@ -85,6 +199,7 @@ class SettingsExchangeTest {
         assertTrue(stock.darkTheme)
         assertTrue(stock.keepScreenOn)
         assertTrue(stock.alertBeep)
+        assertFalse(stock.alertSoundMuted)
         assertEquals(ViewMode.BY_CLASS, stock.viewMode)
         assertTrue(stock.showRssiBar)
         assertFalse(stock.showLivePath)
@@ -374,6 +489,57 @@ class SettingsExchangeTest {
             """{"gnssSensitivity":"MORE"}""",
         )
         assertEquals(GnssSensitivity.HIGH, fromMore.gnssSensitivity)
+        val trackerMissing = SettingsExchange.json.decodeFromString(
+            AppSettings.serializer(),
+            """{"keepScreenOn":true}""",
+        )
+        assertEquals(TrackerSensitivity.STANDARD, trackerMissing.trackerSensitivity)
+        assertTrue(trackerMissing.keepScreenOn)
+        val trackerBad = SettingsExchange.json.decodeFromString(
+            AppSettings.serializer(),
+            """{"trackerSensitivity":"MEDIUM","keepScreenOn":true}""",
+        )
+        assertEquals(TrackerSensitivity.STANDARD, trackerBad.trackerSensitivity)
+        assertTrue(trackerBad.keepScreenOn)
+        val trackerNope = SettingsExchange.json.decodeFromString(
+            AppSettings.serializer(),
+            """{"trackerSensitivity":"nope","trackerFollow":true}""",
+        )
+        assertEquals(TrackerSensitivity.STANDARD, trackerNope.trackerSensitivity)
+        assertTrue(trackerNope.trackerFollow)
+        val trackerNull = SettingsExchange.json.decodeFromString(
+            AppSettings.serializer(),
+            """{"trackerSensitivity":null,"trackerPlaces":true}""",
+        )
+        assertEquals(TrackerSensitivity.STANDARD, trackerNull.trackerSensitivity)
+        assertTrue(trackerNull.trackerPlaces)
+        val trackerLow = SettingsExchange.json.decodeFromString(
+            AppSettings.serializer(),
+            """{"trackerSensitivity":"low"}""",
+        )
+        assertEquals(TrackerSensitivity.LOW, trackerLow.trackerSensitivity)
+        val trackerHigh = SettingsExchange.json.decodeFromString(
+            AppSettings.serializer(),
+            """{"trackerSensitivity":"HIGH"}""",
+        )
+        assertEquals(TrackerSensitivity.HIGH, trackerHigh.trackerSensitivity)
+        val tunedTracker = AppSettings(trackerSensitivity = TrackerSensitivity.HIGH, trackerFollow = true)
+        val trackerEncoded = SettingsExchange.encode(
+            SettingsExchange.pack(
+                settings = tunedTracker,
+                filter = FilterState(),
+                presets = emptyList(),
+                watchlist = emptyList(),
+                hiddenPresetIds = emptySet(),
+                appVersion = "1.2.5",
+                exportedAt = "2026-12-07T00:00:00Z",
+            ),
+        )
+        assertTrue(trackerEncoded.contains("\"trackerSensitivity\": \"HIGH\""))
+        val trackerBack = SettingsExchange.parse(trackerEncoded)
+        val (applied, _) = SettingsExchange.apply(localConfig(), trackerBack)
+        assertEquals(TrackerSensitivity.HIGH, applied.settings.trackerSensitivity)
+        assertTrue(applied.settings.trackerFollow)
         val missing = SettingsExchange.json.decodeFromString(
             AppSettings.serializer(),
             """{"keepScreenOn":true}""",
@@ -394,6 +560,7 @@ class SettingsExchangeTest {
         assertFalse(missing.gnssShade)
         assertFalse(missing.gnssRawLog)
         assertFalse(missing.trustedWatch)
+        assertEquals(TrackerSensitivity.STANDARD, missing.trackerSensitivity)
         assertFalse(missing.trackerFollow)
         assertFalse(missing.trackerPassBy)
         assertFalse(missing.trackerPassTrace)

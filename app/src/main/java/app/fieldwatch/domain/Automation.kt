@@ -27,9 +27,11 @@ object Automation {
     const val NONE_OPEN = "No sit is open."
     const val NONE_SAVED = "No saved sit."
     const val UNKNOWN_ACTION = "Unknown action."
+    const val NOT_ALLOWED = "Other apps are not allowed. Turn on Let other apps control Fieldwatch in Settings."
     const val UNKNOWN_FORMAT = "Unknown format."
     const val SIT_FORMAT = "That format is for a sit."
     const val NO_LOG_GPS = "No GPS-tagged radios in the log."
+    const val NONE_OTHER = "No other radios in this file."
     const val SCREEN_STAYED = "The screen stayed open."
 
     enum class Action {
@@ -41,6 +43,16 @@ object Automation {
         STOP_SIT,
         EXPORT_SIT,
         EXPORT_LOG,
+    }
+
+    /**
+     * Error for a service action, or null when it may run.
+     * Open is not a service action.
+     */
+    fun refusal(allowed: Boolean, raw: String?): String? {
+        if (action(raw) == null) return UNKNOWN_ACTION
+        if (!allowed) return NOT_ALLOWED
+        return null
     }
 
     fun action(raw: String?): Action? = when (raw) {
@@ -95,7 +107,42 @@ object Automation {
         append("saved=").append(oneLine(fields.saved)).append('\n')
         append("file=").append(oneLine(fields.file)).append('\n')
         append("format=").append(oneLine(fields.format)).append('\n')
+        append("watching=").append(oneLine(fields.watching)).append('\n')
         append("error=").append(oneLine(fields.error)).append('\n')
+    }
+
+    /** Watched signature names on the air, or none. A radio marked gone stays out. A named radio is not a signature. */
+    fun watchedOnAir(devices: List<Sighting>, watchlist: List<WatchTarget>, fleets: List<Fleet>): String {
+        val watched = RadioBookmarks.watchedFleetIds(watchlist)
+        val nameOf = fleets.associate { it.id to it.name }
+        val names = devices.asSequence()
+            .filter { !it.gone }
+            .flatMap { it.fleetIds.asSequence() }
+            .filter { it in watched }
+            .mapNotNull { nameOf[it] }
+            .distinct()
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
+            .toList()
+        return if (names.isEmpty()) "none" else names.joinToString(", ")
+    }
+
+    /** Null keeps the sit on disk only. Otherwise the format last used for a sit, CSV when that save is blank. */
+    fun sitExportOnClose(enabled: Boolean, savedKind: String?): LogExportKind? =
+        if (!enabled) null else LogExportKind.fromSaved(savedKind, allowSitOnly = true)
+
+    /** The scan starts after boot only when the switch is on and the radio permissions are already granted. */
+    fun scanAfterBoot(enabled: Boolean, permissionsGranted: Boolean): Boolean =
+        enabled && permissionsGranted
+
+    fun formatName(kind: LogExportKind): String = when (kind) {
+        LogExportKind.LOG_CSV -> "csv"
+        LogExportKind.LOG_JSONL -> "jsonl"
+        LogExportKind.GPX -> "gpx"
+        LogExportKind.KML -> "kml"
+        LogExportKind.GEOJSON -> "geojson"
+        LogExportKind.WIGLE -> "wigle"
+        LogExportKind.ATAK -> "atak"
+        LogExportKind.COLLECTION -> "collection"
     }
 
     private fun oneLine(raw: String): String = raw.replace('\n', ' ').replace('\r', ' ')
@@ -108,6 +155,13 @@ object Automation {
         val saved: String = "",
         val file: String = "",
         val format: String = "",
+        val watching: String = "none",
         val error: String = "",
+    )
+
+    data class ClosedSit(
+        val ended: Boolean,
+        val file: String = "",
+        val format: String = "",
     )
 }

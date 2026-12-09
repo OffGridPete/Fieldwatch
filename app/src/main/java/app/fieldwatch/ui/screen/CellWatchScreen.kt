@@ -151,6 +151,9 @@ fun CellWatchPage(
     LaunchedEffect(settings.onlineLookup, settings.demoMode, unnamed) {
         if (settings.onlineLookup && !settings.demoMode && unnamed > 0) vm.refreshCellPlaceNames()
     }
+    val offlineRev by vm.offlineRevision.collectAsStateWithLifecycle()
+    val offlineMap = remember(settings.offlineMapId, offlineRev) { vm.offlineDraw() }
+    val showPlacesMap = !settings.demoMode && settings.onlineLookup
     if (browse && open == null) {
         CellPlaceIndex(
             roll = roll,
@@ -161,10 +164,11 @@ fun CellWatchPage(
             now = now,
             onlineNames = settings.onlineLookup,
             privacy = settings.demoMode,
-            showMap = settings.onlineLookup && !settings.demoMode,
+            showMap = showPlacesMap,
             basemap = settings.mapBasemap,
             mapKey = vm.mapKey(settings.mapBasemap),
             overlays = settings.mapOverlays,
+            offline = offlineMap,
             listState = listState,
             onOpen = { detail = it },
             onPin = ::openFromPin,
@@ -190,10 +194,11 @@ fun CellWatchPage(
                     now = now,
                     onlineNames = settings.onlineLookup,
                     privacy = settings.demoMode,
-                    showMap = settings.onlineLookup && !settings.demoMode,
+                    showMap = showPlacesMap,
                     basemap = settings.mapBasemap,
                     mapKey = vm.mapKey(settings.mapBasemap),
                     overlays = settings.mapOverlays,
+                    offline = offlineMap,
                     onOpen = { detail = it },
                     onPin = ::openFromPin,
                     onForget = { askForget = it },
@@ -333,6 +338,7 @@ private fun CellPlaces(
     basemap: app.fieldwatch.domain.MapBasemap,
     mapKey: String,
     overlays: Set<app.fieldwatch.domain.MapOverlay>,
+    offline: app.fieldwatch.domain.OfflineMapDraw?,
     onOpen: (String) -> Unit,
     onPin: (String) -> Unit,
     onForget: (String) -> Unit,
@@ -350,6 +356,7 @@ private fun CellPlaces(
                 basemap = basemap,
                 mapKey = mapKey,
                 overlays = overlays,
+                offline = offline,
                 onOpen = onPin,
                 onPlaced = onMapPlaced,
                 onRemoved = onMapRemoved,
@@ -401,6 +408,7 @@ private fun CellPlaceIndex(
     basemap: app.fieldwatch.domain.MapBasemap,
     mapKey: String,
     overlays: Set<app.fieldwatch.domain.MapOverlay>,
+    offline: app.fieldwatch.domain.OfflineMapDraw?,
     listState: LazyListState,
     onOpen: (String) -> Unit,
     onPin: (String) -> Unit,
@@ -423,6 +431,7 @@ private fun CellPlaceIndex(
                     basemap = basemap,
                     mapKey = mapKey,
                     overlays = overlays,
+                    offline = offline,
                     onOpen = onPin,
                 )
             }

@@ -5,6 +5,7 @@ import app.fieldwatch.domain.FlockApproach
 import app.fieldwatch.domain.FlockCamera
 import app.fieldwatch.domain.FlockParseException
 import app.fieldwatch.domain.SensorKind
+import app.fieldwatch.domain.clipFact
 import app.fieldwatch.domain.parseFlock
 import kotlinx.coroutines.CancellationException
 import java.io.BufferedInputStream
@@ -63,12 +64,27 @@ object FlockFiles {
     /**
      * Version 1 is Flock only. Version 2 is every plate reader.
      * Version 3 adds a type byte after the brand.
+     * Version 4 adds the newest edit in the header, and each camera's edit, check, operator, mount, and zone.
      */
-    const val FORMAT: Int = 3
+    const val FORMAT: Int = 4
+    /** The type byte starts at version 3. Later versions still write it. */
+    private const val KIND_VERSION = 3
     private const val VERSION_FLOCK_ONLY: Short = 1
     private val MAGIC = byteArrayOf('F'.code.toByte(), 'W'.code.toByte(), 'F'.code.toByte(), 'C'.code.toByte())
 
-    data class Header(val count: Int, val savedAt: Long, val etag: String, val version: Int = FORMAT)
+    data class Header(
+        val count: Int,
+        val savedAt: Long,
+        val etag: String,
+        val version: Int = FORMAT,
+        val newestEditedSec: Long = 0,
+    )
+
+    /** The saved ETag is reused only for a current file. An older list is fetched again. */
+    internal fun reuseEtag(header: Header?): String? {
+        if (header == null || header.etag.isEmpty() || header.version < FORMAT) return null
+        return header.etag
+    }
 
     data class Saved(val header: Header, val cameras: List<FlockCamera>)
 
@@ -191,10 +207,7 @@ object FlockFiles {
     ): Fetch {
         if (list.url.isBlank()) return Fetch.Failed(Reason.OTHER)
         val header = peek(dir, list)
-        // Version 1 of the plate file saved Flock only. Skip If-None-Match so that list is fetched again.
-        val savedEtag = header?.etag?.takeIf {
-            it.isNotEmpty() && (!list.refillFlockOnly || header.version >= ALL_PLATES)
-        }
+        val savedEtag = reuseEtag(header)
         var conn: HttpURLConnection? = null
         val tmp = File(dir, "${list.fileName}.download")
         return try {
@@ -302,7 +315,14 @@ object FlockFiles {
                 if (etagLen > 512) return null
                 val etagBytes = ByteArray(etagLen)
                 input.readFully(etagBytes)
-                Header(count, savedAt, etagBytes.toString(Charsets.UTF_8), version.toInt())
+                val newest = if (version.toInt() >= FORMAT) input.readLong() else 0L
+                Header(
+                    count,
+                    savedAt,
+                    etagBytes.toString(Charsets.UTF_8),
+                    version.toInt(),
+                    newest.coerceAtLeast(0L),
+                )
             }
         } catch (_: Exception) {
             null
@@ -323,12 +343,13 @@ object FlockFiles {
             if (etagLen > 512) error("bad flock etag")
             val etagBytes = ByteArray(etagLen)
             input.readFully(etagBytes)
+            val versionInt = version.toInt()
+            val newest = if (versionInt >= FORMAT) input.readLong().coerceAtLeast(0L) else 0L
             val cameras = ArrayList<FlockCamera>(count)
             repeat(count) {
                 val key = input.readLong()
                 val lat = input.readInt() / 1_000_000.0
                 val lon = input.readInt() / 1_000_000.0
-                val versionInt = version.toInt()
                 val legacy = versionInt == VERSION_FLOCK_ONLY.toInt()
                 val flock = if (legacy) true else input.readUnsignedByte() == 1
                 val brand = if (legacy) {
@@ -340,7 +361,7 @@ object FlockFiles {
                     if (len > 0) input.readFully(bytes)
                     bytes.toString(Charsets.UTF_8)
                 }
-                val kind = if (versionInt >= FORMAT) {
+                val kind = if (versionInt >= KIND_VERSION) {
                     val raw = input.readUnsignedByte()
                     if (raw >= SensorKind.entries.size) error("bad sensor kind")
                     SensorKind.entries[raw]
@@ -354,9 +375,45 @@ object FlockFiles {
                     if (deg > 359) error("bad flock degree")
                     deg
                 }
-                cameras.add(FlockCamera(key, lat, lon, facings, brand, flock, kind).forStore())
+                val editedSec: Long
+                val checkedDay: Int
+                val operatorName: String
+                val mount: String
+                val zone: String
+                if (versionInt >= FORMAT) {
+                    editedSec = input.readLong().coerceAtLeast(0L)
+                    checkedDay = input.readInt().coerceAtLeast(0)
+                    operatorName = readFact(input)
+                    mount = readFact(input)
+                    zone = readFact(input)
+                } else {
+                    editedSec = 0L
+                    checkedDay = 0
+                    operatorName = ""
+                    mount = ""
+                    zone = ""
+                }
+                cameras.add(
+                    FlockCamera(
+                        key,
+                        lat,
+                        lon,
+                        facings,
+                        brand,
+                        flock,
+                        kind,
+                        editedSec,
+                        checkedDay,
+                        operatorName,
+                        mount,
+                        zone,
+                    ).forStore(),
+                )
             }
-            return Saved(Header(count, savedAt, etagBytes.toString(Charsets.UTF_8), version.toInt()), cameras)
+            return Saved(
+                Header(count, savedAt, etagBytes.toString(Charsets.UTF_8), versionInt, newest),
+                cameras,
+            )
         }
     }
 
@@ -365,6 +422,8 @@ object FlockFiles {
     private fun write(file: File, cameras: List<FlockCamera>, etag: String, savedAt: Long) {
         val sorted = cameras.map { it.forStore() }.sortedWith(compareBy({ it.lat }, { it.lon }, { it.key }))
         val etagBytes = etag.encodeToByteArray().let { if (it.size > 512) it.copyOf(512) else it }
+        var newest = 0L
+        for (cam in sorted) if (cam.editedSec > newest) newest = cam.editedSec
         DataOutputStream(BufferedOutputStream(FileOutputStream(file))).use { out ->
             out.write(MAGIC)
             out.writeShort(FORMAT)
@@ -372,6 +431,7 @@ object FlockFiles {
             out.writeLong(savedAt)
             out.writeShort(etagBytes.size)
             out.write(etagBytes)
+            out.writeLong(newest)
             for (cam in sorted) {
                 out.writeLong(cam.key)
                 out.writeInt(micro(cam.lat))
@@ -384,8 +444,29 @@ object FlockFiles {
                 out.writeByte(cam.kind.ordinal)
                 out.writeByte(faces.size)
                 for (deg in faces) out.writeShort(deg.coerceIn(0, 359))
+                out.writeLong(cam.editedSec.coerceAtLeast(0L))
+                out.writeInt(cam.checkedDay.coerceAtLeast(0))
+                writeFact(out, cam.operatorName)
+                writeFact(out, cam.mount)
+                writeFact(out, cam.zone)
             }
         }
+    }
+
+    private fun readFact(input: DataInputStream): String {
+        val len = input.readUnsignedByte()
+        if (len > 60) error("bad flock fact")
+        if (len == 0) return ""
+        val bytes = ByteArray(len)
+        input.readFully(bytes)
+        return bytes.toString(Charsets.UTF_8)
+    }
+
+    private fun writeFact(out: DataOutputStream, raw: String) {
+        val bytes = clipFact(raw).encodeToByteArray()
+        val n = bytes.size.coerceAtMost(60)
+        out.writeByte(n)
+        if (n > 0) out.write(bytes, 0, n)
     }
 
     private fun micro(deg: Double): Int = kotlin.math.round(deg * 1_000_000.0).toInt()

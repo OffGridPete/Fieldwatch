@@ -2,9 +2,11 @@ package app.fieldwatch.domain
 
 /** Popup and notification lines. The title is the warning. The radio sits under Details. */
 object TrackerCopy {
-    fun title(kind: TrackerWatch.Kind): String = when (kind) {
+    fun title(notice: TrackerWatch.Notice): String = when (notice.kind) {
         TrackerWatch.Kind.FOLLOW -> LanguageText.text("tracker.follow")
-        TrackerWatch.Kind.PLACES -> LanguageText.text("tracker.places")
+        TrackerWatch.Kind.PLACES -> LanguageText.text(
+            if (notice.sensitivity == TrackerSensitivity.LOW) "tracker.places.three" else "tracker.places",
+        )
     }
 
     fun prose(notice: TrackerWatch.Notice, streets: List<String>): String {

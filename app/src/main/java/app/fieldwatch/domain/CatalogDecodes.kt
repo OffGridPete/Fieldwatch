@@ -9,6 +9,54 @@ package app.fieldwatch.domain
  * are intentionally omitted. Older Fitbit ads still do not carry steps.
  */
 internal object CatalogDecodes {
+    /** SwitchBot device type, service-data byte 0 with bit 7 cleared. OpenWonderLabs device-type table. */
+    private val SWITCHBOT_TYPES = mapOf(
+        "72" to "Bot",
+        "84" to "Meter", "116" to "Meter",
+        "105" to "Meter Plus", "73" to "Meter Plus",
+        "52" to "Meter Pro", "20" to "Meter Pro",
+        "53" to "Meter Pro CO2", "21" to "Meter Pro CO2",
+        "119" to "Indoor/Outdoor Thermo-Hygrometer", "87" to "Indoor/Outdoor Thermo-Hygrometer",
+        "101" to "Humidifier", "69" to "Humidifier",
+        "99" to "Curtain", "67" to "Curtain",
+        "123" to "Curtain 3", "91" to "Curtain 3",
+        "115" to "Motion Sensor", "83" to "Motion Sensor",
+        "100" to "Contact Sensor", "68" to "Contact Sensor",
+        "117" to "Color Bulb", "85" to "Color Bulb",
+        "114" to "LED Strip Light", "82" to "LED Strip Light",
+        "113" to "Ceiling Light", "81" to "Ceiling Light",
+        "110" to "Ceiling Light Pro", "78" to "Ceiling Light Pro",
+        "111" to "Smart Lock", "79" to "Smart Lock",
+        "103" to "Plug Mini (US)", "71" to "Plug Mini (US)",
+        "106" to "Plug Mini (JP)", "74" to "Plug Mini (JP)",
+        "118" to "Hub 2", "86" to "Hub 2",
+        "35" to "Evaporative Humidifier", "3" to "Evaporative Humidifier",
+        "36" to "Smart Lock Pro", "4" to "Smart Lock Pro",
+        "120" to "Blind Tilt", "88" to "Blind Tilt",
+        "38" to "Water Leak Detector", "6" to "Water Leak Detector",
+        "121" to "Keypad", "89" to "Keypad",
+        "60" to "Relay Switch 1PM", "28" to "Relay Switch 1PM",
+        "59" to "Relay Switch 1", "27" to "Relay Switch 1",
+        "98" to "Remote", "66" to "Remote",
+        "7" to "Universal Remote", "39" to "Universal Remote",
+        "44" to "Roller Shade", "12" to "Roller Shade",
+        "37" to "HubMini Matter", "5" to "HubMini Matter",
+        "126" to "Circulator Fan", "94" to "Circulator Fan",
+        "46" to "Robot Vacuum K20+ Pro", "15" to "Robot Vacuum K20+ Pro",
+        "122" to "Floor Cleaning Robot S10", "90" to "Floor Cleaning Robot S10",
+        "51" to "Robot Vacuum K10+ Pro Combo", "19" to "Robot Vacuum K10+ Pro Combo",
+        "125" to "Mini Robot Vacuum K10+", "93" to "Mini Robot Vacuum K10+",
+        "40" to "Mini Robot Vacuum K10+ Pro", "8" to "Mini Robot Vacuum K10+ Pro",
+        "42" to "Air Purifier (US)", "10" to "Air Purifier (US)",
+        "43" to "Air Purifier (JP)", "11" to "Air Purifier (JP)",
+        "55" to "Air Purifier Table (US)", "23" to "Air Purifier Table (US)",
+        "56" to "Air Purifier Table (JP)", "24" to "Air Purifier Table (JP)",
+        "45" to "Smart Lock Lite", "13" to "Smart Lock Lite",
+        "62" to "Garage Door Opener", "30" to "Garage Door Opener",
+        "61" to "Relay Switch 2PM", "29" to "Relay Switch 2PM",
+        "63" to "Plug Mini (EU)", "31" to "Plug Mini (EU)",
+    )
+
     private val GOPRO_MODELS = mapOf(
         "55" to "HERO9 Black",
         "57" to "HERO10 Black",
@@ -155,10 +203,10 @@ internal object CatalogDecodes {
         ),
     )
 
-    /** Open GoPro BLE advertisement, company 0xF202 (not a SIG member ID). */
+    /** Open GoPro BLE advertisement. Company id 0x02F2 is GoPro, Inc. On-air bytes are F2 02. */
     val gopro: FleetDecode = FleetDecode(
         source = DecodeSource.MANUFACTURER_DATA,
-        companyId = 0xF202,
+        companyId = 0x02F2,
         fields = listOf(
             u8("schema", "Schema", 0),
             bits("awake", "Processor", 1, bitOffset = 0, bitWidth = 1, enumLabels = onOff("asleep", "awake")),
@@ -268,6 +316,305 @@ internal object CatalogDecodes {
         ),
     )
 
+    /**
+     * Huami activity heart rate. Byte 0 is 02 on a Mi Band frame.
+     * Byte 3 is bpm, or FF when the broadcast is off. The address in the payload
+     * repeats the radio's own MAC, so it is not a field.
+     */
+    val huami: FleetDecode = FleetDecode(
+        source = DecodeSource.MANUFACTURER_DATA,
+        companyId = 0x0157,
+        fields = listOf(
+            u8(
+                "activity_hr",
+                "Activity heart rate",
+                3,
+                unit = "bpm",
+                gate = eq(0, "02").copy(and = neq(3, "FF")),
+            ),
+        ),
+    )
+
+    /**
+     * SwitchBot scan-response service FD3D, byte 0 bits 6–0.
+     * Values are the vendor device-type byte with bit 7 cleared.
+     * A newer product leaves those bits at 0 and puts a product id at the end.
+     * That id is not a field.
+     */
+    val switchbot: FleetDecode = FleetDecode(
+        source = DecodeSource.SERVICE_DATA,
+        serviceUuid = "FD3D",
+        fields = listOf(
+            bits(
+                "device",
+                "Device",
+                0,
+                bitOffset = 0,
+                bitWidth = 7,
+                enumLabels = SWITCHBOT_TYPES,
+                gate = neq(0, "00", neq(0, "80")),
+            ),
+        ),
+    )
+
+    /**
+     * Aranet4 manufacturer data after company id 0x0702, 22 bytes.
+     * Readings are present when Smart Home integration is on.
+     * A shorter frame, including the other Aranet layouts, shows nothing.
+     */
+    val aranet: FleetDecode = FleetDecode(
+        source = DecodeSource.MANUFACTURER_DATA,
+        companyId = 0x0702,
+        fields = listOf(
+            u16le("co2", "CO2", 8, unit = "ppm", gate = lenEq(22)),
+            u16le("temperature", "Temperature", 10, scale = 0.05, unit = "°C", gate = lenEq(22)),
+            u16le("pressure", "Pressure", 12, scale = 0.1, unit = "hPa", gate = lenEq(22)),
+            u8("humidity", "Humidity", 14, unit = "%", gate = lenEq(22)),
+            u8("battery", "Battery", 15, unit = "%", gate = lenEq(22)),
+        ),
+    )
+
+    /** Airthings manufacturer data after company id 0x0334. The advertisement is the serial. */
+    val airthings: FleetDecode = FleetDecode(
+        source = DecodeSource.MANUFACTURER_DATA,
+        companyId = 0x0334,
+        fields = listOf(
+            u32le("serial", "Serial", 0),
+        ),
+    )
+
+    /**
+     * ELA manufacturer data after company id 0x0757.
+     * Byte 0 is the frame type. Only the temperature frame and the temperature-plus-humidity
+     * frame are labeled. Any other type stays a number.
+     */
+    val ela: FleetDecode = FleetDecode(
+        source = DecodeSource.MANUFACTURER_DATA,
+        companyId = 0x0757,
+        fields = listOf(
+            u8(
+                "frame",
+                "Frame",
+                0,
+                enumLabels = mapOf(
+                    "0x12" to "Temperature",
+                    "0x21" to "Temperature + humidity",
+                ),
+            ),
+            i16le(
+                "temperature",
+                "Temperature",
+                1,
+                scale = 0.01,
+                unit = "°C",
+                gate = eq(0, "12"),
+            ),
+            u8("humidity", "Humidity", 1, unit = "%", gate = eq(0, "21")),
+            i16le(
+                "temperature_rh",
+                "Temperature",
+                3,
+                scale = 0.01,
+                unit = "°C",
+                gate = eq(0, "21").copy(and = eq(2, "12")),
+            ),
+        ),
+    )
+
+    /**
+     * MikroTik TG-BT5 tag, manufacturer data after company id 0x094F.
+     * The indoor tag sends the no-sensor temperature, so temperature is not a field.
+     * Encryption hides the flags and the battery.
+     */
+    val mikrotikTag: FleetDecode = FleetDecode(
+        source = DecodeSource.MANUFACTURER_DATA,
+        companyId = 0x094F,
+        fields = listOf(
+            bits(
+                "encrypted",
+                "Payload",
+                1,
+                bitOffset = 0,
+                bitWidth = 1,
+                enumLabels = mapOf("0" to "Clear", "1" to "Encrypted"),
+                gate = lenEq(18),
+            ),
+            bits(
+                "reed",
+                "Reed switch",
+                16,
+                bitOffset = 0,
+                bitWidth = 1,
+                enumLabels = mapOf("0" to "Open", "1" to "Closed"),
+                gate = lenEq(18, nmask(1, "01")),
+            ),
+            bits(
+                "tilt",
+                "Tilt",
+                16,
+                bitOffset = 1,
+                bitWidth = 1,
+                enumLabels = onOff("no", "yes"),
+                gate = lenEq(18, nmask(1, "01")),
+            ),
+            bits(
+                "fall",
+                "Free fall",
+                16,
+                bitOffset = 2,
+                bitWidth = 1,
+                enumLabels = onOff("no", "yes"),
+                gate = lenEq(18, nmask(1, "01")),
+            ),
+            u8(
+                "battery",
+                "Battery",
+                17,
+                unit = "%",
+                gate = lenEq(18, nmask(1, "01")),
+            ),
+        ),
+    )
+
+    /**
+     * CHEF iQ manufacturer data after company id 0x05CD.
+     * Battery is only on the older 18-byte temperature packet. Newer firmware moved it.
+     */
+    val chefiq: FleetDecode = FleetDecode(
+        source = DecodeSource.MANUFACTURER_DATA,
+        companyId = 0x05CD,
+        fields = listOf(
+            u8(
+                "battery",
+                "Battery",
+                2,
+                unit = "%",
+                gate = lenEq(18, eq(0, "0140")),
+            ),
+        ),
+    )
+
+    /**
+     * Pebble pairing advertisement, after the company id.
+     * Company id is empty so both Pebble Technology and Core Devices records are tried.
+     * A 13-byte payload is the type plus the serial. A 19-byte payload adds hardware,
+     * color, firmware, and flags. Bonded watches send an empty payload.
+     */
+    val pebble: FleetDecode = FleetDecode(
+        source = DecodeSource.MANUFACTURER_DATA,
+        companyId = null,
+        fields = listOf(
+            utf8("serial", "Serial", 1, length = 12, gate = lenEq(19)),
+            utf8("serial", "Serial", 1, length = 12, gate = lenEq(13)),
+            u8("fw_major", "Firmware major", 15, gate = lenEq(19)),
+            u8("fw_minor", "Firmware minor", 16, gate = lenEq(19)),
+            u8("fw_patch", "Firmware patch", 17, gate = lenEq(19)),
+            bits(
+                "recovery", "Recovery", 18,
+                bitOffset = 0, bitWidth = 1,
+                enumLabels = onOff("no", "yes"),
+                gate = lenEq(19),
+            ),
+            bits(
+                "first_use", "First use", 18,
+                bitOffset = 1, bitWidth = 1,
+                enumLabels = onOff("no", "yes"),
+                gate = lenEq(19),
+            ),
+        ),
+    )
+
+    /**
+     * Hubble service data. The first two bytes are big-endian: top 6 bits are
+     * the protocol version, bottom 10 bits are the sequence. The rotating id stays off.
+     */
+    val hubble: FleetDecode = FleetDecode(
+        source = DecodeSource.SERVICE_DATA,
+        serviceUuid = "FCA6",
+        fields = listOf(
+            bits(
+                "version", "Version", 0,
+                length = 2, bitOffset = 10, bitWidth = 6, endian = DecodeEndian.BE,
+            ),
+            bits(
+                "sequence", "Sequence", 0,
+                length = 2, bitOffset = 0, bitWidth = 10, endian = DecodeEndian.BE,
+            ),
+        ),
+    )
+
+    /**
+     * EcoFlow manufacturer data. Byte 0 is 13 on the serial advertisement.
+     * The next four bytes are the model code. The rest of the serial stays off.
+     */
+    val ecoFlow: FleetDecode = FleetDecode(
+        source = DecodeSource.MANUFACTURER_DATA,
+        companyId = 0xB5B5,
+        fields = listOf(
+            utf8("model", "Model", 1, length = 4, gate = eq(0, "13")),
+        ),
+    )
+
+    /**
+     * Improv service data 4677. The first byte is the setup state.
+     * The match is the 128-bit Improv service, not this short id by itself.
+     */
+    val improv: FleetDecode = FleetDecode(
+        source = DecodeSource.SERVICE_DATA,
+        serviceUuid = "4677",
+        fields = listOf(
+            u8(
+                "state", "Setup", 0,
+                enumLabels = mapOf(
+                    "1" to "Authorization required",
+                    "2" to "Authorized",
+                    "3" to "Provisioning",
+                    "4" to "Provisioned",
+                ),
+            ),
+        ),
+    )
+
+    /**
+     * Android hearing-aid streaming service data.
+     * Byte 0 is protocol version 1. Byte 1 bit 0 is the side and bit 1 is the fit.
+     * The pair id stays off.
+     */
+    val hearingAid: FleetDecode = FleetDecode(
+        source = DecodeSource.SERVICE_DATA,
+        serviceUuid = "FDF0",
+        fields = listOf(
+            bits(
+                "side", "Side", 1, bitOffset = 0, bitWidth = 1,
+                enumLabels = mapOf("0" to "Left", "1" to "Right"),
+                gate = eq(0, "01"),
+            ),
+            bits(
+                "fit", "Fit", 1, bitOffset = 1, bitWidth = 1,
+                enumLabels = mapOf("0" to "Single aid", "1" to "Pair"),
+                gate = eq(0, "01"),
+            ),
+        ),
+    )
+
+    /** Zwift controller manufacturer data. Byte 0 is the controller. The address bytes stay off. */
+    val zwift: FleetDecode = FleetDecode(
+        source = DecodeSource.MANUFACTURER_DATA,
+        companyId = 0x094A,
+        fields = listOf(
+            u8(
+                "device", "Controller", 0,
+                enumLabels = mapOf(
+                    "2" to "Play right",
+                    "3" to "Play left",
+                    "7" to "Ride right",
+                    "8" to "Ride left",
+                    "9" to "Click",
+                ),
+            ),
+        ),
+    )
+
     /** Tile FEED rotating private id (not a serial). */
     val tile: FleetDecode = FleetDecode(
         source = DecodeSource.SERVICE_DATA,
@@ -287,14 +634,14 @@ internal object CatalogDecodes {
     )
 
     /**
-     * Cheap valve-cap BLE TPMS (TPMS1 / FBB0 / TomTom 0x0001).
-     * 16 bytes after company ID: sensor, id, pressure kPa, temperature °C, battery, alarm.
-     * ra6070/BLE-TPMS and Theengs TPMS. Identity is name / FBB0 / data prefix 80–83,
-     * not a bare Nokia 0x0001 match.
+     * Cheap valve-cap BLE TPMS (TPMS1 / FBB0).
+     * The on-air company id is TomTom's. The two company-id bytes are little-endian, so 00 01 is 0x0100.
+     * 16 bytes after the company id: sensor, id, pressure kPa, temperature °C, battery, alarm.
+     * The manufacturer-data rule requires the wheel byte and EACA. A bare Nokia company id does not match.
      */
     val tpmsAftermarket: FleetDecode = FleetDecode(
         source = DecodeSource.MANUFACTURER_DATA,
-        companyId = 0x0001,
+        companyId = 0x0100,
         fields = listOf(
             u8(
                 "wheel", "Wheel", 0,

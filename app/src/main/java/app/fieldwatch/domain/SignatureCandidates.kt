@@ -702,7 +702,7 @@ object SignatureCandidates {
 
     private val GENERIC_UUID = setOf(
         "FEF3", "FCF1", "FCB2", "FFF0", "FEAA", "FFF2",
-        "FD5A", "FEED", "FEDD", "FD44",
+        "FD5A", "FEED", "FD44",
         "1800", "1801", "180A", "180F", "1812", "181A", "FE2C",
     )
 }

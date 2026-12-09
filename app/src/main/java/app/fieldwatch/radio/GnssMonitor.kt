@@ -21,6 +21,7 @@ import androidx.core.location.GnssStatusCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.os.ExecutorCompat
 import app.fieldwatch.FieldwatchApp
+import app.fieldwatch.domain.AlertFeed
 import app.fieldwatch.domain.BandEpoch
 import app.fieldwatch.domain.BandKey
 import app.fieldwatch.domain.Geo
@@ -564,6 +565,7 @@ class GnssMonitor(private val app: FieldwatchApp) {
         val phrase = if (voiceOn) cue.phrase else null
         val beep = beepOn
         val shade = shadeOn
+        app.offerAlert(AlertFeed.Event(AlertFeed.KIND_GNSS, cue.title, System.currentTimeMillis()))
         main.post {
             app.alerter.gnssAlert(cue.title, cue.text, phrase, beep, shade)
         }

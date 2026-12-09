@@ -351,7 +351,10 @@ enum class SignatureListSort {
 enum class StrengthSort { INSTANT, AVERAGE }
 
 @Serializable
-enum class ListSort { STRENGTH, NEWEST, NEWEST_ALERT, FIRST_SEEN, ARRIVAL, NAME, SIGNATURES }
+enum class ListSort { STRENGTH, NEWEST, NEWEST_ALERT, FIRST_SEEN, ARRIVAL, NAME, SIGNATURES, LONGEST }
+
+/** Time from the first packet to the last. A backwards clock counts as none. */
+fun Sighting.heardForMs(): Long = (lastSeen - firstSeen).coerceAtLeast(0L)
 
 /** What the Live list title or subtitle shows. NONE is subtitle-only. */
 @Serializable
@@ -1513,6 +1516,47 @@ data class AppSettings(
     val loggingEnabled: Boolean = true,
     val logFormat: LogFormat = LogFormat.CSV,
     val logRotateKb: Int = 1024,
+    /** Off until chosen. A settings pack cannot change it. */
+    val automationAllowed: Boolean = false,
+    /** Off until chosen. Writes the closed sit in the last sit format. */
+    val exportSitOnEnd: Boolean = false,
+    /** Off until chosen. Starts the scan after the phone boots. */
+    val scanOnBoot: Boolean = false,
+    /**
+     * Send a local alert to one named app. Off until chosen.
+     * A settings pack cannot turn it on. Privacy mode sends nothing.
+     */
+    val alertFeed: Boolean = false,
+    /** Package name the user typed. A blank or invalid name sends nothing. A settings pack cannot change it. */
+    val alertFeedPackage: String = "",
+    /** This phone's token. A settings pack cannot change it, and an export leaves it blank. */
+    val alertFeedToken: String = "",
+    /** Watched signature or named radio. On, so the first time the feed is turned on this is already checked. */
+    val alertFeedWatched: Boolean = true,
+    /** Named radio goes quiet. Off until chosen. */
+    val alertFeedQuiet: Boolean = false,
+    /** Tracker warning. Off until chosen. */
+    val alertFeedTracker: Boolean = false,
+    /** Drone within range. Off until chosen. */
+    val alertFeedDrone: Boolean = false,
+    /** Drone swarm. Off until chosen. */
+    val alertFeedSwarm: Boolean = false,
+    /** Remote ID emergency. Off until chosen. */
+    val alertFeedEmergency: Boolean = false,
+    /** GNSS warning. Off until chosen. */
+    val alertFeedGnss: Boolean = false,
+    /** Cell connection warning. Off until chosen. */
+    val alertFeedCell: Boolean = false,
+    /** Trusted network warning. Off until chosen. */
+    val alertFeedTrusted: Boolean = false,
+    /** Camera ahead. Off until chosen. */
+    val alertFeedCamera: Boolean = false,
+    /** Include signal strength. On until turned off. A settings pack can change it. */
+    val alertFeedRssi: Boolean = true,
+    /** Include the radio address. Off until chosen. A settings pack cannot turn it on. */
+    val alertFeedAddress: Boolean = false,
+    /** Include this phone's GPS position. Off until chosen. A settings pack cannot turn it on. */
+    val alertFeedPosition: Boolean = false,
     val staleSec: Int = 45,
     val alertsEnabled: Boolean = true,
     val alertBeep: Boolean = true,
@@ -1536,6 +1580,12 @@ data class AppSettings(
      */
     val spokenNames: List<SpokenName> = emptyList(),
     val snapToBeep: Boolean = true,
+    /**
+     * Covers the beep and the voice for a watched radio, including when it goes quiet.
+     * The Beep and Voice switches stay as they are. The flash and the jump still run.
+     * Off until chosen, so the sound plays. A settings pack can change it.
+     */
+    val alertSoundMuted: Boolean = false,
     val alertShade: Boolean = false,
     val tagLocation: Boolean = true,
     /**
@@ -1547,6 +1597,13 @@ data class AppSettings(
     val onlineLookup: Boolean = true,
     /** Which raster [onlineLookup] loads. Missing JSON is OpenStreetMap. Turning maps off keeps this. */
     val mapBasemap: MapBasemap = MapBasemap.OSM,
+    /**
+     * A map file loaded on this phone. Empty uses [mapBasemap].
+     * Export settings keeps the id and the name. The file itself stays on the phone.
+     */
+    val offlineMapId: String = "",
+    /** Label for [offlineMapId]. A missing file still shows this name. */
+    val offlineMapName: String = "",
     /**
      * Shaded relief and hydrography on top of [mapBasemap]. Missing JSON is none.
      * An older file that picked either one as the map moves it here and returns to OpenStreetMap.
@@ -1686,6 +1743,11 @@ data class AppSettings(
      * Phone brightness is unchanged.
      */
     val nightMode: Boolean = false,
+    /**
+     * The red display follows dusk and dawn at this phone's location. Off by default.
+     * [nightMode] stays the saved manual choice.
+     */
+    val nightFollowPhone: Boolean = false,
     /** First-run click-through. Scanning does not start until [disclaimerRev] matches [DISCLAIMER_REV]. */
     val disclaimerAccepted: Boolean = false,
     val disclaimerRev: Int = 0,
@@ -1766,16 +1828,21 @@ data class AppSettings(
     val cellVoice: Boolean = true,
     /** System notification for this feature. Off until chosen. */
     val cellShade: Boolean = false,
+    /**
+     * How soon a tracker warning can appear. Standard is the original warning.
+     * Missing or unknown JSON stays Standard. This does not turn a warning on.
+     */
+    val trackerSensitivity: TrackerSensitivity = TrackerSensitivity.STANDARD,
     /** Popup when a separated tag stays with this phone. Off until chosen. */
     val trackerFollow: Boolean = false,
     /**
      * On a fast drive, the separated warning waits until the tag was heard
-     * for most of the half hour. Off until chosen. A slower drive still needs 3 places.
+     * for most of the chosen time. Off until chosen. A slower drive still needs the places.
      */
     val trackerPassBy: Boolean = false,
     /** One line per separated hear, saved on this phone. Off until chosen. */
     val trackerPassTrace: Boolean = false,
-    /** Popup when a finder reaches two stops. Off until chosen. The place list stays. */
+    /** Popup when a finder reaches the chosen stops. Off until chosen. The place list stays. */
     val trackerPlaces: Boolean = false,
     /** Pip for a tracker warning. Independent of the watchlist beep. */
     val trackerBeep: Boolean = true,
@@ -1827,6 +1894,10 @@ const val DISCLAIMER_REV = 3
 const val LIVE_TOUR_REV = 1
 
 fun AppSettings.disclaimerOk(): Boolean = disclaimerRev >= DISCLAIMER_REV
+
+/** Red display. Dusk until dawn wins while [AppSettings.nightFollowPhone] is on. */
+fun AppSettings.nightAppearance(darkOut: Boolean): Boolean =
+    if (nightFollowPhone) darkOut else nightMode
 
 /**
  * USGS retired Imagery Topo. A saved choice becomes USGS Imagery.
@@ -1937,6 +2008,12 @@ data class PersistedConfig(
      * Not part of a settings pack.
      */
     val sitExportFleet: String = "",
+    /**
+     * Sit export and Log export leave out radios marked Mine.
+     * Missing on an older file stays off, so those exports stay complete.
+     * Not part of a settings pack.
+     */
+    val exportOmitMine: Boolean = false,
 )
 
 data class RssiSample(

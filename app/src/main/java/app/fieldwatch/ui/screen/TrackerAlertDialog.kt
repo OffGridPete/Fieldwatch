@@ -34,7 +34,7 @@ fun TrackerAlertDialog(vm: FieldwatchViewModel) {
     val demo = ui.settings.demoMode
     AlertDialog(
         onDismissRequest = { vm.dismissTracker() },
-        title = { Text(TrackerCopy.title(shown.kind)) },
+        title = { Text(TrackerCopy.title(shown)) },
         text = {
             NoticeBody(
                 TrackerCopy.prose(shown, TrackerCopy.streets(shown, streets, demo)),

@@ -1,6 +1,7 @@
 package app.fieldwatch.ui.screen
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +35,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.fieldwatch.data.PathTiles
@@ -41,10 +44,12 @@ import app.fieldwatch.domain.CellWatch
 import app.fieldwatch.domain.Geo
 import app.fieldwatch.domain.LanguageText
 import app.fieldwatch.domain.MapBasemap
+import app.fieldwatch.domain.OfflineMapDraw
 import app.fieldwatch.domain.MapKeyProblem
 import app.fieldwatch.domain.MapOverlay
 import app.fieldwatch.domain.SitPathPlot
 import app.fieldwatch.ui.component.MapCreditChip
+import app.fieldwatch.ui.component.MapGapNote
 import app.fieldwatch.ui.component.drawMapTiles
 import app.fieldwatch.ui.theme.LocalNightMode
 import app.fieldwatch.ui.theme.PhosphorActive
@@ -75,7 +80,8 @@ private const val DOUBLE_TAP_MS = 280L
  * Saved pictures are drawn from the map cache as soon as they are read.
  * A missing picture is fetched only while this phone is online.
  * No saved picture, and no connection, leaves the map off.
- * The caller leaves it off when maps or privacy mode are off.
+ * A loaded file still draws the pins. A gap in that file says so. A missing file does not.
+ * The caller leaves it off when Online place names and maps is off, and in privacy mode.
  */
 @Composable
 internal fun CellPlaceMap(
@@ -87,6 +93,7 @@ internal fun CellPlaceMap(
     overlays: Set<MapOverlay>,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
+    offline: OfflineMapDraw? = null,
     onPlaced: (LayoutCoordinates) -> Unit = {},
     onRemoved: (() -> Unit)? = null,
 ) {
@@ -115,7 +122,15 @@ internal fun CellPlaceMap(
         ) ?: return@BoxWithConstraints
         val window = layout.tileWindow() ?: return@BoxWithConstraints
         val windowKey = SitPathPlot.tileWindowKey(window)
-        var tiles by remember { mutableStateOf<List<PathTiles.Tile>>(emptyList()) }
+        val file = offline?.takeUnless { it.missing }
+        val source = if (offline == null) {
+            "online"
+        } else {
+            "${offline.id}:${offline.rowsFlipped}:${offline.missing}"
+        }
+        var tiles by remember(source) { mutableStateOf<List<PathTiles.Tile>>(emptyList()) }
+        var zoomIn by remember(source) { mutableStateOf(false) }
+        var uncovered by remember(source) { mutableStateOf(false) }
         val layoutRef = remember { mutableStateOf<SitPathPlot.Layout?>(null) }
         val shownRef = remember { mutableStateOf(shown) }
         val viewportRef = remember { mutableStateOf(viewport) }
@@ -124,7 +139,13 @@ internal fun CellPlaceMap(
         shownRef.value = shown
         viewportRef.value = viewport
         onOpenRef.value = onOpen
-        LaunchedEffect(windowKey, basemap, mapKey, overlays) {
+        LaunchedEffect(windowKey, basemap, mapKey, overlays, source) {
+            if (offline?.missing == true) {
+                tiles = emptyList()
+                zoomIn = false
+                uncovered = false
+                return@LaunchedEffect
+            }
             if (viewport != null) delay(TILE_SETTLE_MS)
             val batch = PathTiles.loadBounds(
                 context,
@@ -132,22 +153,36 @@ internal fun CellPlaceMap(
                 window[1],
                 window[2],
                 window[3],
-                onlineLookup = true,
+                onlineLookup = file == null,
                 basemap = basemap,
-                mapKey = mapKey.ifBlank { null },
-                overlays = overlays,
+                mapKey = if (file == null) mapKey.ifBlank { null } else null,
+                overlays = if (file == null) overlays else emptySet(),
                 onTile = { tile ->
                     withContext(Dispatchers.Main.immediate) {
                         tiles = tiles.filterNot { samePicture(it, tile) } + tile
                     }
                 },
+                margin = file == null,
+                offline = file,
             )
-            tiles = placeMapTiles(batch, tiles)
+            if (file != null) {
+                zoomIn = batch.zoomIn
+                uncovered = batch.uncovered
+                tiles = if (batch.zoomIn || batch.uncovered || batch.unreadable || batch.tiles.isEmpty()) {
+                    emptyList()
+                } else {
+                    batch.tiles
+                }
+            } else {
+                zoomIn = false
+                uncovered = false
+                tiles = placeMapTiles(batch, tiles)
+            }
         }
-        if (tiles.isEmpty()) return@BoxWithConstraints
+        if (offline == null && tiles.isEmpty()) return@BoxWithConstraints
         val uriHandler = LocalUriHandler.current
-        val credit = tiles.first()
-        val caution = credit.basemap.cautionKey?.let { LanguageText.text(it) }
+        val credit = tiles.firstOrNull()
+        val caution = credit?.basemap?.cautionKey?.let { LanguageText.text(it) }
         Box(
             Modifier
                 .fillMaxWidth()
@@ -244,16 +279,42 @@ internal fun CellPlaceMap(
                     drawCircle(if (here) hereInk else Pin, radius, Offset(point.x, point.y))
                 }
             }
-            MapCreditChip(
-                lines = credit.basemap.shownCreditLines(caution, credit.overlays, false),
-                link = credit.basemap.creditUrl,
-                onOpen = { runCatching { uriHandler.openUri(it) } },
-                color = MaterialTheme.colorScheme.onSurface,
-                textStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 11.sp),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp),
-            )
+            if (credit != null) {
+                MapCreditChip(
+                    lines = PathTiles.creditLines(credit, false, caution),
+                    link = PathTiles.creditLink(credit, false),
+                    onOpen = { runCatching { uriHandler.openUri(it) } },
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 11.sp),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp),
+                )
+            }
+            if (file != null && tiles.isEmpty() && zoomIn) {
+                Text(
+                    LanguageText.text("map.zoom.in"),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(16.dp)
+                        .background(
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                            RoundedCornerShape(6.dp),
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            if (file != null && tiles.isEmpty() && uncovered) {
+                MapGapNote(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 22.dp),
+                )
+            }
         }
     }
 }

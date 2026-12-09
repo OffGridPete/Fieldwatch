@@ -1,11 +1,68 @@
 package app.fieldwatch.domain
 
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * How soon a tracker warning can appear. Standard is the original warning.
+ * A missing or unknown saved value stays Standard. The choice does not turn a warning on.
+ */
+@Serializable(with = TrackerSensitivitySerializer::class)
+enum class TrackerSensitivity {
+    LOW, STANDARD, HIGH;
+
+    fun bar(): TrackerWatch.Bar = when (this) {
+        LOW -> TrackerWatch.Bar.LOW
+        STANDARD -> TrackerWatch.Bar.STANDARD
+        HIGH -> TrackerWatch.Bar.HIGH
+    }
+
+    fun labelKey(): String = when (this) {
+        LOW -> "tracker.sensitivity.low"
+        STANDARD -> "tracker.sensitivity.standard"
+        HIGH -> "tracker.sensitivity.high"
+    }
+}
+
+/**
+ * Unknown text, including a blank or a null, becomes Standard.
+ * A bad value must not reject the rest of the settings file.
+ */
+object TrackerSensitivitySerializer : KSerializer<TrackerSensitivity> {
+    override val descriptor = PrimitiveSerialDescriptor("TrackerSensitivity", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: TrackerSensitivity) {
+        encoder.encodeString(value.name)
+    }
+
+    override fun deserialize(decoder: Decoder): TrackerSensitivity {
+        val raw = when (decoder) {
+            is JsonDecoder -> {
+                val element = decoder.decodeJsonElement()
+                val primitive = element as? JsonPrimitive
+                if (primitive == null || !primitive.isString) return TrackerSensitivity.STANDARD
+                primitive.content
+            }
+            else -> decoder.decodeString()
+        }
+        return TrackerSensitivity.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
+            ?: TrackerSensitivity.STANDARD
+    }
+}
+
 /**
  * Two quiet warnings. A separated tag that stays with this phone, and a finder
- * heard at two stops. Neither uses Moving with you. Mine stays out.
+ * heard at enough stops. Neither uses Moving with you. Mine stays out.
  *
  * The separated clock is this phone's GPS, about 100 m from the last place,
  * with no quiet gap. Places uses the stop list that already exists.
+ * [TrackerSensitivity.STANDARD] is the original clock.
  */
 object TrackerWatch {
     const val FOLLOW_MS = 30 * 60_000L
@@ -22,6 +79,31 @@ object TrackerWatch {
     const val RECENT_MS = 15 * 60_000L
     const val RECENT_GAP_MS = 5 * 60_000L
 
+    /**
+     * One sensitivity. The credit floor and the recent window are half the heard-for time.
+     * The hole is one sixth of that heard-for time. Standard matches the constants above.
+     * Apart stays [APART_M]. The repeat wait does not change.
+     */
+    data class Bar(
+        val sensitivity: TrackerSensitivity,
+        val heardMs: Long,
+        val gapMs: Long,
+        val places: Int,
+        val stops: Int,
+    ) {
+        val coverMinMs: Long get() = heardMs / 2
+        val recentMs: Long get() = heardMs / 2
+        val recentGapMs: Long get() = heardMs / 6
+        val heardMinutes: Int get() = (heardMs / 60_000L).toInt()
+        val gapMinutes: Int get() = (gapMs / 60_000L).toInt()
+
+        companion object {
+            val STANDARD = Bar(TrackerSensitivity.STANDARD, FOLLOW_MS, GAP_MS, FOLLOW_PLACES, 2)
+            val LOW = Bar(TrackerSensitivity.LOW, 60 * 60_000L, GAP_MS, 4, 3)
+            val HIGH = Bar(TrackerSensitivity.HIGH, 15 * 60_000L, 10 * 60_000L, 2, 2)
+        }
+    }
+
     enum class Kind { FOLLOW, PLACES }
 
     data class Spot(val lat: Double, val lon: Double)
@@ -37,6 +119,8 @@ object TrackerWatch {
         val places: Int = 0,
         val alsoPlaces: Int = 0,
         val stops: List<Spot> = emptyList(),
+        /** The bar that raised this warning. An older notice is Standard. */
+        val sensitivity: TrackerSensitivity = TrackerSensitivity.STANDARD,
     )
 
     data class Episode(
@@ -62,7 +146,7 @@ object TrackerWatch {
 
     /**
      * Extra gate on the separated popup. Off, or without a High performance scan
-     * and a fresh speed, leaves the usual 30 minutes and 3 places.
+     * and a fresh speed, leaves the chosen heard-for time and places.
      */
     data class PassRule(
         val on: Boolean = false,
@@ -111,9 +195,10 @@ object TrackerWatch {
         now: Long,
         enabled: Boolean,
         pass: PassRule = PassRule(),
+        bar: Bar = Bar.STANDARD,
     ): FollowResult {
         if (!enabled) return FollowResult(emptyList(), emptyList())
-        val open = episodes.filter { now - it.lastHeard <= GAP_MS }.associateBy { it.id }.toMutableMap()
+        val open = episodes.filter { now - it.lastHeard <= bar.gapMs }.associateBy { it.id }.toMutableMap()
         for (hear in hears) {
             if (hear.device.kind != RadioKind.BLE) continue
             if (hear.device.key in mine) {
@@ -167,11 +252,11 @@ object TrackerWatch {
             val spotsOk = if (strict && pass.highway) {
                 true
             } else {
-                episode.spots.size >= FOLLOW_PLACES
+                episode.spots.size >= bar.places
             }
-            val heardOk = !strict || timeCovered(episode, now)
+            val heardOk = !strict || timeCovered(episode, now, bar)
             val due = !episode.seen && !episode.raised &&
-                now - episode.startedAt >= FOLLOW_MS &&
+                now - episode.startedAt >= bar.heardMs &&
                 spotsOk &&
                 heardOk
             if (!due) {
@@ -184,9 +269,10 @@ object TrackerWatch {
                     name = episode.name,
                     mac = episode.mac,
                     rssi = episode.rssi,
-                    minutes = ((now - episode.startedAt) / 60_000L).toInt().coerceAtLeast(30),
+                    minutes = ((now - episode.startedAt) / 60_000L).toInt().coerceAtLeast(bar.heardMinutes),
                     places = episode.spots.size,
                     stops = episode.spots,
+                    sensitivity = bar.sensitivity,
                 )
                 episode.copy(raised = true)
             }
@@ -208,11 +294,18 @@ object TrackerWatch {
     }
 
     /**
-     * [armed] false records every finder already at two stops and raises nothing.
-     * A later crossing, after the count drops below two, can raise again.
+     * [armed] false records every finder already at [stops] and raises nothing.
+     * A later crossing, after the count drops below that, can raise again.
+     * [stops] is only this warning. The Places report stays at [PlaceMemory.MIN_PLACES].
      */
-    fun places(seen: Set<String>, rows: List<PlaceRow>, armed: Boolean): PlaceResult {
-        val qualified = rows.filter { it.id.startsWith("ble:") && it.count >= PlaceMemory.MIN_PLACES }
+    fun places(
+        seen: Set<String>,
+        rows: List<PlaceRow>,
+        armed: Boolean,
+        stops: Int = PlaceMemory.MIN_PLACES,
+        sensitivity: TrackerSensitivity = TrackerSensitivity.STANDARD,
+    ): PlaceResult {
+        val qualified = rows.filter { it.id.startsWith("ble:") && it.count >= stops }
         val ids = qualified.map { it.id }.toSet()
         if (!armed) return PlaceResult(ids, emptyList())
         val fresh = qualified.filter { it.id !in seen }.map { row ->
@@ -225,6 +318,7 @@ object TrackerWatch {
                 rssi = row.rssi,
                 places = row.count,
                 stops = row.stops,
+                sensitivity = sensitivity,
             )
         }
         return PlaceResult(ids, fresh)
@@ -291,8 +385,12 @@ object TrackerWatch {
         return hear.fleetNames.firstOrNull { it.isNotBlank() }.orEmpty()
     }
 
+    /**
+     * Keep the longest recent window, which is Low. Trimming to the bar in use
+     * would drop hears when the choice later moves to Low.
+     */
     private fun noteRun(runs: List<HearRun>, at: Long): List<HearRun> {
-        val cut = at - RECENT_MS
+        val cut = at - Bar.LOW.recentMs
         val kept = runs.filter { it.end >= cut }
         val last = kept.lastOrNull()
         return if (last != null && at >= last.end && at - last.end <= CREDIT_MS) {
@@ -302,27 +400,28 @@ object TrackerWatch {
         }
     }
 
-    /** Half the episode, and at least [COVER_MIN_MS], with no long hole near the end. */
-    private fun timeCovered(episode: Episode, now: Long): Boolean {
+    /** Half the episode, and at least the bar's credit floor, with no long hole near the end. */
+    private fun timeCovered(episode: Episode, now: Long, bar: Bar): Boolean {
         val span = episode.lastHeard - episode.startedAt
-        if (span <= 0L || episode.coveredMs < COVER_MIN_MS) return false
+        if (span <= 0L || episode.coveredMs < bar.coverMinMs) return false
         if (episode.coveredMs * 2 < span) return false
-        return recentGapOk(episode.runs, now, episode.startedAt)
+        return recentGapOk(episode.runs, now, episode.startedAt, bar)
     }
 
-    private fun recentGapOk(runs: List<HearRun>, now: Long, startedAt: Long): Boolean {
-        val windowStart = maxOf(startedAt, now - RECENT_MS)
+    /** A hole equal to the limit still passes. */
+    private fun recentGapOk(runs: List<HearRun>, now: Long, startedAt: Long, bar: Bar): Boolean {
+        val windowStart = maxOf(startedAt, now - bar.recentMs)
         val ordered = runs
             .filter { it.end >= windowStart && it.start <= now }
             .sortedBy { it.start }
-        if (ordered.isEmpty()) return now - windowStart <= RECENT_GAP_MS
+        if (ordered.isEmpty()) return now - windowStart <= bar.recentGapMs
         var cursor = windowStart
         for (run in ordered) {
             val start = if (run.start < windowStart) windowStart else run.start
-            if (start - cursor > RECENT_GAP_MS) return false
+            if (start - cursor > bar.recentGapMs) return false
             if (run.end > cursor) cursor = run.end
         }
-        return now - cursor <= RECENT_GAP_MS
+        return now - cursor <= bar.recentGapMs
     }
 
     private fun addSpot(spots: List<Spot>, lat: Double?, lon: Double?): List<Spot> {

@@ -95,9 +95,10 @@ import app.fieldwatch.domain.SignatureClass
 import app.fieldwatch.domain.GpsSample
 import app.fieldwatch.domain.SitPathPlot
 import app.fieldwatch.domain.cameraAt
-import app.fieldwatch.domain.cameraBrand
 import app.fieldwatch.domain.cameraCard
+import app.fieldwatch.domain.cameraCardFacts
 import app.fieldwatch.domain.cameraId
+import app.fieldwatch.domain.cameraOnMark
 import app.fieldwatch.domain.cameraWinsTap
 import app.fieldwatch.domain.camerasOnSpot
 import app.fieldwatch.domain.cardAnchor
@@ -167,6 +168,8 @@ fun SitPathCanvas(
     fitButton: Boolean = true,
     /** Blank picture because this map starts at a closer zoom. */
     zoomIn: Boolean = false,
+    /** The view is outside a loaded map file. The path still draws. */
+    uncovered: Boolean = false,
     /** Live layer on Show live path and Reports → Path. */
     flock: Boolean = false,
     flockIndex: app.fieldwatch.domain.FlockIndex? = null,
@@ -179,8 +182,19 @@ fun SitPathCanvas(
     /**
      * Tap cycles the marks. Null leaves the glyph off, and aircraft cards leave it null.
      * The saved mode still draws when this is set.
+     * Show live path also passes [onToggleCameraAlerts] and [onToggleAlertSound].
+     * Those taps are the choices that slide out beside the opener.
+     * Reports → Path leaves both null and keeps this as the only button.
      */
     onCycleCameras: (() -> Unit)? = null,
+    /** Show live path. Null on Reports → Path, which has no camera voice. */
+    onToggleCameraAlerts: (() -> Unit)? = null,
+    /** Bright speaker inside the camera when any known-camera voice is on. Dim when every voice is off. */
+    cameraAlertsOn: Boolean = false,
+    /** Show live path. Null on Reports → Path. Covers watched-radio beep and voice. */
+    onToggleAlertSound: (() -> Unit)? = null,
+    /** Bright speaker when watched-radio sound plays. Dim, with no sound arcs, when it is covered. */
+    alertSoundOn: Boolean = true,
     /** Under the compass. True only when a camera list is on and loaded. */
     camerasReady: Boolean = false,
     /** South, north, west, east of this picture, including a finger-held view. */
@@ -256,6 +270,12 @@ fun SitPathCanvas(
     val motion = rememberCourseMotion(appliedCourse, boxSize.width.toFloat(), boxSize.height.toFloat())
     val gesture = remember { LiveGesture() }
     val camerasShown = onCycleCameras != null && camerasReady
+    val mapControl = liveMapControl(
+        camerasReady = camerasShown,
+        hasCycle = onCycleCameras != null,
+        hasAlerts = onToggleCameraAlerts != null,
+        hasSound = onToggleAlertSound != null,
+    )
     // Reports keeps that layout and slides it. A long sit draws the section on
     // screen while the finger is down. The live map lays the line out again as
     // the view moves, which is how that map worked before.
@@ -371,7 +391,11 @@ fun SitPathCanvas(
         } else {
             8.dp
         }
-        return if (onRight && camerasShown) maxOf(chrome, cameraCardClearDp(compass).dp) else chrome
+        return if (onRight && mapControl != LiveMapControl.NONE) {
+            maxOf(chrome, cameraCardClearDp(compass).dp)
+        } else {
+            chrome
+        }
     }
     fun mapCard(key: String, minWidth: Dp = 0.dp): Modifier {
         val shape = RoundedCornerShape(8.dp)
@@ -854,16 +878,9 @@ fun SitPathCanvas(
             val half = with(density) {
                 ((layForCredit.plotRight - layForCredit.plotLeft) / 2f).toDp() - 4.dp
             }.coerceAtLeast(0.dp)
-            val lines = if (mapCredit != null) {
-                mapCredit.shownCreditLines(
-                    mapCredit.cautionKey?.let { LanguageText.text(it) },
-                    mapTile.overlays,
-                    sensorCredit,
-                )
-            } else {
-                listOf(app.fieldwatch.domain.FlockCredit.LINE)
-            }
-            val link = mapCredit?.creditUrl ?: if (sensorCredit) app.fieldwatch.domain.FlockCredit.URL else null
+            val caution = mapCredit?.cautionKey?.let { LanguageText.text(it) }
+            val lines = PathTiles.creditLines(mapTile, sensorCredit, caution)
+            val link = PathTiles.creditLink(mapTile, sensorCredit)
             MapCreditChip(
                 lines = lines,
                 link = link,
@@ -876,7 +893,7 @@ fun SitPathCanvas(
                     .padding(end = endPad, bottom = bottomPad),
             )
         }
-        if (zoomIn && tiles.isEmpty()) {
+        if (tiles.isEmpty() && zoomIn) {
             Text(
                 LanguageText.text("map.zoom.in"),
                 modifier = Modifier
@@ -908,6 +925,20 @@ fun SitPathCanvas(
                 color = track,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (tiles.isEmpty() && uncovered) {
+            val aboveNotices = if (layForCredit != null && boxSize.height > 0) {
+                val bottomPad = with(density) { (boxSize.height - layForCredit.plotBottom).toDp() + 2.dp }
+                bottomPad + with(density) { 11.sp.toDp() } + 6.dp
+            } else {
+                20.dp
+            }
+            MapGapNote(
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = aboveNotices),
             )
         }
         val gnssCard = model.gnss.filter { gnssId(it) in selectedGnss.orEmpty().split("|") }
@@ -1042,6 +1073,9 @@ fun SitPathCanvas(
                 }
                 val anchor = lay.project(picked.lat, picked.lon)
                 val onRight = anchor.x < (boxSize.width / 2f)
+                val nowMs = System.currentTimeMillis()
+                val phoneYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+                val stamp = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
                 Column(
                     Modifier
                         .align(if (onRight) Alignment.TopEnd else Alignment.TopStart)
@@ -1051,7 +1085,8 @@ fun SitPathCanvas(
                 ) {
                     group.forEachIndexed { i, mark ->
                         if (i > 0) Spacer(Modifier.height(8.dp))
-                        val card = cameraCard(mark, cameraBrand(index, mark))
+                        val cam = if (mark.count == 1) cameraOnMark(index, mark) else null
+                        val card = cameraCard(mark, cam?.brand?.trim().orEmpty())
                         val kind = LanguageText.text(card.kindKey)
                         Text(kind, style = MaterialTheme.typography.labelSmall, color = muted)
                         if (card.count > 1) {
@@ -1077,6 +1112,16 @@ fun SitPathCanvas(
                                 maxLines = 2,
                             )
                         }
+                        for (line in cameraCardFacts(mark.count, cam, card.brand, nowMs, phoneYear) { millis ->
+                            stamp.format(java.util.Date(millis))
+                        }) {
+                            Text(
+                                line,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = track,
+                                maxLines = 4,
+                            )
+                        }
                     }
                 }
             }
@@ -1100,17 +1145,37 @@ fun SitPathCanvas(
             )
         }
         val cycle = onCycleCameras
-        if (cycle != null && camerasShown && boxSize.width > 8) {
+        val alertTap = onToggleCameraAlerts
+        val soundTap = onToggleAlertSound
+        if (mapControl != LiveMapControl.NONE && boxSize.width > 8) {
             val placed = cameraUnderCompass(
                 boxSize.width.toFloat(),
                 with(density) { 1.dp.toPx() },
                 compass,
             )
-            MapCameraButton(
-                mode = cameraMode,
-                onClick = cycle,
-                modifier = Modifier.offset { IntOffset(placed.left.toInt(), placed.top.toInt()) },
-            )
+            when (mapControl) {
+                LiveMapControl.CHOICES -> MapCameraChoices(
+                    marks = cameraMode,
+                    alertsOn = cameraAlertsOn,
+                    soundOn = alertSoundOn,
+                    onToggleMarks = cycle!!,
+                    onToggleAlerts = alertTap!!,
+                    onToggleSound = soundTap!!,
+                    leftPx = placed.left,
+                    topPx = placed.top,
+                )
+                LiveMapControl.SOUND -> MapAlertSoundButton(
+                    soundOn = alertSoundOn,
+                    onClick = soundTap!!,
+                    modifier = Modifier.offset { IntOffset(placed.left.toInt(), placed.top.toInt()) },
+                )
+                LiveMapControl.MARKS -> MapCameraButton(
+                    mode = cameraMode,
+                    onClick = cycle!!,
+                    modifier = Modifier.offset { IntOffset(placed.left.toInt(), placed.top.toInt()) },
+                )
+                LiveMapControl.NONE -> Unit
+            }
         }
     }
 }
@@ -1139,6 +1204,39 @@ internal const val CAMERA_BUTTON_DP = 36f
 
 /** Space between the compass and the camera control. */
 internal const val CAMERA_UNDER_GAP_DP = 8f
+
+/** Space between the live-map choices as they slide out. */
+internal const val CAMERA_CHOICE_GAP_DP = 4f
+
+/**
+ * How far a live-map choice sits left of the opener, in dp.
+ * Index 0 is the map marks, beside the opener. Index 1 is the camera alerts.
+ * Index 2 is the radio sound, farthest left.
+ * [shown] is 0 while they are stacked on the opener and 1 when they are open.
+ */
+internal fun cameraChoiceShiftDp(index: Int, shown: Float): Float {
+    if (index < 0 || shown <= 0f) return 0f
+    return (index + 1) * (CAMERA_BUTTON_DP + CAMERA_CHOICE_GAP_DP) * shown.coerceIn(0f, 1f)
+}
+
+internal enum class LiveMapControl { CHOICES, SOUND, MARKS, NONE }
+
+/**
+ * Show live path with a loaded camera list, and a Known cameras switch on, opens the three choices.
+ * With no list loaded, or with both switches off, only the alert-sound button shows.
+ * Reports → Path keeps the marks button, and only while a list is on.
+ */
+internal fun liveMapControl(
+    camerasReady: Boolean,
+    hasCycle: Boolean,
+    hasAlerts: Boolean,
+    hasSound: Boolean,
+): LiveMapControl = when {
+    camerasReady && hasCycle && hasAlerts && hasSound -> LiveMapControl.CHOICES
+    !camerasReady && hasSound -> LiveMapControl.SOUND
+    camerasReady && hasCycle -> LiveMapControl.MARKS
+    else -> LiveMapControl.NONE
+}
 
 /** Right-side cards start below the camera control. */
 internal fun cameraCardClearDp(compassShown: Boolean): Float {

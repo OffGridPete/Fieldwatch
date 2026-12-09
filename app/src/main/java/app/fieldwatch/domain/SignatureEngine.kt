@@ -37,6 +37,7 @@ class SignatureEngine {
             dropAirTagsWhenAppleDevice(hits, device)
             dropCiscoWhenMeraki(hits)
             dropAmazonWhenSidewalk(hits)
+            dropEufyCameraWhenScale(hits)
             byKey[device.key] = hits
         }
         applyClusters(devices, compiled, byKey, now)
@@ -311,6 +312,11 @@ class SignatureEngine {
     /** Sidewalk uses Amazon's company ID plus the AMA UUID. Prefer that row over Amazon. */
     private fun dropAmazonWhenSidewalk(hits: MutableSet<String>) {
         if ("fleet-sidewalk" in hits) hits.remove("fleet-amazon")
+    }
+
+    /** An eufy scale name also matches the eufy camera globs. The scale stays Health. */
+    private fun dropEufyCameraWhenScale(hits: MutableSet<String>) {
+        if ("fleet-eufy-scale" in hits) hits.remove("fleet-eufy")
     }
 
     /** A Polar H10 advertises GoPro's heart-rate service FEA5. The strap stays Polar. */

@@ -3,7 +3,7 @@
     "formatVersion": 1,
     "exportedAt": "",
     "appVersion": "stock",
-    "catalogVersion": 141,
+    "catalogVersion": 154,
     "publisher": "fieldwatch",
     "fleets": [
         {
@@ -536,33 +536,33 @@
                 {
                     "kind": "MANUFACTURER_DATA",
                     "text": "",
-                    "companyId": 1,
-                    "dataPrefixHex": "80",
-                    "radio": null,
+                    "companyId": 256,
+                    "dataPrefixHex": "80EACA",
+                    "radio": "BLE",
                     "enabled": true
                 },
                 {
                     "kind": "MANUFACTURER_DATA",
                     "text": "",
-                    "companyId": 1,
-                    "dataPrefixHex": "81",
-                    "radio": null,
+                    "companyId": 256,
+                    "dataPrefixHex": "81EACA",
+                    "radio": "BLE",
                     "enabled": true
                 },
                 {
                     "kind": "MANUFACTURER_DATA",
                     "text": "",
-                    "companyId": 1,
-                    "dataPrefixHex": "82",
-                    "radio": null,
+                    "companyId": 256,
+                    "dataPrefixHex": "82EACA",
+                    "radio": "BLE",
                     "enabled": true
                 },
                 {
                     "kind": "MANUFACTURER_DATA",
                     "text": "",
-                    "companyId": 1,
-                    "dataPrefixHex": "83",
-                    "radio": null,
+                    "companyId": 256,
+                    "dataPrefixHex": "83EACA",
+                    "radio": "BLE",
                     "enabled": true
                 }
             ],
@@ -570,14 +570,14 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Aftermarket BLE valve-cap tire sensor (TPMS1 / FBB0 family). Decoded fields can show wheel, pressure, temperature, battery, and alarm. Pattern match, not that vehicle.",
+            "notes": "Aftermarket BLE valve-cap tire sensor (TPMS1 / FBB0 family). A Bluetooth name that starts with TPMS, service FBB0, or manufacturer data that starts with 80EACA, 81EACA, 82EACA, or 83EACA on TomTom's company id. Decoded fields can show wheel, pressure, temperature, battery, and alarm. Pattern match, not that vehicle.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "VEHICLE",
             "decode": {
                 "source": "manufacturerData",
                 "serviceUuid": null,
-                "companyId": 1,
+                "companyId": 256,
                 "fields": [
                     {
                         "id": "wheel",
@@ -944,6 +944,55 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-airthings",
+            "name": "Airthings",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 820,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Airthings radon or air-quality monitor. The company id is Airthings'. The advertisement carries the serial only.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "decode": {
+                "source": "manufacturerData",
+                "serviceUuid": null,
+                "companyId": 820,
+                "fields": [
+                    {
+                        "id": "serial",
+                        "label": "Serial",
+                        "offset": 0,
+                        "length": null,
+                        "type": "u32",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": null,
+                        "when": null
+                    }
+                ]
+            },
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-airties",
             "name": "AirTies",
             "enabled": true,
@@ -999,6 +1048,32 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "ISP",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-alliance-bt",
+            "name": "Alliance bt",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Fulife",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Alliance outdoor light or range extender on the default network. The Bluetooth name is Fulife. A secured network uses the installer's name, so that name is not this row.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
             "publisher": "fieldwatch"
         },
         {
@@ -1097,7 +1172,7 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Amazon Echo, Fire, or Kindle when it advertises. Not every AmazonBasics gadget. Amazon Sidewalk (UUID 03FE plus this company ID) is the Sidewalk row, not this one.",
+            "notes": "Amazon Echo, Fire, or Kindle when it advertises. Not every AmazonBasics gadget. Amazon Sidewalk (UUID FE03 plus this company ID) is the Sidewalk row, not this one.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
@@ -1112,7 +1187,7 @@
             "rules": [
                 {
                     "kind": "SERVICE_UUID",
-                    "text": "03FE",
+                    "text": "FE03",
                     "companyId": 0,
                     "dataPrefixHex": "",
                     "radio": "BLE",
@@ -1351,6 +1426,160 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "PHONE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-aranet",
+            "name": "Aranet",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 1794,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "FCE0",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Aranet4 *",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Aranet4 air sensor. The company id is Aranet's. The Bluetooth name is Aranet4 plus a serial. Readings show when the advertisement is the long form.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "decode": {
+                "source": "manufacturerData",
+                "serviceUuid": null,
+                "companyId": 1794,
+                "fields": [
+                    {
+                        "id": "co2",
+                        "label": "CO2",
+                        "offset": 8,
+                        "length": null,
+                        "type": "u16",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": "ppm",
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 22,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    },
+                    {
+                        "id": "temperature",
+                        "label": "Temperature",
+                        "offset": 10,
+                        "length": null,
+                        "type": "u16",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": 0.05,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": "°C",
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 22,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    },
+                    {
+                        "id": "pressure",
+                        "label": "Pressure",
+                        "offset": 12,
+                        "length": null,
+                        "type": "u16",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": 0.1,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": "hPa",
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 22,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    },
+                    {
+                        "id": "humidity",
+                        "label": "Humidity",
+                        "offset": 14,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": "%",
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 22,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    },
+                    {
+                        "id": "battery",
+                        "label": "Battery",
+                        "offset": 15,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": "%",
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 22,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    }
+                ]
+            },
             "publisher": "fieldwatch"
         },
         {
@@ -9178,6 +9407,40 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-ble-scale",
+            "name": "BLE scale",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 8,
+            "rules": [
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "181D",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "181B",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Bathroom or body-composition scale that advertises the standard scale service. It is usually heard while someone is on it. The reading layout is not standard, so this row does not show a weight.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HEALTH",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-blink",
             "name": "Blink",
             "enabled": true,
@@ -9201,6 +9464,40 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "CAMERA",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-blink-charging",
+            "name": "Blink charger",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Blink-L1-*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Blink-L2-*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Blink EV charger. The Wi-Fi name starts with Blink-L1- or Blink-L2-. The camera row stays BLINK- plus four characters.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
             "publisher": "fieldwatch"
         },
         {
@@ -9422,6 +9719,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-bluedriver",
+            "name": "BlueDriver",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "BlueDriv",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "BlueDriver OBD adapter. The Bluetooth name is BlueDriv.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "VEHICLE",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-blueparrott",
             "name": "BlueParrott",
             "enabled": true,
@@ -9583,6 +9906,32 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "SURVEILLANCE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-bm6",
+            "name": "BM6",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 76,
+                    "dataPrefixHex": "02153BA29CD9A42C894856BADAF2606EF777",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "BM6 battery monitor. It matches the beacon id. A unit advertised as Battery Guard uses the same id. Pattern match, not that vehicle.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "VEHICLE",
             "publisher": "fieldwatch"
         },
         {
@@ -10554,6 +10903,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-canon-printer",
+            "name": "Canon printer",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Canon_ij_*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Canon inkjet printer during wireless setup. The Wi-Fi name starts with Canon_ij_. That network is temporary. A camera stays on the Canon row. Bluetooth does not match.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-cardo",
             "name": "Cardo",
             "enabled": true,
@@ -10823,6 +11198,74 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "OTHER",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-chefiq",
+            "name": "Chef iQ",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 1485,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "CQ60",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "CHEF iQ meat probe or iQ Sense base. The probe's Bluetooth name is CQ60. The company id is RJ Brands'. The probe advertises once it is off the charger. Battery shows on the older temperature packet.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "decode": {
+                "source": "manufacturerData",
+                "serviceUuid": null,
+                "companyId": 1485,
+                "fields": [
+                    {
+                        "id": "battery",
+                        "label": "Battery",
+                        "offset": 2,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": "%",
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 18,
+                            "op": "len",
+                            "valueHex": "",
+                            "and": {
+                                "offset": 0,
+                                "length": 2,
+                                "op": "eq",
+                                "valueHex": "0140"
+                            }
+                        }
+                    }
+                ]
+            },
             "publisher": "fieldwatch"
         },
         {
@@ -22564,6 +23007,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-dash-cam",
+            "name": "Dash cam",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Dash-????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Dashcam Wi-Fi. The name is Dash- plus four digits. Bluetooth does not match. A renamed camera does not match.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "VEHICLE",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-dbit",
             "name": "Dbit",
             "enabled": true,
@@ -23321,16 +23790,52 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 46517,
+                    "dataPrefixHex": "13",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "EcoFlow power station. The Bluetooth name starts with EF-R3.",
+            "notes": "EcoFlow power station. The Bluetooth name starts with EF-R3, or the manufacturer data starts with 13. The model code shows.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
+            "decode": {
+                "source": "manufacturerData",
+                "serviceUuid": null,
+                "companyId": 46517,
+                "fields": [
+                    {
+                        "id": "model",
+                        "label": "Model",
+                        "offset": 1,
+                        "length": 4,
+                        "type": "utf8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 1,
+                            "op": "eq",
+                            "valueHex": "13"
+                        }
+                    }
+                ]
+            },
             "publisher": "fieldwatch"
         },
         {
@@ -24622,6 +25127,127 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-ela",
+            "name": "ELA Innovation",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 3,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 1879,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "ELA Innovation Blue PUCK, COIN, or LITE tag in manufacturer-data mode. The company id is ELA's. A tag that sends only the standard temperature reading does not match. The name is a serial, so it is not the rule.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "BEACON",
+            "decode": {
+                "source": "manufacturerData",
+                "serviceUuid": null,
+                "companyId": 1879,
+                "fields": [
+                    {
+                        "id": "frame",
+                        "label": "Frame",
+                        "offset": 0,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "0x12": "Temperature",
+                            "0x21": "Temperature + humidity"
+                        },
+                        "when": null
+                    },
+                    {
+                        "id": "temperature",
+                        "label": "Temperature",
+                        "offset": 1,
+                        "length": null,
+                        "type": "i16",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": 0.01,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": "°C",
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 1,
+                            "op": "eq",
+                            "valueHex": "12"
+                        }
+                    },
+                    {
+                        "id": "humidity",
+                        "label": "Humidity",
+                        "offset": 1,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": "%",
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 1,
+                            "op": "eq",
+                            "valueHex": "21"
+                        }
+                    },
+                    {
+                        "id": "temperature_rh",
+                        "label": "Temperature",
+                        "offset": 3,
+                        "length": null,
+                        "type": "i16",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": 0.01,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": "°C",
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 1,
+                            "op": "eq",
+                            "valueHex": "21",
+                            "and": {
+                                "offset": 2,
+                                "length": 1,
+                                "op": "eq",
+                                "valueHex": "12"
+                            }
+                        }
+                    }
+                ]
+            },
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-esl",
             "name": "Electronic shelf label",
             "enabled": true,
@@ -24859,16 +25485,66 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "L3250 Series",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "L6270 Series",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Epson EcoTank, Expression, or WorkForce printer (Wi-Fi Direct or BLE). A Wi-Fi Direct name can contain EPSON-EP-. An Expression Bluetooth name starts with XP- and ends with Series.",
+            "notes": "Epson EcoTank, Expression, or WorkForce printer (Wi-Fi Direct or BLE). A Wi-Fi Direct name can contain EPSON-EP-. An Expression Bluetooth name starts with XP- and ends with Series. An EcoTank Bluetooth name can be L3250 Series or L6270 Series.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-eq3",
+            "name": "eQ-3",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "CC-RT-BLE*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "CC-RT-M-BLE*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "eQ-3 radiator thermostat. The Bluetooth name starts with CC-RT-BLE or CC-RT-M-BLE.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "THERMOSTAT",
             "publisher": "fieldwatch"
         },
         {
@@ -25073,6 +25749,32 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "LOCK",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-eufy-scale",
+            "name": "eufy Smart Scale",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 8,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "eufy T91??*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "eufy smart scale. The Bluetooth name starts with eufy T91 and two more characters. That radio is not labeled as the eufy camera.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HEALTH",
             "publisher": "fieldwatch"
         },
         {
@@ -26068,6 +26770,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-feniex",
+            "name": "Feniex 4200",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Feniex 4200",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Feniex 4200 light and siren controller. The Bluetooth name is Feniex 4200. That name is on while the controller is waiting for its app. A renamed controller does not match.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "VEHICLE",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-fi",
             "name": "Fi",
             "enabled": true,
@@ -26209,6 +26937,32 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "VEHICLE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-flightwall",
+            "name": "FlightWall",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Flightwall-??????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "FlightWall aircraft display. The Wi-Fi name is Flightwall- plus six characters while it is in setup.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
             "publisher": "fieldwatch"
         },
         {
@@ -26819,6 +27573,32 @@
             "attentionNote": "Usually associated with a Flock-style camera — an external battery pack on the pole. The name is the hit. Current poles are often quiet on Wi-Fi and BLE. Pattern match, not that camera. Look with your eyes.",
             "builtIn": true,
             "kind": "SURVEILLANCE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-furbo",
+            "name": "Furbo",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Furbo3-S3",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Furbo pet camera. The Bluetooth name is Furbo3-S3.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "CAMERA",
             "publisher": "fieldwatch"
         },
         {
@@ -27807,6 +28587,14 @@
                     "enabled": true
                 },
                 {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 754,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
                     "kind": "NAME_CONTAINS",
                     "text": "GoPro",
                     "companyId": 0,
@@ -27827,14 +28615,14 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "GoPro action camera. Decoded fields can show whether it is awake, in Wi-Fi AP mode, or pairing. A Polar strap that also advertises a GoPro heart-rate service stays on Polar.",
+            "notes": "GoPro action camera. The company id is GoPro's. Decoded fields can show whether it is awake, in Wi-Fi AP mode, or pairing. A Polar strap that also advertises a GoPro heart-rate service stays on Polar.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "CAMERA",
             "decode": {
                 "source": "manufacturerData",
                 "serviceUuid": null,
-                "companyId": 61954,
+                "companyId": 754,
                 "fields": [
                     {
                         "id": "schema",
@@ -28115,13 +28903,21 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "GVH7126*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Govee light or hygrometer. Lights usually only send a name; hygrometers can decode temp / humidity / battery below. A Bluetooth name that starts with GV5111 is a hygrometer.",
+            "notes": "Govee light or hygrometer. Lights usually only send a name; hygrometers can decode temp / humidity / battery below. A Bluetooth name that starts with GV5111 is a hygrometer. A Bluetooth name that starts with GVH7126 is an air purifier.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
@@ -29045,16 +29841,87 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "7D74F4BD-C74A-4431-862C-CCE884371592",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "FDF0",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Hearing aid. The appearance value says hearing aid. The Hearing Access service counts too. Pattern match, not a person.",
+            "notes": "Hearing aid. The appearance value says hearing aid. The Hearing Access service, Apple's hearing aid service, and Android's hearing aid streaming service count too. Side and fit show when the streaming advertisement carries them. Pattern match, not a person.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HEALTH",
+            "decode": {
+                "source": "serviceData",
+                "serviceUuid": "FDF0",
+                "companyId": null,
+                "fields": [
+                    {
+                        "id": "side",
+                        "label": "Side",
+                        "offset": 1,
+                        "length": null,
+                        "type": "bits",
+                        "endian": "le",
+                        "bitOffset": 0,
+                        "bitWidth": 1,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "0": "Left",
+                            "1": "Right"
+                        },
+                        "when": {
+                            "offset": 0,
+                            "length": 1,
+                            "op": "eq",
+                            "valueHex": "01"
+                        }
+                    },
+                    {
+                        "id": "fit",
+                        "label": "Fit",
+                        "offset": 1,
+                        "length": null,
+                        "type": "bits",
+                        "endian": "le",
+                        "bitOffset": 1,
+                        "bitWidth": 1,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "0": "Single aid",
+                            "1": "Pair"
+                        },
+                        "when": {
+                            "offset": 0,
+                            "length": 1,
+                            "op": "eq",
+                            "valueHex": "01"
+                        }
+                    }
+                ]
+            },
             "publisher": "fieldwatch"
         },
         {
@@ -29089,6 +29956,32 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "MESH",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-hilink-ld2410",
+            "name": "Hi-Link LD2410 radar",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "HLK-LD2410*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Hi-Link LD2410 presence radar. The Bluetooth name starts with HLK-LD2410. The chip company id is shared, so this row uses the name.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
             "publisher": "fieldwatch"
         },
         {
@@ -30327,6 +31220,66 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-huami",
+            "name": "Huami band or watch",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 3,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 343,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Huami band or watch, including a Mi Band, Amazfit, or Zepp. Huami's company id. Heart rate shows only when activity heart-rate broadcast is on.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "WEARABLE",
+            "decode": {
+                "source": "manufacturerData",
+                "serviceUuid": null,
+                "companyId": 343,
+                "fields": [
+                    {
+                        "id": "activity_hr",
+                        "label": "Activity heart rate",
+                        "offset": 3,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": "bpm",
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 1,
+                            "op": "eq",
+                            "valueHex": "02",
+                            "and": {
+                                "offset": 3,
+                                "length": 1,
+                                "op": "neq",
+                                "valueHex": "FF"
+                            }
+                        }
+                    }
+                ]
+            },
             "publisher": "fieldwatch"
         },
         {
@@ -46756,6 +47709,71 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-hubble",
+            "name": "Hubble",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 3,
+            "rules": [
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "FCA6",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Hubble Network tag or sensor. It advertises Hubble's service. The id inside the packet rotates, so this row does not show it. Version and sequence can show.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "BEACON",
+            "decode": {
+                "source": "serviceData",
+                "serviceUuid": "FCA6",
+                "companyId": null,
+                "fields": [
+                    {
+                        "id": "version",
+                        "label": "Version",
+                        "offset": 0,
+                        "length": 2,
+                        "type": "bits",
+                        "endian": "be",
+                        "bitOffset": 10,
+                        "bitWidth": 6,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": null,
+                        "when": null
+                    },
+                    {
+                        "id": "sequence",
+                        "label": "Sequence",
+                        "offset": 0,
+                        "length": 2,
+                        "type": "bits",
+                        "endian": "be",
+                        "bitOffset": 0,
+                        "bitWidth": 10,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": null,
+                        "when": null
+                    }
+                ]
+            },
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-hubsan",
             "name": "Hubsan",
             "enabled": true,
@@ -47174,6 +48192,40 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-husqvarna",
+            "name": "Husqvarna",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 1062,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "98bd0001-0b0e-421a-84e5-ddbf75dc6de4",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Husqvarna or Gardena Bluetooth gear, including a robotic mower. The company id is Husqvarna's. The scan service is also used by other Gardena Bluetooth devices.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-hyundai",
             "name": "Hyundai",
             "enabled": true,
@@ -47213,6 +48265,32 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "VEHICLE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-hormann",
+            "name": "Hörmann",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "669A9001-0008-968F-E311-6050405558B3",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Hörmann garage door operator with BlueSecur. The service is Hörmann's. How far the door is open stays off this row.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
             "publisher": "fieldwatch"
         },
         {
@@ -47480,6 +48558,60 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-improv",
+            "name": "Improv Wi-Fi",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "00467768-6228-2272-4663-277478268000",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Improv Wi-Fi setup. The device advertises the Improv service while it is waiting for a network. The setup state shows.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "decode": {
+                "source": "serviceData",
+                "serviceUuid": "4677",
+                "companyId": null,
+                "fields": [
+                    {
+                        "id": "state",
+                        "label": "Setup",
+                        "offset": 0,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "1": "Authorization required",
+                            "2": "Authorized",
+                            "3": "Provisioning",
+                            "4": "Provisioned"
+                        },
+                        "when": null
+                    }
+                ]
+            },
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-ingenico",
             "name": "Ingenico",
             "enabled": true,
@@ -47577,6 +48709,40 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "ISP",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-medcom-inspector",
+            "name": "Inspector BLE",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "InspectorBLE-????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "39b31fec-b63a-4ef7-b163-a7317872007f",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Medcom Inspector radiation meter. The Bluetooth name is InspectorBLE- plus four characters, or it advertises the Inspector service.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
             "publisher": "fieldwatch"
         },
         {
@@ -47973,9 +49139,9 @@
             "colorIndex": 5,
             "rules": [
                 {
-                    "kind": "MANUFACTURER_ID",
-                    "text": "",
-                    "companyId": 1494,
+                    "kind": "NAME_CONTAINS",
+                    "text": "JLab",
+                    "companyId": 0,
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
@@ -47985,7 +49151,7 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "JLab earbuds. The company id is JLab's. A model can leave the JLab name off.",
+            "notes": "JLab earbuds. A Bluetooth name that contains JLab is this row. The chip company id is shared, so this row uses the name.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "AUDIO",
@@ -48357,6 +49523,14 @@
                     "enabled": true
                 },
                 {
+                    "kind": "SERVICE_UUID",
+                    "text": "FE6A",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
                     "kind": "NAME_CONTAINS",
                     "text": "Kontakt",
                     "companyId": 0,
@@ -48377,7 +49551,7 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Store or venue location beacon. Decoded fields can show battery, TX, and whether it is moving.",
+            "notes": "Store or venue location beacon. A tag that sends Kontakt's service still matches. Decoded fields can show battery, TX, and whether it is moving.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "BEACON",
@@ -48640,6 +49814,14 @@
                 },
                 {
                     "kind": "NAME_GLOB",
+                    "text": "Core400*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
                     "text": "LUH-*",
                     "companyId": 0,
                     "dataPrefixHex": "",
@@ -48651,7 +49833,7 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Levoit air purifier or humidifier. The name starts with LAP-, Core300, Core200, or LUH-. Espressif's company id is shared, so this row uses the name.",
+            "notes": "Levoit air purifier or humidifier. The name starts with LAP-, Core300, Core200, Core400, or LUH-. Espressif's company id is shared, so this row uses the name.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
@@ -48801,6 +49983,40 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-lg-sc9s",
+            "name": "LG SC9S",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 5,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "LG_Speaker_SC9S_*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "LG_Speaker_SC9S_*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "LG SC9S soundbar. The Bluetooth or Wi-Fi name starts with LG_Speaker_SC9S_. A renamed bar uses another name.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "AUDIO",
             "publisher": "fieldwatch"
         },
         {
@@ -49771,6 +50987,48 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "VEHICLE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-marshall",
+            "name": "Marshall",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 5,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "STANMORE II",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "STANMORE III [LE]",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "ACTON III [LE]",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Marshall speaker. The Bluetooth name is STANMORE II, STANMORE III [LE], or ACTON III [LE].",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "AUDIO",
             "publisher": "fieldwatch"
         },
         {
@@ -50948,6 +52206,180 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-mikrotik-tag",
+            "name": "MikroTik BLE tag",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 3,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 2383,
+                    "dataPrefixHex": "01",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "MikroTik TG-BT5 tag in MikroTik format. Manufacturer data that starts with 01 is this row. The company id alone is not the rule. Routers stay on the MikroTik row. Readings stay hidden when encryption is on.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "BEACON",
+            "decode": {
+                "source": "manufacturerData",
+                "serviceUuid": null,
+                "companyId": 2383,
+                "fields": [
+                    {
+                        "id": "encrypted",
+                        "label": "Payload",
+                        "offset": 1,
+                        "length": null,
+                        "type": "bits",
+                        "endian": "le",
+                        "bitOffset": 0,
+                        "bitWidth": 1,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "0": "Clear",
+                            "1": "Encrypted"
+                        },
+                        "when": {
+                            "offset": 0,
+                            "length": 18,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    },
+                    {
+                        "id": "reed",
+                        "label": "Reed switch",
+                        "offset": 16,
+                        "length": null,
+                        "type": "bits",
+                        "endian": "le",
+                        "bitOffset": 0,
+                        "bitWidth": 1,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "0": "Open",
+                            "1": "Closed"
+                        },
+                        "when": {
+                            "offset": 0,
+                            "length": 18,
+                            "op": "len",
+                            "valueHex": "",
+                            "and": {
+                                "offset": 1,
+                                "length": 1,
+                                "op": "nmask",
+                                "valueHex": "01"
+                            }
+                        }
+                    },
+                    {
+                        "id": "tilt",
+                        "label": "Tilt",
+                        "offset": 16,
+                        "length": null,
+                        "type": "bits",
+                        "endian": "le",
+                        "bitOffset": 1,
+                        "bitWidth": 1,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "0": "no",
+                            "1": "yes"
+                        },
+                        "when": {
+                            "offset": 0,
+                            "length": 18,
+                            "op": "len",
+                            "valueHex": "",
+                            "and": {
+                                "offset": 1,
+                                "length": 1,
+                                "op": "nmask",
+                                "valueHex": "01"
+                            }
+                        }
+                    },
+                    {
+                        "id": "fall",
+                        "label": "Free fall",
+                        "offset": 16,
+                        "length": null,
+                        "type": "bits",
+                        "endian": "le",
+                        "bitOffset": 2,
+                        "bitWidth": 1,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "0": "no",
+                            "1": "yes"
+                        },
+                        "when": {
+                            "offset": 0,
+                            "length": 18,
+                            "op": "len",
+                            "valueHex": "",
+                            "and": {
+                                "offset": 1,
+                                "length": 1,
+                                "op": "nmask",
+                                "valueHex": "01"
+                            }
+                        }
+                    },
+                    {
+                        "id": "battery",
+                        "label": "Battery",
+                        "offset": 17,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": "%",
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 18,
+                            "op": "len",
+                            "valueHex": "",
+                            "and": {
+                                "offset": 1,
+                                "length": 1,
+                                "op": "nmask",
+                                "valueHex": "01"
+                            }
+                        }
+                    }
+                ]
+            },
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-minew",
             "name": "Minew",
             "enabled": true,
@@ -51204,6 +52636,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-mocreo",
+            "name": "MOCREO",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "MOCREO",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "MOCREO temperature or leak sensor. The Bluetooth name is MOCREO.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-modern-forms",
             "name": "Modern Forms",
             "enabled": true,
@@ -51367,13 +52825,21 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "ADBV52JG??????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Motive (KeepTruckin) electronic logging device / fleet Wi-Fi in a truck. A Bluetooth name that starts with AABL or ADBV32 is a Vehicle Gateway serial. That name is only seen while the gateway advertises it.",
+            "notes": "Motive (KeepTruckin) electronic logging device / fleet Wi-Fi in a truck. A Bluetooth name that starts with AABL or ADBV32, or ADBV52JG plus six characters, is a Vehicle Gateway serial. That name is only seen while the gateway advertises it.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "VEHICLE",
@@ -51422,6 +52888,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-movesense",
+            "name": "Movesense",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 3,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Movesense *",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Movesense heart-rate or motion sensor. The Bluetooth name is Movesense plus a serial.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "WEARABLE",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-myq",
             "name": "myQ",
             "enabled": true,
@@ -51466,6 +52958,32 @@
             "clusterByOui": false,
             "sequentialMac": false,
             "notes": "Chamberlain myQ garage-door hub.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-narwal",
+            "name": "Narwal",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "NARWAL-??????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Narwal robot vacuum. The Bluetooth name is NARWAL- plus six hex characters.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
@@ -53366,6 +54884,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-oral-b",
+            "name": "Oral-B",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Oral-B Toothbrush",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Oral-B toothbrush. The Bluetooth name is Oral-B Toothbrush.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-bhyve",
             "name": "Orbit B-hyve",
             "enabled": true,
@@ -54066,6 +55610,208 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-pebble",
+            "name": "Pebble",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 3,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 340,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 3818,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "FED9",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Pebble watch. It is heard while it is pairing or has no phone saved. A watch already paired to a phone sends an empty payload. The serial shows on the pairing advertisement.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "WEARABLE",
+            "decode": {
+                "source": "manufacturerData",
+                "serviceUuid": null,
+                "companyId": null,
+                "fields": [
+                    {
+                        "id": "serial",
+                        "label": "Serial",
+                        "offset": 1,
+                        "length": 12,
+                        "type": "utf8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 19,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    },
+                    {
+                        "id": "serial",
+                        "label": "Serial",
+                        "offset": 1,
+                        "length": 12,
+                        "type": "utf8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 13,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    },
+                    {
+                        "id": "fw_major",
+                        "label": "Firmware major",
+                        "offset": 15,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 19,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    },
+                    {
+                        "id": "fw_minor",
+                        "label": "Firmware minor",
+                        "offset": 16,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 19,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    },
+                    {
+                        "id": "fw_patch",
+                        "label": "Firmware patch",
+                        "offset": 17,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": null,
+                        "when": {
+                            "offset": 0,
+                            "length": 19,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    },
+                    {
+                        "id": "recovery",
+                        "label": "Recovery",
+                        "offset": 18,
+                        "length": null,
+                        "type": "bits",
+                        "endian": "le",
+                        "bitOffset": 0,
+                        "bitWidth": 1,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "0": "no",
+                            "1": "yes"
+                        },
+                        "when": {
+                            "offset": 0,
+                            "length": 19,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    },
+                    {
+                        "id": "first_use",
+                        "label": "First use",
+                        "offset": 18,
+                        "length": null,
+                        "type": "bits",
+                        "endian": "le",
+                        "bitOffset": 1,
+                        "bitWidth": 1,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "0": "no",
+                            "1": "yes"
+                        },
+                        "when": {
+                            "offset": 0,
+                            "length": 19,
+                            "op": "len",
+                            "valueHex": ""
+                        }
+                    }
+                ]
+            },
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-pebblebee",
             "name": "Pebblebee / moto tag",
             "enabled": true,
@@ -54575,6 +56321,40 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-pinecil",
+            "name": "Pinecil",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Pinecil-*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "9eae1000-9d0d-48c5-AA55-33e27f9bc533",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Pinecil soldering iron. The Bluetooth name starts with Pinecil-, or it advertises the Pinecil service.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "OTHER",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-pit-boss",
             "name": "Pit Boss",
             "enabled": true,
@@ -54696,6 +56476,32 @@
             "sequentialMac": false,
             "notes": "Plaud Note / NotePin AI meeting recorder.",
             "attentionNote": "Plaud Note / NotePin AI recorder. It records meetings. Not proof someone is recording you. A miss is not a clean bill (off, renamed, or a different brand). Look with your eyes.",
+            "builtIn": true,
+            "kind": "WEARABLE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-playerdata",
+            "name": "PlayerData",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 3,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 2488,
+                    "dataPrefixHex": "0101",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "PlayerData tracker. Manufacturer data that starts with 0101 is this row. The company id alone is not the rule.",
+            "attentionNote": "",
             "builtIn": true,
             "kind": "WEARABLE",
             "publisher": "fieldwatch"
@@ -55293,6 +57099,58 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-pwrview",
+            "name": "PWRview",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "PWRview-?????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Generac PWRview monitor. The Wi-Fi name is PWRview- plus five characters.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-qingping",
+            "name": "Qingping",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "FDCD",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Qingping thermometer, hygrometer, air monitor, clock, or door sensor. Service FDCD is Qingping's. Some models also send Xiaomi's service and show on both rows.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-quietcool",
             "name": "QuietCool",
             "enabled": true,
@@ -55313,6 +57171,32 @@
             "clusterByOui": false,
             "sequentialMac": false,
             "notes": "QuietCool attic fan. The Bluetooth name starts with ATTICFAN_.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-rachio",
+            "name": "Rachio",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "Rachio-??????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Rachio sprinkler controller. The Wi-Fi name is Rachio- plus six characters.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
@@ -62175,13 +64059,21 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 117,
+                    "dataPrefixHex": "4204",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Samsung TV, soundbar, or Smart Monitor from the setup name. The name starts with [TV], [AV], or [Monitor] Samsung, or it says QLED, The Frame, Crystal UHD, CU7000, CU8000, Business TV, Hotel TV, or Smart Monitor. Phones, watches, and buds share Samsung's company id, so this row uses the name.",
+            "notes": "Samsung TV, soundbar, or Smart Monitor from the setup name. The name starts with [TV], [AV], or [Monitor] Samsung, or it says QLED, The Frame, Crystal UHD, CU7000, CU8000, Business TV, Hotel TV, or Smart Monitor. Phones, watches, and buds share Samsung's company id, so this row uses the name. Manufacturer data that starts with 4204 is a TV or soundbar.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
@@ -62208,32 +64100,6 @@
             "clusterByOui": false,
             "sequentialMac": false,
             "notes": "ScanSnap scanner. The Wi-Fi name starts with iX500-.",
-            "attentionNote": "",
-            "builtIn": true,
-            "kind": "HOME",
-            "publisher": "fieldwatch"
-        },
-        {
-            "id": "fleet-scentair",
-            "name": "ScentAir",
-            "enabled": true,
-            "matchAny": true,
-            "colorIndex": 6,
-            "rules": [
-                {
-                    "kind": "MANUFACTURER_ID",
-                    "text": "",
-                    "companyId": 741,
-                    "dataPrefixHex": "",
-                    "radio": "BLE",
-                    "enabled": true
-                }
-            ],
-            "minPeers": 0,
-            "peerWindowSec": 60,
-            "clusterByOui": false,
-            "sequentialMac": false,
-            "notes": "ScentAir diffuser. The company id is ScentAir's. The generic alert service is not the rule.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
@@ -62491,6 +64357,40 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "THERMOSTAT",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-sensirion",
+            "name": "Sensirion",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "MyCO2",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "SHT4? Gadget",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Sensirion CO2 or temperature and humidity gadget. The Bluetooth name is MyCO2, or SHT40, SHT41, or SHT45 Gadget. The company id is shared with other Sensirion boards, so the name is the rule.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
             "publisher": "fieldwatch"
         },
         {
@@ -62823,6 +64723,90 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "ISP",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-sesame",
+            "name": "Sesame",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 1370,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "FD81",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Sesame lock, or a Sesame hub, sensor, or remote. The company id is CANDY HOUSE's. The service is Sesame's. It advertises so the app can find it.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "LOCK",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-shelly-blu",
+            "name": "Shelly BLU",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "SBDW-002C",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "SBBT-002C",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "SBHT-003C",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "SBMO-003Z",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Shelly BLU sensor. The Bluetooth name is SBDW-002C, SBBT-002C, SBHT-003C, or SBMO-003Z. Readings on the shared sensor service stay on BTHome.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
             "publisher": "fieldwatch"
         },
         {
@@ -63246,6 +65230,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-sonnet-3",
+            "name": "SONNET 3",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 8,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "SONNET 3",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "MED-EL SONNET 3 audio processor. The Bluetooth name is SONNET 3 while it accepts a new phone. A renamed processor does not match. Pattern match, not a person.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HEALTH",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-sonos",
             "name": "Sonos",
             "enabled": true,
@@ -63365,13 +65375,21 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "LE_SRS-XB23",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Sony headphones, TV, or camera. Bravia TVs also send a generic iBeacon for Cast — Fieldwatch keeps Sony.",
+            "notes": "Sony headphones, TV, or camera. Bravia TVs also send a generic iBeacon for Cast — Fieldwatch keeps Sony. The Bluetooth name LE_SRS-XB23 is an XB speaker.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "AUDIO",
@@ -63485,6 +65503,48 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "AUDIO",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-specialized-turbo",
+            "name": "Specialized Turbo",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 76,
+                    "dataPrefixHex": "0215545552424F484D49",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 89,
+                    "dataPrefixHex": "545552424F484D49",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "WSBC*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Specialized Turbo bike computer. It matches an Apple beacon whose id starts with TURBOHMI, a Bluetooth name that starts with WSBC, or older bikes that put TURBOHMI in the Nordic manufacturer data. Pattern match, not that bike.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "VEHICLE",
             "publisher": "fieldwatch"
         },
         {
@@ -63897,6 +65957,162 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "DRONE",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-switchbot",
+            "name": "SwitchBot",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_ID",
+                    "text": "",
+                    "companyId": 2409,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "FD3D",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "SwitchBot button, meter, curtain, or other home device. The company id is SwitchBot's. The type is in the scan response. A newer model can leave that type blank.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "decode": {
+                "source": "serviceData",
+                "serviceUuid": "FD3D",
+                "companyId": null,
+                "fields": [
+                    {
+                        "id": "device",
+                        "label": "Device",
+                        "offset": 0,
+                        "length": null,
+                        "type": "bits",
+                        "endian": "le",
+                        "bitOffset": 0,
+                        "bitWidth": 7,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "72": "Bot",
+                            "84": "Meter",
+                            "116": "Meter",
+                            "105": "Meter Plus",
+                            "73": "Meter Plus",
+                            "52": "Meter Pro",
+                            "20": "Meter Pro",
+                            "53": "Meter Pro CO2",
+                            "21": "Meter Pro CO2",
+                            "119": "Indoor/Outdoor Thermo-Hygrometer",
+                            "87": "Indoor/Outdoor Thermo-Hygrometer",
+                            "101": "Humidifier",
+                            "69": "Humidifier",
+                            "99": "Curtain",
+                            "67": "Curtain",
+                            "123": "Curtain 3",
+                            "91": "Curtain 3",
+                            "115": "Motion Sensor",
+                            "83": "Motion Sensor",
+                            "100": "Contact Sensor",
+                            "68": "Contact Sensor",
+                            "117": "Color Bulb",
+                            "85": "Color Bulb",
+                            "114": "LED Strip Light",
+                            "82": "LED Strip Light",
+                            "113": "Ceiling Light",
+                            "81": "Ceiling Light",
+                            "110": "Ceiling Light Pro",
+                            "78": "Ceiling Light Pro",
+                            "111": "Smart Lock",
+                            "79": "Smart Lock",
+                            "103": "Plug Mini (US)",
+                            "71": "Plug Mini (US)",
+                            "106": "Plug Mini (JP)",
+                            "74": "Plug Mini (JP)",
+                            "118": "Hub 2",
+                            "86": "Hub 2",
+                            "35": "Evaporative Humidifier",
+                            "3": "Evaporative Humidifier",
+                            "36": "Smart Lock Pro",
+                            "4": "Smart Lock Pro",
+                            "120": "Blind Tilt",
+                            "88": "Blind Tilt",
+                            "38": "Water Leak Detector",
+                            "6": "Water Leak Detector",
+                            "121": "Keypad",
+                            "89": "Keypad",
+                            "60": "Relay Switch 1PM",
+                            "28": "Relay Switch 1PM",
+                            "59": "Relay Switch 1",
+                            "27": "Relay Switch 1",
+                            "98": "Remote",
+                            "66": "Remote",
+                            "7": "Universal Remote",
+                            "39": "Universal Remote",
+                            "44": "Roller Shade",
+                            "12": "Roller Shade",
+                            "37": "HubMini Matter",
+                            "5": "HubMini Matter",
+                            "126": "Circulator Fan",
+                            "94": "Circulator Fan",
+                            "46": "Robot Vacuum K20+ Pro",
+                            "15": "Robot Vacuum K20+ Pro",
+                            "122": "Floor Cleaning Robot S10",
+                            "90": "Floor Cleaning Robot S10",
+                            "51": "Robot Vacuum K10+ Pro Combo",
+                            "19": "Robot Vacuum K10+ Pro Combo",
+                            "125": "Mini Robot Vacuum K10+",
+                            "93": "Mini Robot Vacuum K10+",
+                            "40": "Mini Robot Vacuum K10+ Pro",
+                            "8": "Mini Robot Vacuum K10+ Pro",
+                            "42": "Air Purifier (US)",
+                            "10": "Air Purifier (US)",
+                            "43": "Air Purifier (JP)",
+                            "11": "Air Purifier (JP)",
+                            "55": "Air Purifier Table (US)",
+                            "23": "Air Purifier Table (US)",
+                            "56": "Air Purifier Table (JP)",
+                            "24": "Air Purifier Table (JP)",
+                            "45": "Smart Lock Lite",
+                            "13": "Smart Lock Lite",
+                            "62": "Garage Door Opener",
+                            "30": "Garage Door Opener",
+                            "61": "Relay Switch 2PM",
+                            "29": "Relay Switch 2PM",
+                            "63": "Plug Mini (EU)",
+                            "31": "Plug Mini (EU)"
+                        },
+                        "when": {
+                            "offset": 0,
+                            "length": 1,
+                            "op": "neq",
+                            "valueHex": "00",
+                            "and": {
+                                "offset": 0,
+                                "length": 1,
+                                "op": "neq",
+                                "valueHex": "80"
+                            }
+                        }
+                    }
+                ]
+            },
             "publisher": "fieldwatch"
         },
         {
@@ -64404,6 +66620,32 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "ISP",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-teltonika-eye",
+            "name": "Teltonika EYE",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 3,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 2202,
+                    "dataPrefixHex": "01",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Teltonika EYE sensor or beacon. Manufacturer data that starts with the EYE marker is this row. The company id alone is not the rule. Routers stay on the Teltonika row.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "BEACON",
             "publisher": "fieldwatch"
         },
         {
@@ -65002,22 +67244,6 @@
                     "dataPrefixHex": "",
                     "radio": null,
                     "enabled": true
-                },
-                {
-                    "kind": "SERVICE_UUID",
-                    "text": "FEDD",
-                    "companyId": 0,
-                    "dataPrefixHex": "",
-                    "radio": null,
-                    "enabled": true
-                },
-                {
-                    "kind": "MANUFACTURER_ID",
-                    "text": "",
-                    "companyId": 199,
-                    "dataPrefixHex": "",
-                    "radio": null,
-                    "enabled": true
                 }
             ],
             "minPeers": 0,
@@ -65051,6 +67277,32 @@
                     }
                 ]
             },
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-tilt",
+            "name": "Tilt hydrometer",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 76,
+                    "dataPrefixHex": "0215A495BB",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Tilt home-brew hydrometer. The iBeacon id is Tilt's. The generic iBeacon label stays off this radio.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
             "publisher": "fieldwatch"
         },
         {
@@ -67420,6 +69672,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-trane",
+            "name": "Trane",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "TRANE_BLE_DEVICE",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Trane heating and air equipment. The Bluetooth name is TRANE_BLE_DEVICE.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-trendnet",
             "name": "TRENDnet",
             "enabled": true,
@@ -68605,6 +70883,32 @@
             "attentionNote": "Utility, Inc radio. Reported in public-safety vehicle AP work. Pattern match, not that agency. Look with your eyes.",
             "builtIn": true,
             "kind": "LAW_ENFORCEMENT",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-v100-dashcam",
+            "name": "V100 dashcam",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "V100_????????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Dashcam Wi-Fi. The name is V100_ plus eight characters. Vantop and E-YEEGER tell the phone to join that network. Bluetooth does not match. A renamed camera does not match.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "VEHICLE",
             "publisher": "fieldwatch"
         },
         {
@@ -69858,6 +72162,32 @@
             "publisher": "fieldwatch"
         },
         {
+            "id": "fleet-vgate",
+            "name": "Vgate iCar",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 7,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "IOS-Vlink",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Vgate iCar Pro OBD adapter. The Bluetooth name is IOS-Vlink. It is on while the car powers the port. The Classic name is not this row.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "VEHICLE",
+            "publisher": "fieldwatch"
+        },
+        {
             "id": "fleet-vgc-bhm-88",
             "name": "VGC BHM-88",
             "enabled": true,
@@ -69891,10 +72221,10 @@
             "colorIndex": 7,
             "rules": [
                 {
-                    "kind": "MANUFACTURER_ID",
+                    "kind": "MANUFACTURER_DATA",
                     "text": "",
                     "companyId": 737,
-                    "dataPrefixHex": "",
+                    "dataPrefixHex": "10",
                     "radio": "BLE",
                     "enabled": true
                 },
@@ -69935,7 +72265,7 @@
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Victron solar controller, shunt, or GX monitor, common on an RV or a boat. The company id is Victron's, the Bluetooth name starts with SmartSolar, SmartShunt, or Cerbo GX, or the Wi-Fi name starts with venus-HQ.",
+            "notes": "Victron solar controller, shunt, or GX monitor, common on an RV or a boat. The company id matches when the manufacturer data starts with 10. The Bluetooth name starts with SmartSolar, SmartShunt, or Cerbo GX, or the Wi-Fi name starts with venus-HQ.",
             "attentionNote": "",
             "builtIn": true,
             "kind": "VEHICLE",
@@ -70419,6 +72749,88 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "HEALTH",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-windows-pc",
+            "name": "Windows PC",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "DIRECT-??DESKTOP-*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "DIRECT-??LAPTOP-*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "DESKTOP-??????? ????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "LAPTOP-??????? ????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "LAPTOP-???????? ????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "WIFI",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "DESKTOP-???????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "LAPTOP-???????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "LAPTOP-????????",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Windows PC still using its factory name. That name is DESKTOP- or LAPTOP- plus random characters, on a Wi-Fi Direct group, a mobile hotspot, or Bluetooth.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "PHONE",
             "publisher": "fieldwatch"
         },
         {
@@ -70953,6 +73365,93 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "HOME",
+            "publisher": "fieldwatch"
+        },
+        {
+            "id": "fleet-zwift",
+            "name": "Zwift controller",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 6,
+            "rules": [
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 2378,
+                    "dataPrefixHex": "02",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 2378,
+                    "dataPrefixHex": "03",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 2378,
+                    "dataPrefixHex": "07",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 2378,
+                    "dataPrefixHex": "08",
+                    "radio": "BLE",
+                    "enabled": true
+                },
+                {
+                    "kind": "MANUFACTURER_DATA",
+                    "text": "",
+                    "companyId": 2378,
+                    "dataPrefixHex": "09",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Zwift Play, Ride, or Click controller. It is heard while it is on and not connected to Zwift. The company id alone is not the rule. A trainer is not this row.",
+            "attentionNote": "",
+            "builtIn": true,
+            "kind": "OTHER",
+            "decode": {
+                "source": "manufacturerData",
+                "serviceUuid": null,
+                "companyId": 2378,
+                "fields": [
+                    {
+                        "id": "device",
+                        "label": "Controller",
+                        "offset": 0,
+                        "length": null,
+                        "type": "u8",
+                        "endian": "le",
+                        "bitOffset": null,
+                        "bitWidth": null,
+                        "scale": null,
+                        "offsetAdd": null,
+                        "modulo": null,
+                        "unit": null,
+                        "enum": {
+                            "2": "Play right",
+                            "3": "Play left",
+                            "7": "Ride right",
+                            "8": "Ride left",
+                            "9": "Click"
+                        },
+                        "when": null
+                    }
+                ]
+            },
             "publisher": "fieldwatch"
         },
         {

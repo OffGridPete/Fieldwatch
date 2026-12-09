@@ -227,28 +227,28 @@ class LanguagePackTest {
         assertTrue(current.newKeys.contains("cell.master"))
         assertFalse(current.newKeys.contains("tab.pause"))
         val since138 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.38"))
-        assertEquals(311, since138.newSince)
+        assertEquals(399, since138.newSince)
         assertTrue(since138.newKeys.contains("update.now"))
         val since140 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.40"))
-        assertEquals(297, since140.newSince)
+        assertEquals(385, since140.newSince)
         assertTrue(since140.newKeys.contains("update.notes"))
         val since141 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.41"))
-        assertEquals(296, since141.newSince)
+        assertEquals(384, since141.newSince)
         assertTrue(since141.newKeys.contains("ui.signal.lost"))
         val since142 = ok(pack("tab.live" to "Direct", writtenFor = "1.1.42"))
-        assertEquals(293, since142.newSince)
+        assertEquals(381, since142.newSince)
         assertTrue(since142.newKeys.contains("class.twoway"))
         assertTrue(since142.newKeys.contains("class.military"))
         assertTrue(since142.newKeys.contains("catalog.needs.app.title"))
         assertTrue(since142.newKeys.contains("ui.catalog.request"))
         val caughtUp = ok(pack("tab.live" to "Direct", writtenFor = "1.1.43"))
-        assertEquals(286, caughtUp.newSince)
+        assertEquals(374, caughtUp.newSince)
         val previous = ok(pack("tab.live" to "Direct", writtenFor = "1.1.44"))
-        assertEquals(178, previous.newSince)
+        assertEquals(266, previous.newSince)
         val shipped = ok(pack("tab.live" to "Direct", writtenFor = "1.2.0"))
-        assertEquals(115, shipped.newSince)
+        assertEquals(203, shipped.newSince)
         val thisRelease = ok(pack("tab.live" to "Direct", writtenFor = "1.2.1"))
-        assertEquals(115, thisRelease.newSince)
+        assertEquals(203, thisRelease.newSince)
         assertTrue(thisRelease.newKeys.contains("settings.layer.alert.group"))
         assertTrue(thisRelease.newKeys.contains("settings.layer.alert.group.note"))
         assertTrue(thisRelease.newKeys.contains("ui.mute.label"))
@@ -267,7 +267,7 @@ class LanguagePackTest {
         assertTrue(thisRelease.newKeys.contains("ui.rid.emergency.plain"))
         assertTrue(thisRelease.newKeys.contains("ui.battery.protection"))
         val released = ok(pack("tab.live" to "Direct", writtenFor = "1.2.2"))
-        assertEquals(58, released.newSince)
+        assertEquals(146, released.newSince)
         assertTrue(released.newKeys.contains("ui.radio.muted"))
         assertTrue(released.newKeys.contains("live.sit.keeping"))
         assertTrue(released.newKeys.contains("tracker.pass"))
@@ -285,14 +285,113 @@ class LanguagePackTest {
         assertTrue(released.newKeys.contains("voice.wifi.hidden"))
         assertTrue(released.newKeys.contains("voice.wifi.hidden.note"))
         val thisShip = ok(pack("tab.live" to "Direct", writtenFor = "1.2.3"))
-        assertEquals(47, thisShip.newSince)
+        assertEquals(135, thisShip.newSince)
         assertTrue(thisShip.newKeys.contains("speech.hidden"))
         assertTrue(thisShip.newKeys.contains("ui.cell.send.tak"))
         assertTrue(thisShip.newKeys.contains("collection.section"))
         val next = ok(pack("tab.live" to "Direct", writtenFor = "1.2.4"))
-        assertEquals(0, next.newSince)
+        assertEquals(88, next.newSince)
+        assertTrue(next.newKeys.contains("map.cameras.open"))
+        assertTrue(next.newKeys.contains("map.cameras.alerts.on"))
+        assertTrue(next.newKeys.contains("map.cameras.alerts.off"))
         val ship125 = ok(pack("tab.live" to "Direct", writtenFor = "1.2.5"))
-        assertEquals(0, ship125.newSince)
+        assertEquals(85, ship125.newSince)
+        assertTrue(ship125.newKeys.contains("settings.topic.automation"))
+        assertTrue(ship125.newKeys.contains("settings.automation.allow"))
+        assertTrue(ship125.newKeys.contains("settings.automation.apps"))
+        assertTrue(ship125.newKeys.contains("settings.automation.alerts"))
+        assertTrue(ship125.newKeys.contains("settings.automation.note"))
+        assertTrue(ship125.newKeys.contains("settings.automation.export"))
+        assertTrue(ship125.newKeys.contains("settings.automation.export.note"))
+        assertTrue(ship125.newKeys.contains("settings.automation.boot"))
+        assertTrue(ship125.newKeys.contains("settings.automation.boot.note"))
+        assertTrue(ship125.newKeys.contains("map.alert.sound.on"))
+        assertTrue(ship125.newKeys.contains("map.alert.sound.off"))
+        assertTrue(ship125.newKeys.contains("ui.mute.alert.sound"))
+        assertTrue(ship125.newKeys.contains("ui.mute.alert.sound.note"))
+        assertTrue(ship125.newKeys.contains("tracker.sensitivity"))
+        assertTrue(ship125.newKeys.contains("tracker.sensitivity.low"))
+        assertTrue(ship125.newKeys.contains("tracker.sensitivity.standard"))
+        assertTrue(ship125.newKeys.contains("tracker.sensitivity.high"))
+        assertTrue(ship125.newKeys.contains("tracker.sensitivity.note"))
+        assertTrue(ship125.newKeys.contains("tracker.places.three"))
+        val feedKeys = listOf(
+            "settings.alertfeed",
+            "settings.alertfeed.address",
+            "settings.alertfeed.camera",
+            "settings.alertfeed.cell",
+            "settings.alertfeed.drone",
+            "settings.alertfeed.emergency",
+            "settings.alertfeed.fields.note",
+            "settings.alertfeed.gnss",
+            "settings.alertfeed.note",
+            "settings.alertfeed.package",
+            "settings.alertfeed.package.note",
+            "settings.alertfeed.position",
+            "settings.alertfeed.quiet",
+            "settings.alertfeed.rssi",
+            "settings.alertfeed.swarm",
+            "settings.alertfeed.token",
+            "settings.alertfeed.token.note",
+            "settings.alertfeed.tracker",
+            "settings.alertfeed.trusted",
+            "settings.alertfeed.watched",
+        )
+        for (key in feedKeys) assertTrue(ship125.newKeys.contains(key))
+        val detailKeys = listOf(
+            "settings.layer.details",
+            "ui.cameras.edited",
+            "ui.cameras.checked",
+            "ui.cameras.run.by",
+            "ui.cameras.mount",
+            "ui.cameras.watches",
+            "ui.cameras.stale",
+            "ui.cameras.list.saved",
+            "ui.cameras.list.old",
+            "ui.cameras.mount.pole",
+            "ui.cameras.mount.wall",
+            "ui.cameras.mount.ceiling",
+            "ui.cameras.mount.street.lamp",
+            "ui.cameras.zone.traffic",
+            "ui.cameras.zone.parking",
+            "ui.cameras.zone.entrance",
+            "ui.cameras.zone.town",
+            "ui.cameras.zone.building",
+            "ui.cameras.zone.street",
+            "ui.cameras.zone.area",
+            "ui.longest.heard",
+            "ui.night.schedule",
+            "ui.night.schedule.note",
+            "export.omit.mine",
+            "export.omit.mine.note",
+            "export.omit.mine.empty",
+        )
+        for (key in detailKeys) assertTrue(ship125.newKeys.contains(key))
+        val mapOfflineKeys = listOf(
+            "map.offline.load",
+            "map.offline.rows",
+            "map.offline.help",
+            "map.offline.or",
+            "map.offline.rows.note",
+            "map.offline.remove.confirm",
+            "map.offline.detail",
+            "map.offline.gap",
+            "map.offline.fail.title",
+            "map.offline.storage",
+            "map.offline.copy",
+            "map.offline.notmap",
+            "map.offline.vector",
+            "map.offline.format",
+            "map.offline.table",
+            "map.offline.empty",
+            "map.offline.open",
+            "map.offline.missing.title",
+            "map.offline.again",
+            "map.offline.progress",
+        )
+        for (key in mapOfflineKeys) assertTrue(ship125.newKeys.contains(key))
+        val ship126 = ok(pack("tab.live" to "Direct", writtenFor = "1.2.6"))
+        assertEquals(0, ship126.newSince)
         val missing = ok(pack("tab.live" to "Direct"))
         assertNull(missing.newSince)
         val odd = ok(pack("tab.live" to "Direct", writtenFor = "v1.1.21"))
@@ -652,7 +751,7 @@ class LanguagePackTest {
             val parsed = LanguagePack.parse(File(dir, "${bundled.tag}.json").readBytes())
             val preview = (parsed as LanguageParse.Ok).preview
             assertEquals(bundled.name, preview.language)
-            assertEquals("${bundled.tag} writtenFor", "1.2.5", preview.writtenFor)
+            assertEquals("${bundled.tag} writtenFor", "1.2.6", preview.writtenFor)
             assertTrue("${bundled.tag} display.live.path", preview.accepted.containsKey("display.live.path"))
             assertTrue("${bundled.tag} display.recenter", preview.accepted.containsKey("display.recenter"))
             assertTrue("${bundled.tag} map.north.up", preview.accepted.containsKey("map.north.up"))
