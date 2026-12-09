@@ -27,8 +27,8 @@ class AppUpdateTest {
     fun thePublishedNotesFileIsThisVersion() {
         val published = listOf(
             "Plug Fieldwatch into your own setup. Name an app you already run, like Tasker, and Fieldwatch hands it an alert the moment a warning fires, with the signature, its class, the time, and signal strength. That app can also start or stop a scan, ask what watched radios are on the air, and save a sit or the log. It all stays on the phone and nothing goes over the network. If you use Tasker, turn on Let other apps control Fieldwatch in the new Automation menu under Settings.",
-            "Bring your own map. Load a map you made before you left, like USGS topo sheets, and see real terrain under your path even with no signal.",
             "NOTE: If you are using Tasker, turn on Let other apps control Fieldwatch. It is in the new Automation menu under Settings, and it stays off until you turn it on.",
+            "Bring your own map. Load a map you made before you left, like USGS topo sheets, and see real terrain under your path even with no signal.",
             "Auto night mode turns the red display on at dusk and off at dawn.",
             "Tracker sensitivity lets you choose how early tracker warnings speak up, and like all of these warnings, it's a guide, not proof.",
             "A new mute on the live map quiets a watched radio without hiding it.",

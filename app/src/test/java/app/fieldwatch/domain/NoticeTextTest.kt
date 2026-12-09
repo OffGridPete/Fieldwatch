@@ -14,7 +14,7 @@ class NoticeTextTest {
         assertEquals(10, parts.size)
         assertEquals(note.notes, parts.joinToString("\n\n"))
         assertTrue(parts[0].startsWith("Plug Fieldwatch"))
-        assertTrue(parts[2].startsWith("NOTE: If you are using Tasker"))
+        assertTrue(parts[1].startsWith("NOTE: If you are using Tasker"))
         assertTrue(parts.last().startsWith("508 signatures"))
     }
 
