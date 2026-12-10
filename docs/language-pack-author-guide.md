@@ -6,7 +6,7 @@ Language packs are made by other people. They are not reviewed or certified by O
 
 The available languages that ship inside the APK are a separate draft. They were translated with AI. A line can be wrong. Perfection is not guaranteed. They are already on the phone. Do not tell those users to import the bundled file. If a bundled line is wrong, open a GitHub issue: https://github.com/OffGridPete/Fieldwatch/issues
 
-Off Grid Pete LLC is not adding more languages to this repository. To share a translation, put the file in a repository of your own. People import that file. This guide is for a language that is not in the APK, or for a replacement a person chooses to import.
+Thank you for translating Fieldwatch. This guide is for a language that is not in the APK, or for a replacement a person chooses to import. To share the file, see Share your language pack.
 
 ## Start from the English template
 
@@ -57,8 +57,20 @@ Leave these words as written: Wi-Fi, Bluetooth, GPS, GNSS, USB, PDF, CSV, ATAK, 
 
 Export a fresh English template and translate the lines the file does not have. Import the pack and use Save report. Missing names every key the file lacks. The dialog line "{n} keys are new since your pack." only counts keys added after `writtenFor`. Leave `writtenFor` as the version of that template.
 
+## Share your language pack
+
+Thank you. A translation lets people read Fieldwatch in their language, and that work is welcome.
+
+The languages inside the app are the ones that can be kept current. Each one has to move forward when Fieldwatch changes, and the resources for that are limited, so only a small set ships in the APK. Your pack can still reach people. The way to share it is a public GitHub repository that you keep, with the JSON file in it. Give people the link to that repository.
+
+They install Fieldwatch the usual way and stay on the current version. They do not need a special build, and Fieldwatch does not download the pack. They import your file from Settings → Language. When you update the file, they import the new one. One pack replaces the last. It does not merge.
+
+In the repository, name the language and the Fieldwatch version in `writtenFor`. Say that the file is your translation. It is not reviewed or certified by Off Grid Pete LLC. The app shows that sentence on import.
+
+Over time, as resources allow, Off Grid Pete LLC may bring more languages into the app. Until then, a repository of your own is how people use the translation, on the Fieldwatch they already have.
+
 ## What to tell the person who imports the file
 
-Tell them to import the file from Settings → Language, or from the first-run door when their phone language is not English and not one of the bundled languages. The in-app wording for phone users belongs in the Fieldwatch user manual. This guide does not replace that manual.
+Give them the link to your repository so they can take the current file. Tell them to import it from Settings → Language, or from the first-run door when their phone language is not English and not one of the bundled languages. The in-app wording for phone users belongs in the Fieldwatch user manual. This guide does not replace that manual.
 
 A bundled language is already in the APK. Do not tell those users to import it.
