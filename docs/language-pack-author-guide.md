@@ -67,7 +67,9 @@ They install Fieldwatch the usual way and stay on the current version. They do n
 
 In the repository, name the language and the Fieldwatch version in `writtenFor`. Say that the file is your translation. It is not reviewed or certified by Off Grid Pete LLC. The app shows that sentence on import.
 
-Over time, as resources allow, Off Grid Pete LLC may bring more languages into the app. Until then, a repository of your own is how people use the translation, on the Fieldwatch they already have.
+Once the file is in your repository, open an enhancement issue on Fieldwatch: https://github.com/OffGridPete/Fieldwatch/issues
+
+Name the language and paste the link to your repository. That issue is how the pack can be considered for inclusion in the app when resources allow. Until then, people use your repository and import the file on the Fieldwatch they already have.
 
 ## What to tell the person who imports the file
 
