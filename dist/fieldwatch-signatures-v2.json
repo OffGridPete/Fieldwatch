@@ -3,7 +3,7 @@
     "formatVersion": 1,
     "exportedAt": "",
     "appVersion": "stock",
-    "catalogVersion": 154,
+    "catalogVersion": 155,
     "fleets": [
         {
             "id": "fleet-70mai",
@@ -8950,14 +8950,22 @@
                     "dataPrefixHex": "",
                     "radio": "BLE",
                     "enabled": true
+                },
+                {
+                    "kind": "SERVICE_UUID",
+                    "text": "D5C4",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": null,
+                    "enabled": true
                 }
             ],
             "minPeers": 0,
             "peerWindowSec": 60,
             "clusterByOui": false,
             "sequentialMac": false,
-            "notes": "Bee Pioneer wearable recorder (now Amazon). Always-on audio capture.",
-            "attentionNote": "Bee Pioneer wearable recorder (Amazon). BLE service 03d5d5c4. It records conversations. Not proof someone is recording you. A miss is not a clean bill (off, or a different brand). Look with your eyes.",
+            "notes": "Bee Pioneer wearable recorder (now Amazon). A Bee that advertises service d5c4 matches. The name Bee Pioneer still matches, and the long service still matches. Always-on audio capture.",
+            "attentionNote": "Bee Pioneer wearable recorder (Amazon). The short service d5c4 is what a Pioneer advertisement carries. It records conversations. Not proof someone is recording you. A miss is not a clean bill (off, or a different brand). Look with your eyes.",
             "builtIn": true,
             "kind": "WEARABLE"
         },
@@ -56216,6 +56224,31 @@
             "attentionNote": "",
             "builtIn": true,
             "kind": "ISP"
+        },
+        {
+            "id": "fleet-pocket",
+            "name": "Pocket",
+            "enabled": true,
+            "matchAny": true,
+            "colorIndex": 3,
+            "rules": [
+                {
+                    "kind": "NAME_GLOB",
+                    "text": "PKT01_*",
+                    "companyId": 0,
+                    "dataPrefixHex": "",
+                    "radio": "BLE",
+                    "enabled": true
+                }
+            ],
+            "minPeers": 0,
+            "peerWindowSec": 60,
+            "clusterByOui": false,
+            "sequentialMac": false,
+            "notes": "Pocket AI note-taker. A Bluetooth name that starts with PKT01_ is this recorder. That name is sent while pairing and while no phone is connected. The Wi-Fi name is hidden. The color in the name is not part of the rule.",
+            "attentionNote": "Pocket AI note-taker. Bluetooth name PKT01_. It records conversations. Not proof someone is recording you. A miss is not a clean bill (off, connected to its phone, or a different brand). Look with your eyes.",
+            "builtIn": true,
+            "kind": "WEARABLE"
         },
         {
             "id": "fleet-pokemon-go-plus",

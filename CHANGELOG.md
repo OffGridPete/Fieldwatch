@@ -4,6 +4,10 @@ Newest first. This is Fieldwatch (`app.fieldwatch`). Each build below is what Se
 
 Fieldwatch continues the Spectre 1.2.14 field build under a new name, application id, and the MIT License. It does not replace Spectre on a phone.
 
+## Unreleased
+
+- Catalog 155 adds Pocket. Pocket matches a Bluetooth name that starts with PKT01_. That name is sent while pairing and while no phone is connected. The Wi-Fi name is hidden. A renamed unit does not match. Pocket beeps. Bee Pendant also matches service d5c4 in the advertisement. The name Bee Pioneer still matches, and the long service still matches. The Bee company id and the bare name Bee stay off.
+
 ## 1.2.6 — 9 December 2026
 
 - On Show live path, alert sound and known-camera alerts stay gray while they are off. The speaker stays whole. The sound arcs show only while that choice is on.

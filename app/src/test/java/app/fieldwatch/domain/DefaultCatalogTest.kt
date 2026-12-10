@@ -28,6 +28,7 @@ import app.fieldwatch.data.ADDED_IN_V150
 import app.fieldwatch.data.ADDED_IN_V152
 import app.fieldwatch.data.ADDED_IN_V153
 import app.fieldwatch.data.ADDED_IN_V154
+import app.fieldwatch.data.ADDED_IN_V155
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -737,7 +738,7 @@ class DefaultCatalogTest {
         assertTrue(chipolo.rules.any { it.kind == RuleKind.SERVICE_UUID && it.text.equals("FE33", true) })
         assertFalse(chipolo.rules.any { it.text.equals("FE65", true) || it.text.equals("FE34", true) })
         assertTrue(DeviceExplain.uuidGloss("FE33")!!.contains("Chipolo"))
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
 
         val unnamed = ble(name = "", serviceUuids = listOf("FE33"))
             .copy(key = "BLE:c1", mac = "AA:BB:CC:DD:EE:41")
@@ -1015,7 +1016,7 @@ class DefaultCatalogTest {
             "fleet-irobot",
         )
         assertEquals(added.toSet(), stock.map { it.id }.filter { it in added }.toSet())
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         added.forEach { id ->
             val row = stock.single { it.id == id }
@@ -2127,7 +2128,7 @@ class DefaultCatalogTest {
     fun catalog116AddsLednetwfEzLynkTrackunitAndOontz() {
         val stock = DefaultCatalog.fleets()
         val added = listOf("fleet-lednetwf", "fleet-ez-lynk", "fleet-trackunit", "fleet-oontz")
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(added.toSet(), stock.map { it.id }.filter { it in added }.toSet())
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         added.forEach { id ->
@@ -2248,7 +2249,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog117AddsItagViofoAndTheUfoDrone() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         val tag = stock.single { it.id == "fleet-itag" }
         val cam = stock.single { it.id == "fleet-viofo" }
@@ -2322,7 +2323,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog118AddsSetupAndSerialNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         val tuya = stock.single { it.id == "fleet-tuya" }
         val unifi = stock.single { it.id == "fleet-unifi" }
@@ -2401,7 +2402,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog118AddsProductNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(ADDED_IN_V118.size, 29)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         ADDED_IN_V118.forEach { id ->
@@ -2522,7 +2523,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog119AddsEightNamesOnExistingRows() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         val ids = listOf(
             "fleet-govee",
@@ -2631,7 +2632,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog120AddsTheFitRows() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(18, ADDED_IN_V120.size)
         assertEquals(ADDED_IN_V120.toSet(), stock.map { it.id }.filter { it in ADDED_IN_V120 }.toSet())
@@ -2925,7 +2926,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog121AddsTheHeardNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(6, ADDED_IN_V121.size)
         assertEquals(ADDED_IN_V121.toSet(), stock.map { it.id }.filter { it in ADDED_IN_V121 }.toSet())
@@ -3096,7 +3097,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog122AddsNamesOnExistingRows() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         val ids = listOf(
             "fleet-levoit",
@@ -3316,7 +3317,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog123AddsConcept2AndKeiser() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(2, ADDED_IN_V123.size)
         assertEquals(ADDED_IN_V123.toSet(), stock.map { it.id }.filter { it in ADDED_IN_V123 }.toSet())
@@ -3433,7 +3434,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog124AddsLifeFitness() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-life-fitness"), ADDED_IN_V124)
         val row = stock.single { it.id == "fleet-life-fitness" }
@@ -3511,7 +3512,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog125AddsRainBirdAndTheTwoNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-rain-bird"), ADDED_IN_V125)
         val row = stock.single { it.id == "fleet-rain-bird" }
@@ -3613,7 +3614,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog126AddsTwoRowsAndThreeNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-rockford-fosgate", "fleet-veepeak"), ADDED_IN_V126)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
@@ -3758,7 +3759,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog127AddsTheCut() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(41, ADDED_IN_V127.size)
         assertEquals(ADDED_IN_V127, ADDED_IN_V127.distinct())
@@ -4201,7 +4202,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog128AddsTheCut() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(5, ADDED_IN_V128.size)
         assertEquals(ADDED_IN_V128, ADDED_IN_V128.distinct())
@@ -4427,7 +4428,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog129AddsTheCameraSetupNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(5, ADDED_IN_V129.size)
         assertEquals(ADDED_IN_V129, ADDED_IN_V129.distinct())
@@ -4537,7 +4538,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog130AddsVigiAndTheHikvisionSetupName() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-vigi"), ADDED_IN_V130)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
@@ -4609,7 +4610,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog131AddsYamahaCcu() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-yamaha-ccu"), ADDED_IN_V131)
         val row = stock.single { it.id == "fleet-yamaha-ccu" }
@@ -4672,7 +4673,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog132AddsContixoF22() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-contixo-f22"), ADDED_IN_V132)
         val row = stock.single { it.id == "fleet-contixo-f22" }
@@ -4719,7 +4720,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog133MatchesLinksysBluetoothName() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         val row = stock.single { it.id == "fleet-linksys" }
         assertEquals("Linksys", row.name)
         assertEquals(SignatureClass.ISP, row.kind)
@@ -4770,7 +4771,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog134AddsStarkey() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-starkey"), ADDED_IN_V134)
         val row = stock.single { it.id == "fleet-starkey" }
@@ -4815,7 +4816,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog135AddsHearingAid() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-hearing-aid"), ADDED_IN_V135)
         val row = stock.single { it.id == "fleet-hearing-aid" }
@@ -4916,7 +4917,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog137AddsPhonak() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-phonak"), ADDED_IN_V137)
         val row = stock.single { it.id == "fleet-phonak" }
@@ -4967,7 +4968,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog138AddsMaxtrackMxt144() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-mxt144"), ADDED_IN_V138)
         val row = stock.single { it.id == "fleet-mxt144" }
@@ -5022,7 +5023,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog139MatchesRenamedMeshtasticByServiceUuid() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         val row = stock.single { it.id == "fleet-meshtastic" }
         assertEquals(SignatureClass.MESH, row.kind)
         assertTrue(row.matchAny)
@@ -5058,7 +5059,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog140MatchesRound5Names() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         val watch = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         val added = listOf(
             "fleet-polara",
@@ -5176,7 +5177,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog141MatchesPacificTrack() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         val row = stock.single { it.id == "fleet-pacific-track" }
         assertEquals("Pacific Track", row.name)
         assertEquals(SignatureClass.VEHICLE, row.kind)
@@ -5220,7 +5221,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog142MatchesEpsonLSeries() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         val epson = stock.single { it.id == "fleet-epson" }
         assertTrue(epson.rules.any {
             it.kind == RuleKind.NAME_GLOB && it.text == "L3250 Series" && it.radio == RadioKind.BLE
@@ -5259,7 +5260,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog143MatchesTheHeardNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(
             listOf("fleet-bluedriver", "fleet-furbo", "fleet-marshall", "fleet-mocreo", "fleet-oral-b"),
@@ -5413,7 +5414,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog144AddsThreeRowsAndCorrectsTileAndSidewalk() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(
             listOf("fleet-huami", "fleet-movesense", "fleet-windows-pc"),
             ADDED_IN_V144,
@@ -5548,7 +5549,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog145AddsSixRowsAndDropsTheSharedChipIds() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(
             listOf(
                 "fleet-switchbot",
@@ -5698,7 +5699,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog146AddsTheFulifeName() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(listOf("fleet-alliance-bt"), ADDED_IN_V146)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         val row = stock.single { it.id == "fleet-alliance-bt" }
@@ -5747,7 +5748,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog147AddsSonnet3() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(listOf("fleet-sonnet-3"), ADDED_IN_V147)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
@@ -5806,7 +5807,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog148AddsEightRows() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(
             listOf(
@@ -6040,7 +6041,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog149AddsSevenRowsAndFixesGoproAndKontakt() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(
             listOf(
@@ -6259,7 +6260,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog150AddsEightRowsAndTightensThree() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(
             listOf(
@@ -6500,7 +6501,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog152AddsFiveRows() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(
             listOf(
@@ -6646,7 +6647,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog153AddsThreeRowsAndTwoNames() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(stock.size, stock.map { it.id }.distinct().size)
         assertEquals(
             listOf(
@@ -6781,7 +6782,7 @@ class DefaultCatalogTest {
     @Test
     fun catalog154AddsTwoDashcamsAndMotiveSerial() {
         val stock = DefaultCatalog.fleets()
-        assertEquals(508, stock.size)
+        assertEquals(509, stock.size)
         assertEquals(listOf("fleet-dash-cam", "fleet-v100-dashcam"), ADDED_IN_V154)
         val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
         val hexNote = Regex("""0x[0-9A-Fa-f]{2,}""")
@@ -6807,6 +6808,99 @@ class DefaultCatalogTest {
         val motive = stock.single { it.id == "fleet-motive" }
         assertTrue(motive.notes.contains("ADBV52JG plus six characters"))
         assertFalse(motive.rules.any { it.text.equals("FC70", true) || it.text == "ADBV52*" })
+    }
+
+    @Test
+    fun catalog155AddsPocketAndBeeAdvertisedService() {
+        val stock = DefaultCatalog.fleets()
+        assertEquals(509, stock.size)
+        assertEquals(listOf("fleet-pocket"), ADDED_IN_V155)
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        val hexNote = Regex("""0x[0-9A-Fa-f]{2,}""")
+        val bee = stock.single { it.id == "fleet-bee" }
+        val pocket = stock.single { it.id == "fleet-pocket" }
+        assertEquals("Pocket", pocket.name)
+        assertTrue(pocket.builtIn)
+        assertTrue(pocket.enabled)
+        assertTrue(pocket.matchAny)
+        assertEquals(SignatureClass.WEARABLE, pocket.kind)
+        assertEquals(bee.colorIndex, pocket.colorIndex)
+        assertEquals(listOf(bleGlob("PKT01_*")), pocket.rules)
+        assertTrue(pocket.attentionNote.isNotBlank())
+        assertTrue("fleet-pocket" in watched)
+        assertTrue(pocket.notes.contains("PKT01_"))
+        assertTrue(pocket.notes.contains("Wi-Fi name is hidden"))
+        assertFalse(hexNote.containsMatchIn(pocket.notes))
+        assertFalse(hexNote.containsMatchIn(pocket.attentionNote))
+        assertFalse(pocket.notes.contains("Frontier"))
+        assertFalse(pocket.notes.contains("Eclipse"))
+        assertTrue(bee.rules.any { it.kind == RuleKind.SERVICE_UUID && it.text == "D5C4" && it.radio == null })
+        assertTrue(bee.rules.any { it.text == "03D5D5C4-A86C-11EE-9D89-8F2089A49E7E" })
+        assertTrue(bee.rules.any { it.text == "Bee Pioneer" && it.kind == RuleKind.NAME_CONTAINS })
+        assertFalse(bee.rules.any { it.companyId != 0 })
+        assertFalse(bee.rules.any { it.text.equals("Bee", ignoreCase = true) })
+        assertTrue(bee.notes.contains("service d5c4"))
+        assertTrue(bee.attentionNote.contains("short service d5c4"))
+        assertFalse(bee.notes.contains("Frontier"))
+        assertFalse(bee.notes.contains("Eclipse"))
+        assertFalse(bee.attentionNote.contains("Frontier"))
+        assertFalse(bee.attentionNote.contains("Eclipse"))
+        assertFalse(hexNote.containsMatchIn(bee.notes))
+        assertFalse(hexNote.containsMatchIn(bee.attentionNote))
+        assertTrue("fleet-bee" in watched)
+
+        val grey = hear(700, name = "PKT01_GREY_0000000e")
+        val greyShort = hear(701, name = "PKT01_GREY")
+        val otherColor = hear(702, name = "PKT01_PINK_00000001")
+        val prefixOnly = hear(703, name = "PKT01_")
+        val noUnderscore = hear(704, name = "PKT01")
+        val pkt02 = hear(705, name = "PKT02_GREY_0000000e")
+        val barePocket = hear(706, name = "Pocket")
+        val pocketWifi = wifi("02:00:00:00:07:07", "PKT01_GREY_0000000e")
+        val advertised = hear(710, uuids = listOf("0000d5c4-0000-1000-8000-00805f9b34fb"))
+        val shortService = hear(711, uuids = listOf("D5C4"))
+        val longService = hear(712, uuids = listOf("03D5D5C4-A86C-11EE-9D89-8F2089A49E7E"))
+        val pioneer = hear(713, name = "Bee Pioneer")
+        val pioneerTail = hear(714, name = "Bee Pioneer 2")
+        val bareBee = hear(715, name = "Bee")
+        val beeWifi = wifi("02:00:00:00:07:16", "Bee Pioneer")
+        val companyOnly = mfg(717, 48878, "0102030405060708")
+        val namedCompany = hear(718, name = "Bee").copy(manufacturerId = 48878, manufacturerDataHex = "0102030405060708")
+        val frontierCompany = mfg(719, 48879, "01020304050607080103")
+        val seeed = hear(720, name = "HMSoft", uuids = listOf("FFE0"))
+
+        val hits = SignatureEngine().match(
+            listOf(
+                grey, greyShort, otherColor, prefixOnly, noUnderscore, pkt02, barePocket, pocketWifi,
+                advertised, shortService, longService, pioneer, pioneerTail, bareBee, beeWifi,
+                companyOnly, namedCompany, frontierCompany, seeed,
+            ),
+            stock,
+        )
+        fun ids(radio: Sighting) = hits.getValue(radio.key)
+
+        assertEquals(setOf("fleet-pocket"), ids(grey))
+        assertEquals(setOf("fleet-pocket"), ids(greyShort))
+        assertEquals(setOf("fleet-pocket"), ids(otherColor))
+        assertEquals(setOf("fleet-pocket"), ids(prefixOnly))
+        assertFalse("PKT01", "fleet-pocket" in ids(noUnderscore))
+        assertFalse("PKT02", "fleet-pocket" in ids(pkt02))
+        assertFalse("bare Pocket", "fleet-pocket" in ids(barePocket))
+        assertFalse("Pocket Wi-Fi", "fleet-pocket" in ids(pocketWifi))
+
+        assertEquals(setOf("fleet-bee"), ids(advertised))
+        assertEquals(setOf("fleet-bee"), ids(shortService))
+        assertEquals(setOf("fleet-bee"), ids(longService))
+        assertEquals(setOf("fleet-bee"), ids(pioneer))
+        assertTrue("Bee Pioneer tail", "fleet-bee" in ids(pioneerTail))
+        assertFalse("bare Bee", "fleet-bee" in ids(bareBee))
+        assertFalse("Bee Pioneer Wi-Fi", "fleet-bee" in ids(beeWifi))
+        assertFalse("company 48878", "fleet-bee" in ids(companyOnly))
+        assertFalse("named company 48878", "fleet-bee" in ids(namedCompany))
+        assertFalse("company 48879", "fleet-bee" in ids(frontierCompany))
+        assertFalse("Seeed module", "fleet-bee" in ids(seeed))
+        assertFalse("Pocket is not a Bee", "fleet-bee" in ids(grey))
+        assertFalse("Bee is not a Pocket", "fleet-pocket" in ids(pioneer))
     }
 
     private fun wifiGlob(pattern: String) =

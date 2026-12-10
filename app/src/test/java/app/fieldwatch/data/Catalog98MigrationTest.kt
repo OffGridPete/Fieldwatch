@@ -2447,3 +2447,73 @@ class Catalog154MigrationTest {
         assertFalse(noteKept.builtIn)
     }
 }
+
+class Catalog155MigrationTest {
+    @Test
+    fun addsPocketAndRefreshesBeeNotesWhenUnedited() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 155)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val oldBee = stock.getValue("fleet-bee").copy(
+            notes = BEE_NOTES_BEFORE_V155,
+            attentionNote = BEE_ATTENTION_BEFORE_V155,
+        )
+        val editedNotes = oldBee.copy(notes = "My bee note")
+        val editedAttention = oldBee.copy(attentionNote = "My attention")
+        val (added, watches) = catalog155Migrate(
+            listOf(other, oldBee, editedNotes, editedAttention),
+            stock,
+        )
+        assertEquals(5, added.size)
+        assertEquals(
+            listOf("Bee Pendant", "Bee Pendant", "Bee Pendant", "Mazda", "Pocket"),
+            added.map { it.name },
+        )
+        val pocket = added.single { it.id == "fleet-pocket" }
+        assertEquals(stock.getValue("fleet-pocket").rules, pocket.rules)
+        assertTrue(pocket.builtIn)
+        assertTrue(pocket.attentionNote.isNotBlank())
+        assertEquals(SignatureClass.WEARABLE, pocket.kind)
+        assertEquals(listOf("watch-fleet-pocket"), watches.map { it.id })
+        assertEquals("Pocket", watches.single().label)
+
+        val fresh = stock.getValue("fleet-bee")
+        val unedited = added.single {
+            it.id == "fleet-bee" && it.notes == fresh.notes && it.attentionNote == fresh.attentionNote
+        }
+        assertEquals(fresh.notes, unedited.notes)
+        val notesKept = added.single { it.notes == "My bee note" }
+        assertEquals(fresh.attentionNote, notesKept.attentionNote)
+        val attentionKept = added.single { it.attentionNote == "My attention" }
+        assertEquals(fresh.notes, attentionKept.notes)
+
+        val (again, againWatches) = catalog155Migrate(added, stock, watches)
+        assertEquals(
+            added.map { it.id to it.notes to it.attentionNote },
+            again.map { it.id to it.notes to it.attentionNote },
+        )
+        assertEquals(watches, againWatches)
+
+        val (_, dropped) = catalog155Migrate(added, stock, emptyList())
+        assertTrue(dropped.isEmpty())
+
+        val already = WatchTarget(id = "watch-fleet-pocket", fleetId = "fleet-pocket", label = "Pocket")
+        val (withRow, stillOne) = catalog155Migrate(listOf(other), stock, listOf(already))
+        assertTrue(withRow.any { it.id == "fleet-pocket" && it.builtIn })
+        assertEquals(listOf(already), stillOne)
+
+        val custom = stock.getValue("fleet-pocket").copy(builtIn = false, name = "Mine")
+        val (kept, keptWatches) = catalog155Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-pocket" }.name)
+        assertFalse(kept.single { it.id == "fleet-pocket" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-pocket" })
+        assertEquals(2, kept.size)
+        assertTrue(keptWatches.isEmpty())
+
+        val customBee = oldBee.copy(builtIn = false)
+        val noteKept = catalog155Migrate(listOf(customBee), stock).first.single { it.id == "fleet-bee" }
+        assertEquals(BEE_NOTES_BEFORE_V155, noteKept.notes)
+        assertEquals(BEE_ATTENTION_BEFORE_V155, noteKept.attentionNote)
+        assertFalse(noteKept.builtIn)
+    }
+}

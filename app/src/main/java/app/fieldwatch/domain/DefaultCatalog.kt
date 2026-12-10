@@ -354,6 +354,7 @@ object DefaultCatalog {
         plaud(),
         limitlessPendant(),
         beePendant(),
+        pocket(),
         omiPendant(),
         friendPendant(),
         retailLedSign(),
@@ -4090,13 +4091,29 @@ object DefaultCatalog {
         colorIndex = Hue.TRACKER,
         kind = SignatureClass.WEARABLE,
         matchAny = true,
-        notes = "Bee Pioneer wearable recorder (now Amazon). Always-on audio capture.",
-        attentionNote = "Bee Pioneer wearable recorder (Amazon). BLE service 03d5d5c4. It records conversations. Not proof someone is recording you. A miss is not a clean bill (off, or a different brand). Look with your eyes.",
+        notes = "Bee Pioneer wearable recorder (now Amazon). A Bee that advertises service d5c4 matches. The name Bee Pioneer still matches, and the long service still matches. Always-on audio capture.",
+        attentionNote = "Bee Pioneer wearable recorder (Amazon). The short service d5c4 is what a Pioneer advertisement carries. It records conversations. Not proof someone is recording you. A miss is not a clean bill (off, or a different brand). Look with your eyes.",
         builtIn = true,
         rules = listOf(
             uuid("03D5D5C4-A86C-11EE-9D89-8F2089A49E7E"),
             bleName("Bee Pioneer"),
             bleGlob("Bee Pioneer*"),
+            uuid("D5C4"),
+        ),
+    )
+
+    private fun pocket() = Fleet(
+        id = "fleet-pocket",
+        name = "Pocket",
+        enabled = true,
+        colorIndex = Hue.TRACKER,
+        kind = SignatureClass.WEARABLE,
+        matchAny = true,
+        notes = "Pocket AI note-taker. A Bluetooth name that starts with PKT01_ is this recorder. That name is sent while pairing and while no phone is connected. The Wi-Fi name is hidden. The color in the name is not part of the rule.",
+        attentionNote = "Pocket AI note-taker. Bluetooth name PKT01_. It records conversations. Not proof someone is recording you. A miss is not a clean bill (off, connected to its phone, or a different brand). Look with your eyes.",
+        builtIn = true,
+        rules = listOf(
+            bleGlob("PKT01_*"),
         ),
     )
 

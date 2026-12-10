@@ -1465,6 +1465,12 @@ class ConfigStore(context: Context) {
             fleets = catalog154Migrate(fleets, catalog)
             version = CATALOG_V154
         }
+        if (version < CATALOG_V155) {
+            val migrated = catalog155Migrate(fleets, catalog, watchlist)
+            fleets = migrated.first
+            watchlist = migrated.second
+            version = CATALOG_V155
+        }
         if (!settings.darkTheme) settings = settings.copy(darkTheme = true)
         if (settings.scanControlsExpanded) settings = settings.copy(scanControlsExpanded = false)
         settings = DroneNear.clamp(RemoteIdSwarm.clamp(settings))
@@ -1512,7 +1518,7 @@ class ConfigStore(context: Context) {
 
     companion object {
         /** Stock catalog generation. Settings footer and the GitHub pack use this. */
-        const val CATALOG_VERSION = 154
+        const val CATALOG_VERSION = 155
         private const val CATALOG_V2 = 2
         private const val CATALOG_V3 = 3
         private const val CATALOG_V4 = 4
@@ -1665,7 +1671,8 @@ class ConfigStore(context: Context) {
         private const val CATALOG_V151 = 151
         private const val CATALOG_V152 = 152
         private const val CATALOG_V153 = 153
-        private const val CATALOG_V154 = CATALOG_VERSION
+        private const val CATALOG_V154 = 154
+        private const val CATALOG_V155 = CATALOG_VERSION
         private val GENERIC_GATT_UUIDS = setOf("180A", "180D", "180F")
         private val POLICY_FLEET_IDS = setOf(
             "fleet-flock-cameras",
@@ -3832,6 +3839,49 @@ internal fun catalog154Migrate(
         val fresh = stock[fleet.id] ?: return@map fleet
         fleet.copy(notes = fresh.notes)
     }
+}
+
+internal val ADDED_IN_V155 = listOf("fleet-pocket")
+
+internal const val BEE_NOTES_BEFORE_V155 =
+    "Bee Pioneer wearable recorder (now Amazon). Always-on audio capture."
+
+internal const val BEE_ATTENTION_BEFORE_V155 =
+    "Bee Pioneer wearable recorder (Amazon). BLE service 03d5d5c4. It records conversations. Not proof someone is recording you. A miss is not a clean bill (off, or a different brand). Look with your eyes."
+
+/**
+ * Catalog 155 adds Pocket when that id is missing.
+ * A custom row with the same id stays. Pocket is bookmarked once,
+ * because Extra attention is filled in. Removing the bookmark later keeps it off.
+ * Bee notes and Extra attention update only while each is still the previous sentence.
+ * The advertised service d5c4 arrives through the missing stock-rule path.
+ * An edited note stays. The Bee company id and the bare name Bee stay off.
+ */
+internal fun catalog155Migrate(
+    fleets: List<Fleet>,
+    stock: Map<String, Fleet>,
+    watchlist: List<WatchTarget> = emptyList(),
+): Pair<List<Fleet>, List<WatchTarget>> {
+    val have = fleets.map { it.id }.toSet()
+    val extras = ADDED_IN_V155.mapNotNull { stock[it] }.filter { it.id !in have }
+    val next = if (extras.isEmpty()) fleets else (fleets + extras).sortedBy { it.name.lowercase() }
+    val noted = next.map { fleet ->
+        if (!fleet.builtIn || fleet.id != "fleet-bee") return@map fleet
+        val fresh = stock[fleet.id] ?: return@map fleet
+        var updated = fleet
+        if (fleet.notes == BEE_NOTES_BEFORE_V155) updated = updated.copy(notes = fresh.notes)
+        if (fleet.attentionNote == BEE_ATTENTION_BEFORE_V155) {
+            updated = updated.copy(attentionNote = fresh.attentionNote)
+        }
+        updated
+    }
+    val watched = watchlist.mapNotNull { it.fleetId }.toSet()
+    val addWatch = if (extras.isNotEmpty()) {
+        DefaultCatalog.defaultWatchlist().filter { it.fleetId in ADDED_IN_V155 && it.fleetId !in watched }
+    } else {
+        emptyList()
+    }
+    return noted to if (addWatch.isEmpty()) watchlist else watchlist + addWatch
 }
 
 /**
