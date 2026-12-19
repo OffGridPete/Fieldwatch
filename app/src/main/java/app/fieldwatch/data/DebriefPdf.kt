@@ -41,7 +41,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -1407,7 +1406,6 @@ object DebriefPdf {
             samples
         }
         if (trace.size < 2) return
-        val dur = (trace.last().at - trace.first().at).coerceAtLeast(1L)
         val tick = Paint().apply {
             color = MUTED
             style = Paint.Style.FILL
@@ -1419,10 +1417,7 @@ object DebriefPdf {
             style = Paint.Style.FILL
             isAntiAlias = true
         }
-        listOf(0.25, 0.5, 0.75).forEach { frac ->
-            val want = trace.first().at + (dur * frac).toLong()
-            val idx = trace.indices.minByOrNull { abs(trace[it].at - want) } ?: return@forEach
-            if (idx == 0 || idx == trace.lastIndex) return@forEach
+        for (idx in SitPathPlot.quarterSamples(trace)) {
             val pt = lay.project(trace[idx].lat, trace[idx].lon)
             val label = TIME_FMT.format(Date(trace[idx].at))
             val tx = ox(pt.x) + 5f

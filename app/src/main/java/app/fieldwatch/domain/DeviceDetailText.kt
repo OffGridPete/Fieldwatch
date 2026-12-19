@@ -22,6 +22,8 @@ object DeviceDetailText {
         demo: Boolean = false,
         phoneLat: Double? = null,
         phoneLon: Double? = null,
+        channelOthers: Int? = null,
+        namedHeard: Set<String> = emptySet(),
     ): String {
         val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
         val iso = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US)
@@ -124,6 +126,9 @@ object DeviceDetailText {
                 },
             )
         }
+        if (device.kind == RadioKind.WIFI && channelOthers != null) {
+            out.append(ChannelCompany.sentence(channelOthers)).append('\n')
+        }
         facts.wifiStandard?.let { line(LanguageText.text("ui.wi.fi.generation"), it) }
         if (facts.centerFreq0 != null || facts.centerFreq1 != null) {
             line(
@@ -210,10 +215,22 @@ object DeviceDetailText {
             facts.capabilities?.takeIf { it.isNotBlank() && it != facts.security }?.let {
                 line(LanguageText.text("ui.capability.string"), it)
             }
-            facts.interworking?.lines(demo)?.takeIf { it.isNotEmpty() }?.let { rows ->
+            RadioFacts.claims(device.name, demo, facts).takeIf { it.isNotEmpty() }?.let { rows ->
                 section(LanguageText.text("ui.ap.says"))
                 out.append(LanguageText.text("ui.ap.says.note")).append('\n')
                 rows.forEach { (label, value) -> line(label, value) }
+            }
+            facts.apRadios?.takeIf { it.isNotEmpty() }?.let { radios ->
+                section(LanguageText.text("ui.ap.radios"))
+                out.append(LanguageText.text("ui.ap.radios.note")).append('\n')
+                radios.forEach { radio ->
+                    out.append(radio.mac).append('\n')
+                    val detail = radio.detail()
+                    if (detail.isNotEmpty()) out.append(detail).append('\n')
+                    if (MacUtil.normalize(radio.mac) in namedHeard) {
+                        out.append(LanguageText.text("ui.ap.radio.heard")).append('\n')
+                    }
+                }
             }
         }
 
@@ -300,7 +317,7 @@ object DeviceDetailText {
             facts.serviceData.forEach { sd ->
                 val named = RadioDb.serviceUuid(sd.uuid)?.let { " ($it)" } ?: ""
                 if (!ExposureNotification.matches(sd.uuid)) {
-                    AdvPayloadDecoder.decodeService(sd).forEach { field -> line(field.label, field.value) }
+                    AdvPayloadDecoder.decodeService(sd, demo).forEach { field -> line(field.label, field.value) }
                 }
                 if (SmartTag.isService(sd.uuid)) {
                     SmartTag.parse(sd.dataHex)?.let { tag ->
@@ -339,7 +356,7 @@ object DeviceDetailText {
                     ),
                     company,
                 )
-                BleAdParser.mfgDecodedFields(rec).forEach { (k, v) -> line(k, v) }
+                BleAdParser.mfgDecodedFields(rec, demo).forEach { (k, v) -> line(k, v) }
                 if (rec.dataHex.isNotBlank()) {
                     line(
                         LanguageText.text("device.raw", mapOf("n" to (rec.dataHex.length / 2).toString())),
@@ -380,6 +397,8 @@ object DeviceDetailText {
                 )
             }
         }
+
+        AdvertisedRead.detailFields(device, demo).forEach { field -> line(field.label, field.value) }
 
         section(LanguageText.text("ui.session.label"))
         line(LanguageText.text("ui.first.seen"), fmt.format(Date(device.firstSeen)))

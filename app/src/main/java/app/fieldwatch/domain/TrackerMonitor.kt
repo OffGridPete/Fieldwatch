@@ -30,6 +30,7 @@ class TrackerMonitor {
         placeFresh: List<TrackerWatch.Notice>,
         pass: TrackerWatch.PassRule = TrackerWatch.PassRule(),
         bar: TrackerWatch.Bar = TrackerWatch.Bar.STANDARD,
+        carries: List<TrackerWatch.AddressCarry> = emptyList(),
     ): TrackerWatch.Notice? = synchronized(lock) {
         val before = _notice.value?.id
         if (!followOn) {
@@ -42,6 +43,7 @@ class TrackerMonitor {
                 enabled = true,
                 pass = pass,
                 bar = bar,
+                carries = carries,
             )
             episodes = follow.episodes
             val live = episodes.map { it.id }.toSet()

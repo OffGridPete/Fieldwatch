@@ -46,12 +46,28 @@ class DroneNearTest {
         val drone = drone("A", meters = 200.0, fleets = setOf("fleet-remote-id", "fleet-dji"))
         val outcome = near.pass(listOf(drone), names, emptySet(), NOW, 250, phone(10f))
         assertEquals(1, outcome.fires.size)
-        assertEquals("Broadcast within 250 m", outcome.fires[0].title)
+        assertEquals("Drone 250 meter perimeter breach.", outcome.fires[0].title)
         assertEquals("DJI · 200 m away", outcome.fires[0].body)
         assertEquals("Within 250 m", near.chips.value["A"])
         assertTrue(near.holdsBookmark(drone, emptySet(), NOW, 250))
         val again = near.pass(listOf(drone), names, emptySet(), NOW + 1_000, 250, phone(10f))
         assertTrue(again.fires.isEmpty())
+    }
+
+    @Test
+    fun everyDistanceSaysAPerimeterBreachInWords() {
+        val titles = mapOf(
+            100 to "Drone 100 meter perimeter breach.",
+            250 to "Drone 250 meter perimeter breach.",
+            500 to "Drone 500 meter perimeter breach.",
+            1000 to "Drone 1 kilometer perimeter breach.",
+        )
+        for ((meters, title) in titles) {
+            val near = DroneNear()
+            val outcome = near.pass(listOf(drone("A", meters = 50.0)), names, emptySet(), NOW, meters, phone(10f))
+            assertEquals(title, outcome.fires.single().title)
+            assertEquals("Within ${if (meters >= 1000) "1 km" else "$meters m"}", near.chips.value["A"])
+        }
     }
 
     @Test

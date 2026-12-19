@@ -321,6 +321,19 @@ fun FiltersScreen(state: FieldwatchUi, vm: FieldwatchViewModel) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(LanguageText.text("ui.hide.apple.findmy"), Modifier.weight(1f))
+                FieldwatchSwitch(
+                    filter.hideAppleFindMy,
+                    { on -> vm.updateFilter { it.copy(hideAppleFindMy = on) } },
+                )
+            }
+            Text(
+                LanguageText.text("ui.hide.apple.findmy.note"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             }
             }
 
@@ -695,6 +708,7 @@ private fun whoStaysValue(filter: FilterState): String? {
         if (filter.hideRandomizedBle) add(LanguageText.text("ui.hide.randomized.ble"))
         if (filter.hideNearOwner) add(LanguageText.text("ui.hide.near.owner"))
         if (filter.hideAwayOwner) add(LanguageText.text("ui.hide.away.owner"))
+        if (filter.hideAppleFindMy) add(LanguageText.text("ui.hide.apple.findmy"))
     }
     return parts.joinToString(" · ").ifBlank { null }
 }

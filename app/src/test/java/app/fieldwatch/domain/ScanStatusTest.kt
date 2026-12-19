@@ -37,6 +37,7 @@ class ScanStatusTest {
         movingWithYou: Boolean = false,
         hideNearOwner: Boolean = false,
         hideAwayOwner: Boolean = false,
+        hideAppleFindMy: Boolean = false,
         showWifi: Boolean = true,
         showBle: Boolean = true,
         nameFilter: Boolean = false,
@@ -60,6 +61,7 @@ class ScanStatusTest {
         movingWithYou = movingWithYou,
         hideNearOwner = hideNearOwner,
         hideAwayOwner = hideAwayOwner,
+        hideAppleFindMy = hideAppleFindMy,
         showWifi = showWifi,
         showBle = showBle,
         nameFilter = nameFilter,
@@ -74,6 +76,22 @@ class ScanStatusTest {
         assertEquals("off", report.rows.first { it.first == "Location" }.second)
         assertTrue(report.checks.any { it.startsWith("Turn Location on.") })
         assertFalse(report.checks.any { it.contains("Location services") })
+    }
+
+    @Test
+    fun aScanThatIsUpAndNotHearingSaysSo() {
+        LanguageText.clear()
+        val deaf = ScanStatus.report(radio().copy(hearing = false), phone(), now)
+        assertEquals("Not hearing yet. Tap to start listening.", deaf.verdict)
+        assertTrue(deaf.blocked)
+        assertTrue(deaf.checks.contains("Not hearing yet. Tap to start listening."))
+        val locationOff = ScanStatus.report(
+            radio().copy(hearing = false),
+            phone(locationOn = false),
+            now,
+        )
+        assertEquals("Location is off. Android will not deliver scan results.", locationOff.verdict)
+        assertFalse(locationOff.checks.contains("Not hearing yet. Tap to start listening."))
     }
 
     @Test
@@ -196,6 +214,7 @@ class ScanStatusTest {
             phone(movingWithYou = true),
             phone(hideNearOwner = true),
             phone(hideAwayOwner = true),
+            phone(hideAppleFindMy = true),
             phone(showWifi = false),
             phone(nameFilter = true),
             phone(ouiFilter = true),

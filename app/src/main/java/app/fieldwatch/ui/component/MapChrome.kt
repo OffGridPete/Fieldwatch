@@ -2,6 +2,8 @@ package app.fieldwatch.ui.component
 
 import app.fieldwatch.domain.LanguageText
 import app.fieldwatch.domain.MapCameraMarks
+import app.fieldwatch.ui.theme.nightMapMatrix
+import app.fieldwatch.ui.theme.nightMapSoftMatrix
 
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -21,9 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
@@ -32,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
@@ -39,6 +39,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -88,6 +90,17 @@ internal fun MapGapNote(
         overflow = TextOverflow.Ellipsis,
     )
 }
+
+/**
+ * Padding from the box edge back to the plot edge.
+ * A long sit keeps the previous picture while the next one is built, so the
+ * plot can sit past a box that just shrank. Compose rejects a negative pad.
+ */
+internal fun mapEdgeInsetPx(gapPx: Float, extraPx: Float): Float =
+    (gapPx + extraPx).coerceAtLeast(0f)
+
+internal fun Density.mapEdgePad(gapPx: Float, extra: Dp = 2.dp): Dp =
+    mapEdgeInsetPx(gapPx, extra.toPx()).toDp()
 
 /**
  * Map credit in the bottom-right corner.
@@ -167,9 +180,11 @@ internal fun MapCameraButton(
 
 /**
  * Show live path. The opener stays under the compass. A tap slides the sound glyph,
- * the alert glyph, and the marks glyph out to its left. Choosing one applies it and
- * leaves them out. Another tap on the opener slides them back. The opener does not
- * change a setting.
+ * the alert glyph, and the marks glyph out to its left. A second row sits under them,
+ * starting under mute: twice as close, the close view, then the whole path.
+ * Choosing one applies it and leaves them out. Another tap on the opener slides them
+ * back. A tap on the map, away from these glyphs and the compass, slides them back too.
+ * The opener does not change a setting.
  */
 @Composable
 internal fun MapCameraChoices(
@@ -181,8 +196,11 @@ internal fun MapCameraChoices(
     onToggleSound: () -> Unit,
     leftPx: Float,
     topPx: Float,
+    open: Boolean,
+    onOpenChange: (Boolean) -> Unit,
+    mapFrame: Int,
+    onPickZoom: (Int) -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
     val shown by animateFloatAsState(
         targetValue = if (open) 1f else 0f,
         animationSpec = tween(durationMillis = 180),
@@ -192,7 +210,11 @@ internal fun MapCameraChoices(
     val marksShift = with(density) { cameraChoiceShiftDp(0, shown).dp.toPx() }
     val alertsShift = with(density) { cameraChoiceShiftDp(1, shown).dp.toPx() }
     val soundShift = with(density) { cameraChoiceShiftDp(2, shown).dp.toPx() }
+    val dropPx = with(density) { zoomRowDropDp(shown).dp.toPx() }
     if (open || shown > 0.01f) {
+        ZoomChoice(MapFrame.ZOOM_NEAR, leftPx, topPx, dropPx, shown, mapFrame, onPickZoom, open)
+        ZoomChoice(MapFrame.ZOOM_CLOSE, leftPx, topPx, dropPx, shown, mapFrame, onPickZoom, open)
+        ZoomChoice(MapFrame.ZOOM_PATH, leftPx, topPx, dropPx, shown, mapFrame, onPickZoom, open)
         CameraPlate(
             LanguageText.text(if (soundOn) "map.alert.sound.on" else "map.alert.sound.off"),
             onClick = {
@@ -223,10 +245,35 @@ internal fun MapCameraChoices(
     }
     CameraPlate(
         LanguageText.text("map.cameras.open"),
-        onClick = { open = !open },
+        onClick = { onOpenChange(!open) },
         modifier = Modifier.offset { IntOffset(leftPx.toInt(), topPx.toInt()) },
     ) { ink ->
         drawMoreChoicesGlyph(ink, open)
+    }
+}
+
+@Composable
+private fun ZoomChoice(
+    zoom: Int,
+    leftPx: Float,
+    topPx: Float,
+    dropPx: Float,
+    shown: Float,
+    mapFrame: Int,
+    onPickZoom: (Int) -> Unit,
+    open: Boolean,
+) {
+    val shift = with(LocalDensity.current) {
+        cameraChoiceShiftDp(zoomChoiceIndex(zoom), shown).dp.toPx()
+    }
+    CameraPlate(
+        LanguageText.text(MapFrame.zoomKey(zoom)),
+        onClick = { if (open) onPickZoom(zoom) },
+        modifier = Modifier.offset {
+            IntOffset((leftPx - shift).toInt(), (topPx + dropPx).toInt())
+        },
+    ) { ink ->
+        drawZoomChoiceGlyph(ink, zoom, MapFrame.zoomLevel(mapFrame) == zoom)
     }
 }
 
@@ -291,6 +338,40 @@ private fun DrawScope.drawCameraGlyph(ink: Color, mode: MapCameraMarks) {
     } else {
         drawCircle(paint, lens, center, style = shell.stroke)
     }
+}
+
+/**
+ * Second row. A tight frame is twice as close. A wider frame is the close view.
+ * The bent route is the whole path. The one in use stays bright.
+ */
+private fun DrawScope.drawZoomChoiceGlyph(ink: Color, zoom: Int, selected: Boolean) {
+    val paint = if (selected) ink else ink.copy(alpha = 0.38f)
+    when (zoom) {
+        MapFrame.ZOOM_NEAR -> drawZoomFrame(paint, 0.20f)
+        MapFrame.ZOOM_CLOSE -> drawZoomFrame(paint, 0.36f)
+        else -> drawRoute(paint, size.height * 0.16f, size.height * 0.84f, strokeFrac = 0.055f, side = 0.20f)
+    }
+}
+
+/** Four corners around a dot. A smaller frame is a closer view. */
+private fun DrawScope.drawZoomFrame(paint: Color, halfFrac: Float) {
+    val w = size.minDimension
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val half = w * halfFrac
+    val arm = half * 0.62f
+    val weight = w * 0.055f
+    fun elbow(hx: Float, hy: Float) {
+        val x = cx + hx * half
+        val y = cy + hy * half
+        drawLine(paint, Offset(x, y), Offset(x - hx * arm, y), weight, StrokeCap.Round)
+        drawLine(paint, Offset(x, y), Offset(x, y - hy * arm), weight, StrokeCap.Round)
+    }
+    elbow(-1f, -1f)
+    elbow(1f, -1f)
+    elbow(-1f, 1f)
+    elbow(1f, 1f)
+    drawCircle(paint, w * 0.045f, Offset(cx, cy))
 }
 
 /** Three lines, with a bar on the left while shut and on the right while open. */
@@ -384,7 +465,7 @@ private fun DrawScope.drawSpeakerMark(
 
 /**
  * One square, four pictures. Tap switches north-up and direction of travel.
- * Double-tap on the map switches the whole path and the close view.
+ * Double-tap on the map switches the whole path and the last zoomed view.
  * Zoomed out is a bent path. North-up puts N above it. Direction of travel
  * uses the same compass letters as the close view, above a smaller path.
  * Zoomed in is those letters, or N above an arrow when north is up.
@@ -399,8 +480,8 @@ internal fun MapCompassButton(
     modifier: Modifier = Modifier,
 ) {
     val key = when (frame) {
-        MapFrame.CLOSE -> "map.close.heading"
-        MapFrame.CLOSE_NORTH -> "map.close.north"
+        MapFrame.CLOSE, MapFrame.NEAR -> "map.close.heading"
+        MapFrame.CLOSE_NORTH, MapFrame.NEAR_NORTH -> "map.close.north"
         MapFrame.TRAVEL -> "map.rotate.travel"
         else -> "map.north.up"
     }
@@ -418,8 +499,8 @@ internal fun MapCompassButton(
     ) {
         Canvas(Modifier.matchParentSize()) {
             when (frame) {
-                MapFrame.CLOSE -> drawHeadingDial(heading, ink)
-                MapFrame.CLOSE_NORTH -> drawCloseNorth(ink)
+                MapFrame.CLOSE, MapFrame.NEAR -> drawHeadingDial(heading, ink)
+                MapFrame.CLOSE_NORTH, MapFrame.NEAR_NORTH -> drawCloseNorth(ink)
                 MapFrame.TRAVEL -> drawZoomedOut(heading, ink, northLocked = false)
                 else -> drawZoomedOut(heading, ink, northLocked = true)
             }
@@ -601,10 +682,26 @@ private fun DrawScope.drawRoute(
  * Map pictures for one view. The newest zoom is drawn on top of an older one.
  * They are flattened first, then faded, so a closer picture does not show through a wider one.
  */
+private val nightMapFilter: ColorFilter by lazy {
+    ColorFilter.colorMatrix(ColorMatrix(nightMapMatrix()))
+}
+
+private val nightMapSoftFilter: ColorFilter by lazy {
+    ColorFilter.colorMatrix(ColorMatrix(nightMapSoftMatrix()))
+}
+
+private fun mapNightFilter(night: Boolean, nightLook: Int): ColorFilter? = when {
+    !night -> null
+    nightLook == 1 -> nightMapSoftFilter
+    else -> nightMapFilter
+}
+
 internal fun DrawScope.drawMapTiles(
     tiles: List<PathTiles.Tile>,
     project: (Double, Double) -> SitPathPlot.Pt,
     alpha: Float = 0.55f,
+    night: Boolean = false,
+    nightLook: Int = 2,
 ) {
     if (tiles.isEmpty()) return
     val front = tiles.last()
@@ -617,7 +714,7 @@ internal fun DrawScope.drawMapTiles(
     }
     if (back.isEmpty() || top.isEmpty()) {
         val only = if (top.isNotEmpty()) top else back
-        for (tile in only) drawOneTile(tile, project, alpha)
+        for (tile in only) drawOneTile(tile, project, alpha, night, nightLook)
         return
     }
     val fade = androidx.compose.ui.graphics.Paint().apply { this.alpha = alpha }
@@ -626,8 +723,8 @@ internal fun DrawScope.drawMapTiles(
         fade,
     )
     try {
-        for (tile in back) drawOneTile(tile, project, 1f)
-        for (tile in top) drawOneTile(tile, project, 1f)
+        for (tile in back) drawOneTile(tile, project, 1f, night, nightLook)
+        for (tile in top) drawOneTile(tile, project, 1f, night, nightLook)
     } finally {
         drawContext.canvas.restore()
     }
@@ -637,6 +734,8 @@ private fun DrawScope.drawOneTile(
     tile: PathTiles.Tile,
     project: (Double, Double) -> SitPathPlot.Pt,
     alpha: Float,
+    night: Boolean,
+    nightLook: Int,
 ) {
     runCatching {
         drawMapRaster(
@@ -647,6 +746,8 @@ private fun DrawScope.drawOneTile(
             tile.east,
             project,
             alpha = alpha,
+            night = night,
+            nightLook = nightLook,
         )
     }
 }
@@ -661,7 +762,10 @@ internal fun DrawScope.drawMapRaster(
     project: (Double, Double) -> SitPathPlot.Pt,
     alpha: Float = 1f,
     filter: FilterQuality = FilterQuality.Low,
+    night: Boolean = false,
+    nightLook: Int = 2,
 ) {
+    val tint = mapNightFilter(night, nightLook)
     val nw = project(north, west)
     val ne = project(north, east)
     val sw = project(south, west)
@@ -678,6 +782,7 @@ internal fun DrawScope.drawMapRaster(
                 (se.y - nw.y).roundToInt().coerceAtLeast(1),
             ),
             alpha = alpha,
+            colorFilter = tint,
             filterQuality = filter,
         )
         return
@@ -691,6 +796,7 @@ internal fun DrawScope.drawMapRaster(
             dstOffset = IntOffset(nw.x.roundToInt(), nw.y.roundToInt()),
             dstSize = IntSize(w, h),
             alpha = alpha,
+            colorFilter = tint,
             filterQuality = filter,
         )
     }

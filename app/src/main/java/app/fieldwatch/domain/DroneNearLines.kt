@@ -3,7 +3,7 @@ package app.fieldwatch.domain
 /** Broadcast-within-range warning. English is the source. Packs carry the translations. */
 internal object DroneNearLines {
     val all: List<EnglishLine> = listOf(
-        en("ui.near.title", "Broadcast within {distance}", LanguageSlot.BODY),
+        en("ui.near.title", "Drone {distance} perimeter breach.", LanguageSlot.BODY),
         en("ui.near.body", "{name} · {d} away", LanguageSlot.BODY),
         en("ui.near.chip", "Within {distance}", LanguageSlot.BODY),
         en("ui.near.row", "Drone perimeter detection", LanguageSlot.CONTROL),
@@ -18,11 +18,11 @@ internal object DroneNearLines {
             LanguageSlot.BODY,
         ),
         en("ui.near.tag", "Turn on Tag detections with GPS to use this.", LanguageSlot.BODY),
-        en("ui.near.voice", "Says broadcast within the distance.", LanguageSlot.BODY),
+        en("ui.near.voice", "Says a drone perimeter breach and the distance.", LanguageSlot.BODY),
         en("ui.near.reach", "The swarm warning still opens, and the distance chip stays, if these are off.", LanguageSlot.BODY),
         en(
             "ui.near.sit",
-            "{clock} UTC. {name} broadcast within {distance}. {d} away.",
+            "{clock} UTC. {name}. Drone {distance} perimeter breach. {d} away.",
             LanguageSlot.BODY,
         ),
         en("ui.near.closest", "{clock} UTC. {name} closest broadcast {d}.", LanguageSlot.BODY),
@@ -34,6 +34,8 @@ internal object DroneNearLines {
         ),
         en("ui.near.m", "{n} m", LanguageSlot.BODY),
         en("ui.near.km", "{n} km", LanguageSlot.BODY),
+        en("ui.near.speak.m", "{n} meter", LanguageSlot.BODY),
+        en("ui.near.speak.km", "{n} kilometer", LanguageSlot.BODY),
         en("ui.near.section", "Drone distance", LanguageSlot.BODY),
     )
 }

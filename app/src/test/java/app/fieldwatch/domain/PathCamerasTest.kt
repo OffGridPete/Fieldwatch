@@ -7,6 +7,21 @@ import app.fieldwatch.ui.component.COMPASS_PAD_DP
 import app.fieldwatch.ui.component.COMPASS_SIZE_DP
 import app.fieldwatch.ui.component.cameraCardClearDp
 import app.fieldwatch.ui.component.cameraChoiceShiftDp
+import app.fieldwatch.ui.component.LIVE_PATH_HANDLE_DP
+import app.fieldwatch.ui.component.LIVE_PATH_SPLIT_CAP
+import app.fieldwatch.ui.component.LIVE_PATH_SPLIT_MAX
+import app.fieldwatch.ui.component.LIVE_PATH_SPLIT_MIN
+import app.fieldwatch.ui.component.MAP_CREDIT_GAP_DP
+import app.fieldwatch.ui.component.MAP_CREDIT_INSET_PX
+import app.fieldwatch.ui.component.MAP_CREDIT_LINE_DP
+import app.fieldwatch.ui.component.MAP_CREDIT_PAD_DP
+import app.fieldwatch.ui.component.liveMapMinHeightPx
+import app.fieldwatch.ui.component.liveMapZoomRowHeightDp
+import app.fieldwatch.ui.component.livePathListWeight
+import app.fieldwatch.ui.component.livePathSplitMax
+import app.fieldwatch.ui.component.livePathSplitMin
+import app.fieldwatch.ui.component.zoomChoiceIndex
+import app.fieldwatch.ui.component.zoomRowDropDp
 import app.fieldwatch.ui.component.LiveMapControl
 import app.fieldwatch.ui.component.cameraUnderCompass
 import app.fieldwatch.ui.component.liveMapControl
@@ -350,6 +365,62 @@ class PathCamerasTest {
         assertEquals(step * 3f, cameraChoiceShiftDp(2, 1f), 0.01f)
         assertEquals(step / 2f, cameraChoiceShiftDp(0, 0.5f), 0.01f)
         assertTrue(cameraChoiceShiftDp(2, 1f) > cameraChoiceShiftDp(1, 1f))
+        assertEquals(2, zoomChoiceIndex(MapFrame.ZOOM_NEAR))
+        assertEquals(1, zoomChoiceIndex(MapFrame.ZOOM_CLOSE))
+        assertEquals(0, zoomChoiceIndex(MapFrame.ZOOM_PATH))
+        assertEquals(0f, zoomRowDropDp(0f), 0.01f)
+        assertEquals(step, zoomRowDropDp(1f), 0.01f)
+        assertEquals(
+            cameraChoiceShiftDp(zoomChoiceIndex(MapFrame.ZOOM_NEAR), 1f),
+            cameraChoiceShiftDp(2, 1f),
+            0.01f,
+        )
+    }
+
+    @Test
+    fun theSplitStopsWhereTheZoomRowStaysVisible() {
+        val rowDp = liveMapZoomRowHeightDp()
+        val openerTop = COMPASS_PAD_DP + COMPASS_SIZE_DP + CAMERA_UNDER_GAP_DP
+        assertEquals(openerTop + zoomRowDropDp(1f) + CAMERA_BUTTON_DP, rowDp, 0.01f)
+        assertTrue(rowDp > openerTop + CAMERA_BUTTON_DP)
+
+        // A54 density. The old 0.22 share is only a little taller than the buttons,
+        // so the credit under the picture still needs a higher floor.
+        val density = 450f / 160f
+        val rowPx = liveMapMinHeightPx(density)
+        val creditBelow = MAP_CREDIT_INSET_PX +
+            (MAP_CREDIT_GAP_DP + MAP_CREDIT_PAD_DP + MAP_CREDIT_LINE_DP) * density
+        assertEquals(rowDp * density + creditBelow, rowPx, 0.5f)
+        assertTrue(rowPx > rowDp * density)
+        val handlePx = LIVE_PATH_HANDLE_DP * density
+        val phoneUsable = 400f / LIVE_PATH_SPLIT_MIN
+        val phoneColumn = phoneUsable + handlePx
+        val phoneMin = livePathSplitMin(phoneColumn, handlePx, rowPx)
+        assertTrue(phoneMin > LIVE_PATH_SPLIT_MIN)
+        assertTrue(phoneMin * phoneUsable + 0.5f >= rowPx)
+
+        val tall = 2400f
+        val tallMin = livePathSplitMin(tall, handlePx, rowPx)
+        assertEquals(LIVE_PATH_SPLIT_MIN, tallMin, 0.001f)
+        assertTrue(tallMin * (tall - handlePx) >= rowPx)
+
+        val shortUsable = rowPx / 0.30f
+        val short = shortUsable + handlePx
+        val shortMin = livePathSplitMin(short, handlePx, rowPx)
+        assertEquals(0.30f, shortMin, 0.001f)
+        assertTrue(shortMin > LIVE_PATH_SPLIT_MIN)
+        assertEquals(rowPx, shortMin * (short - handlePx), 0.5f)
+        assertEquals(LIVE_PATH_SPLIT_MAX, livePathSplitMax(shortMin), 0.001f)
+        assertEquals(1f - shortMin, livePathListWeight(shortMin), 0.001f)
+
+        assertEquals(LIVE_PATH_SPLIT_MIN, livePathSplitMin(0f, handlePx, rowPx), 0.001f)
+
+        val tiny = rowPx * 0.5f + handlePx
+        val tinyMin = livePathSplitMin(tiny, handlePx, rowPx)
+        assertEquals(LIVE_PATH_SPLIT_CAP, tinyMin, 0.001f)
+        assertEquals(tinyMin, livePathSplitMax(tinyMin), 0.001f)
+        assertEquals(1f - tinyMin, livePathListWeight(tinyMin), 0.001f)
+        assertEquals(LIVE_PATH_SPLIT_MIN, livePathListWeight(LIVE_PATH_SPLIT_MAX), 0.001f)
     }
 
     @Test

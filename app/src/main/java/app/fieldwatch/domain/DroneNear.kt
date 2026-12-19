@@ -38,7 +38,7 @@ data class DroneNearMark(
             mapOf(
                 "clock" to FloodBurst.clock(at),
                 "name" to name,
-                "distance" to DroneNear.settingLabel(settingM),
+                "distance" to DroneNear.spokenLabel(settingM),
                 "d" to Geo.distanceText(measuredM.toDouble()),
             ),
         )
@@ -131,7 +131,7 @@ class DroneNear {
                 if (meters <= distanceM) {
                     latches[id] = Latch(distanceM, sample.name, meters, sample.at, closestWritten = false)
                     outside.remove(id)
-                    fires += fire(id, sample.name, label, meters)
+                    fires += fire(id, sample.name, spokenLabel(distanceM), meters)
                     marks += DroneNearMark(
                         at = now,
                         name = sample.name,
@@ -269,6 +269,13 @@ class DroneNear {
             LanguageText.text("ui.near.km", mapOf("n" to (meters / 1000).toString()))
         } else {
             LanguageText.text("ui.near.m", mapOf("n" to meters.toString()))
+        }
+
+        /** Spoken distance. The letters m and km are easy to mishear. */
+        fun spokenLabel(meters: Int): String = if (meters >= 1000) {
+            LanguageText.text("ui.near.speak.km", mapOf("n" to (meters / 1000).toString()))
+        } else {
+            LanguageText.text("ui.near.speak.m", mapOf("n" to meters.toString()))
         }
 
         /** Waiting, too wide, or nothing when the fix is good enough or the setting is off. */

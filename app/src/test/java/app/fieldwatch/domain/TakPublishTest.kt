@@ -684,6 +684,8 @@ class TakPublishTest {
         assertFalse(pin.contains("<ellipse"))
         assertEquals("2G connection", CellCopy.takCallsign(CellKind.DROP2))
         assertEquals("3G connection", CellCopy.takCallsign(CellKind.DROP3))
+        assertEquals("Test network", CellCopy.takCallsign(CellKind.TEST))
+        assertEquals("Reserved area", CellCopy.takCallsign(CellKind.RESERVED))
     }
 
     @Test

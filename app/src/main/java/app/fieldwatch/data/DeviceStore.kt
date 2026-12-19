@@ -13,6 +13,7 @@ import app.fieldwatch.domain.FastPair
 import app.fieldwatch.domain.Fleet
 import app.fieldwatch.domain.HeardFix
 import app.fieldwatch.domain.PayloadLocation
+import app.fieldwatch.domain.PayloadWindow
 import app.fieldwatch.domain.QuietAlert
 import app.fieldwatch.domain.QuietEdge
 import app.fieldwatch.domain.RadioKind
@@ -54,9 +55,19 @@ class DeviceStore(
     private var wifiQuietLive = false
     private val pendingQuiet = ArrayList<QuietEdge>()
     private val lock = Any()
-    /** Identity fingerprint → skip signature search while name / IEs / UUIDs / mfg stay the same. */
-    private val matchStamp = HashMap<String, String>(512)
+    /**
+     * Last labeled sighting.
+     * The same instance skips the refresh. A stable rule prefix keeps the signature.
+     * Chip bytes still follow the full advertisement.
+     */
+    private val matchStamp = HashMap<String, LabelStamp>(512)
     private var catalogRef: List<Fleet>? = null
+
+    private data class LabelStamp(
+        val sighting: Sighting,
+        val matchKey: String,
+        val decodeKey: String,
+    )
 
     fun keyOf(kind: app.fieldwatch.domain.RadioKind, mac: String) =
         "${kind.name}:${MacUtil.normalize(mac)}"
@@ -211,32 +222,104 @@ class DeviceStore(
             catalogRef = fleets
             matchStamp.clear()
         }
+        // A peer set can relabel a radio that did not advertise again.
         val cluster = fleets.any { it.minPeers > 0 || it.clusterByOui || it.sequentialMac }
-        val dirty = if (cluster || matchStamp.isEmpty()) {
-            ArrayList(live.values)
-        } else {
-            val out = ArrayList<Sighting>(touched.size)
-            for (d in touched) {
-                val cur = live[d.key] ?: d
-                if (matchStamp[cur.key] != matchIdentity(cur)) out += cur
+        if (cluster || matchStamp.isEmpty()) {
+            val pool = ArrayList(live.values)
+            if (pool.isEmpty()) return
+            val matches = engine.match(pool, fleets)
+            val window = engine.payloadWindow(fleets)
+            for (d in pool) {
+                val cur = live[d.key] ?: continue
+                applyLabel(cur, matches[cur.key] ?: emptySet(), fleets, heard[cur.key], window)
             }
-            out
+            return
         }
-        if (dirty.isEmpty()) return
-        val pool: Collection<Sighting> = if (cluster) live.values else dirty
-        val matches = engine.match(pool, fleets)
-        val update = if (cluster) ArrayList(live.values) else dirty
-        for (d in update) {
+        val window = engine.payloadWindow(fleets)
+        val needMatch = ArrayList<Sighting>(touched.size)
+        for (d in touched) {
             val cur = live[d.key] ?: continue
-            val ids = matches[cur.key] ?: emptySet()
-            val labeled = if (ids == cur.fleetIds) cur else cur.copy(fleetIds = ids)
-            val next = PayloadLocation.applySticky(labeled, fleets, heard[cur.key]).withLiveDecode(fleets)
-            if (next !== cur) live[cur.key] = next
-            matchStamp[cur.key] = matchIdentity(next)
+            val stamp = matchStamp[cur.key]
+            if (stamp != null && stamp.sighting === cur) continue
+            val mk = matchKeyOf(cur, window)
+            val dk = matchIdentity(cur)
+            if (stamp != null && stamp.matchKey == mk && stamp.decodeKey == dk) {
+                matchStamp[cur.key] = LabelStamp(cur, mk, dk)
+                continue
+            }
+            if (stamp != null && stamp.matchKey == mk) {
+                applyLabel(cur, cur.fleetIds, fleets, heard[cur.key], window, mk, dk)
+            } else {
+                needMatch += cur
+            }
+        }
+        if (needMatch.isEmpty()) return
+        val matches = engine.match(needMatch, fleets)
+        for (d in needMatch) {
+            val cur = live[d.key] ?: continue
+            applyLabel(cur, matches[cur.key] ?: emptySet(), fleets, heard[cur.key], window)
         }
     }
 
-    /** Name, vendor IEs, UUIDs, manufacturer payloads — not RSSI / GPS / gone. */
+    private fun applyLabel(
+        cur: Sighting,
+        ids: Set<String>,
+        fleets: List<Fleet>,
+        fix: HeardFix?,
+        window: PayloadWindow,
+        knownMatch: String? = null,
+        knownDecode: String? = null,
+    ) {
+        val labeled = if (ids == cur.fleetIds) cur else cur.copy(fleetIds = ids)
+        val next = PayloadLocation.applySticky(labeled, fleets, fix).withLiveDecode(fleets)
+        if (next !== cur) live[cur.key] = next
+        matchStamp[next.key] = LabelStamp(
+            next,
+            knownMatch ?: matchKeyOf(next, window),
+            knownDecode ?: matchIdentity(next),
+        )
+    }
+
+    /**
+     * Name, vendor IEs, UUIDs, company ids, and the rule prefix of each payload.
+     * The length is included so a longer advertisement still rematches.
+     * Not RSSI, GPS, or gone.
+     */
+    private fun matchKeyOf(device: Sighting, window: PayloadWindow): String {
+        val ies = device.vendorIeOuis
+        val uuids = device.serviceUuids
+        val mfg = device.facts.mfgRecords
+        val sd = device.facts.serviceData
+        return buildString(64 + device.name.length + ies.size * 10) {
+            append(device.name)
+            append('\u0001')
+            append(if (device.hiddenSsid) 'H' else '-')
+            append('\u0001')
+            ies.forEach { append(it); append(',') }
+            append('\u0001')
+            uuids.forEach { append(it); append(',') }
+            append('\u0001')
+            append(device.manufacturerId ?: -1)
+            append('\u0001')
+            append(window.clip(device.manufacturerDataHex, manufacturer = true))
+            append('\u0001')
+            mfg.forEach {
+                append(it.companyId)
+                append('=')
+                append(window.clip(it.dataHex, manufacturer = true))
+                append(',')
+            }
+            append('\u0001')
+            sd.forEach {
+                append(it.uuid)
+                append('=')
+                append(window.clip(it.dataHex, manufacturer = false))
+                append(',')
+            }
+        }
+    }
+
+    /** Full payloads, for chip refresh. Not RSSI, GPS, or gone. */
     private fun matchIdentity(device: Sighting): String {
         val ies = device.vendorIeOuis
         val uuids = device.serviceUuids
@@ -329,9 +412,13 @@ class DeviceStore(
             )
             val last = device.presence.lastOrNull()
             val spanStart = if (last != null && last.end == null) last.start else null
-            when {
-                gone && last != null && last.end == null -> last.end = device.lastSeen
-                !gone && last != null && last.end != null -> last.end = null
+            // Copy the span so a row already on screen keeps its open end.
+            val presence = when {
+                gone && last != null && last.end == null ->
+                    device.presence.dropLast(1) + last.copy(end = device.lastSeen)
+                !gone && last != null && last.end != null ->
+                    device.presence.dropLast(1) + last.copy(end = null)
+                else -> device.presence
             }
             val kindLive = when (device.kind) {
                 RadioKind.BLE -> bleWasLive
@@ -351,7 +438,11 @@ class DeviceStore(
                     spanStart = spanStart,
                 )
             }
-            if (device.gone == gone) device else device.copy(gone = gone)
+            if (device.gone == gone && presence === device.presence) {
+                device
+            } else {
+                device.copy(gone = gone, presence = presence)
+            }
         }
         bleQuietLive = bleQuietHealthy
         wifiQuietLive = wifiQuietHealthy
@@ -401,7 +492,18 @@ class DeviceStore(
                 pendingQuiet.clear()
             }
         }
-        _stats.update { it.copy(scanning = on, throttleHint = throttleHint) }
+        _stats.update {
+            it.copy(
+                scanning = on,
+                throttleHint = throttleHint,
+                hearing = if (on) it.hearing else true,
+            )
+        }
+    }
+
+    /** The scan is up, and Android is or is not delivering radio results. */
+    fun setHearing(on: Boolean) {
+        _stats.update { it.copy(hearing = on) }
     }
 
     fun setScanRadio(

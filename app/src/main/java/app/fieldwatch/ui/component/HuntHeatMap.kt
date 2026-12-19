@@ -126,6 +126,8 @@ fun HuntHeatMap(
     val uriHandler = LocalUriHandler.current
     val labelStyle = TextStyle(fontSize = 10.sp, color = muted)
     val night = app.fieldwatch.ui.theme.LocalNightMode.current
+    val nightLook = app.fieldwatch.ui.theme.LocalNightLook.current
+    val redNight = night && nightLook != 1
     val flockCountStyle = TextStyle(fontSize = 9.sp, color = Color.Black.nightIf(night))
     val flockGen = if (flock && flockIndex != null) flockRevision else -1
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
@@ -258,7 +260,7 @@ fun HuntHeatMap(
         Canvas(Modifier.fillMaxSize().then(gestures)) {
             val lay = layout ?: return@Canvas
             clipRect(lay.plotLeft, lay.plotTop, lay.plotRight, lay.plotBottom) {
-                drawMapTiles(tiles, lay.project, alpha = 0.55f)
+                drawMapTiles(tiles, lay.project, alpha = 0.55f, night = night, nightLook = nightLook)
                 if (flockGen >= 0 && flockIndex != null) {
                     drawFlockMarks(
                         lay,
@@ -267,6 +269,7 @@ fun HuntHeatMap(
                         measurer,
                         flockCountStyle,
                         prepared = cameraMarks,
+                        redWords = redNight,
                     )
                 }
                 heat?.let { field ->
@@ -278,6 +281,7 @@ fun HuntHeatMap(
                         field.east,
                         lay.project,
                         filter = FilterQuality.High,
+                        night = redNight,
                     )
                 }
                 val heard = HuntHeat.loudest(trail)
@@ -366,14 +370,14 @@ fun HuntHeatMap(
         val layForCredit = layout
         if (layForCredit != null && boxSize.height > 0 && (mapTile != null || flockGen >= 0)) {
             val mapCredit = mapTile?.basemap
-            val bottomPad = with(density) { (boxSize.height - layForCredit.plotBottom).toDp() + 2.dp }
+            val bottomPad = with(density) { mapEdgePad(boxSize.height - layForCredit.plotBottom) }
             val half = with(density) {
                 ((layForCredit.plotRight - layForCredit.plotLeft) / 2f).toDp() - 4.dp
             }.coerceAtLeast(0.dp)
             val caution = mapCredit?.cautionKey?.let { LanguageText.text(it) }
             val lines = PathTiles.creditLines(mapTile, flockGen >= 0, caution)
             val besideCompass = onRotate != null && lines.size == 1
-            val endPad = with(density) { (boxSize.width - layForCredit.plotRight).toDp() + 2.dp } +
+            val endPad = with(density) { mapEdgePad(boxSize.width - layForCredit.plotRight) } +
                 if (besideCompass) 52.dp else 0.dp
             val lift = if (onRotate != null && lines.size > 1) 52.dp else 0.dp
             val link = PathTiles.creditLink(mapTile, flockGen >= 0)
@@ -398,8 +402,8 @@ fun HuntHeatMap(
             )
         }
         if (!position.isNullOrBlank() && layForCredit != null && boxSize.height > 0) {
-            val bottomPad = with(density) { (boxSize.height - layForCredit.plotBottom).toDp() + 2.dp }
-            val startPad = with(density) { layForCredit.plotLeft.toDp() + 2.dp }
+            val bottomPad = with(density) { mapEdgePad(boxSize.height - layForCredit.plotBottom) }
+            val startPad = with(density) { mapEdgePad(layForCredit.plotLeft) }
             val half = with(density) {
                 ((layForCredit.plotRight - layForCredit.plotLeft) / 2f).toDp() - 4.dp
             }.coerceAtLeast(0.dp)
@@ -419,7 +423,7 @@ fun HuntHeatMap(
         }
         if (gapNote) {
             val aboveNotices = if (layForCredit != null && boxSize.height > 0) {
-                val bottomPad = with(density) { (boxSize.height - layForCredit.plotBottom).toDp() + 2.dp }
+                val bottomPad = with(density) { mapEdgePad(boxSize.height - layForCredit.plotBottom) }
                 val aboveLine = bottomPad + with(density) { 11.sp.toDp() } + 6.dp
                 if (onRotate != null) maxOf(aboveLine, 54.dp) else aboveLine
             } else {

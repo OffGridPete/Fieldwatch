@@ -1,5 +1,6 @@
 package app.fieldwatch.ui.screen
 
+import app.fieldwatch.domain.AddressLink
 import app.fieldwatch.domain.Geo
 import app.fieldwatch.FieldwatchApp
 import app.fieldwatch.domain.LanguageText
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -53,6 +55,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +76,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -82,6 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
@@ -116,6 +121,7 @@ import app.fieldwatch.domain.MacUtil
 import app.fieldwatch.domain.RadioBookmarks
 import app.fieldwatch.domain.SitPathPlot
 import app.fieldwatch.domain.livePathOnScreen
+import app.fieldwatch.domain.mapPictureAlpha
 import app.fieldwatch.domain.ScanStatus
 import app.fieldwatch.domain.ListSort
 import app.fieldwatch.domain.Palette
@@ -128,6 +134,7 @@ import app.fieldwatch.ui.RadioClassBadge
 import app.fieldwatch.ui.RadioKindMark
 import app.fieldwatch.domain.StrengthSort
 import app.fieldwatch.domain.ViewMode
+import app.fieldwatch.domain.WifiNameFold
 import app.fieldwatch.ui.FieldwatchUi
 import app.fieldwatch.ui.FieldwatchViewModel
 import android.content.Intent
@@ -137,7 +144,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fieldwatch.ui.component.PresenceTrack
+import app.fieldwatch.ui.component.LIVE_PATH_HANDLE_DP
+import app.fieldwatch.ui.component.LIVE_PATH_SPLIT_MAX
+import app.fieldwatch.ui.component.LIVE_PATH_SPLIT_MIN
 import app.fieldwatch.ui.component.SitPathCanvas
+import app.fieldwatch.ui.component.liveMapMinHeightPx
+import app.fieldwatch.ui.component.livePathListWeight
+import app.fieldwatch.ui.component.livePathSplitMax
+import app.fieldwatch.ui.component.livePathSplitMin
 import app.fieldwatch.ui.component.RssiBar
 import app.fieldwatch.ui.component.Sparkline
 import app.fieldwatch.ui.component.TrendMark
@@ -453,9 +467,9 @@ private fun LiveMode(
 ) {
     when (state.settings.viewMode) {
         ViewMode.RADAR -> RadarView(live, vm, sort, windowMs, onOpen, emptyHint = liveEmpty(state, RADAR_EMPTY), showFleet = showFleet, demoMode = demoMode, flashKeys = flashKeys, alertedKeys = alertedKeys)
-        ViewMode.LIST -> RankedList(live, vm, onOpen, sparklines = false, sort = sort, windowMs = windowMs, showBar = showBar, layoutEpoch = state.settings.scanControlsExpanded, emptyHint = liveEmpty(state, LIST_EMPTY), showNewAge = state.filter.arrivalsOnly, showFleet = showFleet, showFrequency = showFrequency, showSeenTimes = showSeenTimes, flashKeys = flashKeys, alertedKeys = alertedKeys, pinEnd = pinEnd, titleLine = titleLine, subtitleLine = subtitleLine, demoMode = demoMode)
-        ViewMode.TIMELINE -> TimelineView(live, vm, onOpen, showFleet = showFleet, showFrequency = showFrequency, showSeenTimes = showSeenTimes, flashKeys = flashKeys, alertedKeys = alertedKeys, titleLine = titleLine, subtitleLine = subtitleLine, demoMode = demoMode)
-        ViewMode.HYBRID -> RankedList(live, vm, onOpen, sparklines = true, sort = sort, windowMs = windowMs, showBar = showBar, layoutEpoch = state.settings.scanControlsExpanded, emptyHint = liveEmpty(state, LIST_EMPTY), showNewAge = state.filter.arrivalsOnly, showFleet = showFleet, showFrequency = showFrequency, showSeenTimes = showSeenTimes, flashKeys = flashKeys, alertedKeys = alertedKeys, pinEnd = pinEnd, titleLine = titleLine, subtitleLine = subtitleLine, demoMode = demoMode)
+        ViewMode.LIST -> RankedList(live, vm, onOpen, sparklines = false, sort = sort, windowMs = windowMs, showBar = showBar, layoutEpoch = state.settings.scanControlsExpanded, emptyHint = liveEmpty(state, LIST_EMPTY), showNewAge = state.filter.arrivalsOnly, showFleet = showFleet, showFrequency = showFrequency, showSeenTimes = showSeenTimes, flashKeys = flashKeys, alertedKeys = alertedKeys, pinEnd = pinEnd, titleLine = titleLine, subtitleLine = subtitleLine, demoMode = demoMode, groupWifi = state.settings.groupAccessPoints, related = state.related)
+        ViewMode.TIMELINE -> TimelineView(live, vm, onOpen, showFleet = showFleet, showFrequency = showFrequency, showSeenTimes = showSeenTimes, flashKeys = flashKeys, alertedKeys = alertedKeys, titleLine = titleLine, subtitleLine = subtitleLine, demoMode = demoMode, related = state.related)
+        ViewMode.HYBRID -> RankedList(live, vm, onOpen, sparklines = true, sort = sort, windowMs = windowMs, showBar = showBar, layoutEpoch = state.settings.scanControlsExpanded, emptyHint = liveEmpty(state, LIST_EMPTY), showNewAge = state.filter.arrivalsOnly, showFleet = showFleet, showFrequency = showFrequency, showSeenTimes = showSeenTimes, flashKeys = flashKeys, alertedKeys = alertedKeys, pinEnd = pinEnd, titleLine = titleLine, subtitleLine = subtitleLine, demoMode = demoMode, groupWifi = state.settings.groupAccessPoints, related = state.related)
         ViewMode.BY_CLASS -> ClassOutlineView(
             live, vm, state, onOpen,
             sort = sort, windowMs = windowMs, showBar = showBar,
@@ -463,7 +477,7 @@ private fun LiveMode(
             showNewAge = state.filter.arrivalsOnly, showFleet = showFleet,
             showFrequency = showFrequency, showSeenTimes = showSeenTimes,
             flashKeys = flashKeys, alertedKeys = alertedKeys, titleLine = titleLine, subtitleLine = subtitleLine,
-            demoMode = demoMode,
+            demoMode = demoMode, groupWifi = state.settings.groupAccessPoints,
         )
     }
 }
@@ -488,7 +502,7 @@ private fun LivePathSplit(
     pinEnd: Boolean,
 ) {
     val splitState = remember {
-        mutableFloatStateOf(state.settings.livePathSplit.coerceIn(0.22f, 0.78f))
+        mutableFloatStateOf(state.settings.livePathSplit.coerceIn(LIVE_PATH_SPLIT_MIN, LIVE_PATH_SPLIT_MAX))
     }
     val columnHeight = remember { mutableFloatStateOf(0f) }
     var viewport by remember { mutableStateOf<SitPathPlot.Viewport?>(null) }
@@ -530,6 +544,7 @@ private fun LivePathSplit(
             live = true,
             frameSamples = SitPathPlot.liveCraftFrame(craft),
             craft = craft,
+            minHalfSpanM = MapFrame.WHOLE_FLOOR_M,
         )
     }
     val online = state.settings.onlineLookup
@@ -593,7 +608,14 @@ private fun LivePathSplit(
             vm.stopLivePrefetch()
         }
     }
-    val split = splitState.floatValue
+    val handlePx = with(LocalDensity.current) { LIVE_PATH_HANDLE_DP.dp.toPx() }
+    val zoomRowPx = with(LocalDensity.current) { liveMapMinHeightPx(1.dp.toPx()) }
+    val minSplit = livePathSplitMin(columnHeight.floatValue, handlePx, zoomRowPx)
+    val maxSplit = livePathSplitMax(minSplit)
+    val split = splitState.floatValue.coerceIn(minSplit, maxSplit)
+    SideEffect {
+        if (splitState.floatValue != split) splitState.floatValue = split
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -625,6 +647,7 @@ private fun LivePathSplit(
                     model,
                     modifier = Modifier.fillMaxSize(),
                     tiles = tiles,
+                    mapAlpha = state.settings.mapPictureAlpha(),
                     onOpenRadio = { key ->
                         val row = live.firstOrNull { it.key == key }
                             ?: state.devices.firstOrNull { it.key == key }
@@ -638,6 +661,7 @@ private fun LivePathSplit(
                     mapFrame = mapFrame,
                     onRotate = { vm.cycleMapFrame() },
                     onToggleClose = { vm.toggleMapClose() },
+                    onChooseZoom = vm::pickMapZoom,
                     position = rememberMapFooter(
                         state.settings.mapFooter,
                         state.phoneLat,
@@ -671,16 +695,19 @@ private fun LivePathSplit(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(22.dp)
+                .height(LIVE_PATH_HANDLE_DP.dp)
                 .semantics { contentDescription = LanguageText.text("ui.move.path") }
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onDragEnd = { vm.setLivePathSplit(splitState.floatValue) },
                         onVerticalDrag = { change, dragAmount ->
                             change.consume()
-                            val usable = (columnHeight.floatValue - 22.dp.toPx()).coerceAtLeast(1f)
+                            val handle = LIVE_PATH_HANDLE_DP.dp.toPx()
+                            val row = liveMapMinHeightPx(1.dp.toPx())
+                            val usable = (columnHeight.floatValue - handle).coerceAtLeast(1f)
+                            val floor = livePathSplitMin(columnHeight.floatValue, handle, row)
                             splitState.floatValue = (splitState.floatValue + dragAmount / usable)
-                                .coerceIn(0.22f, 0.78f)
+                                .coerceIn(floor, livePathSplitMax(floor))
                         },
                     )
                 },
@@ -699,7 +726,7 @@ private fun LivePathSplit(
                     .background(MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(2.dp)),
             )
         }
-        Box(Modifier.weight((1f - split).coerceAtLeast(0.22f)).fillMaxWidth()) {
+        Box(Modifier.weight(livePathListWeight(split)).fillMaxWidth()) {
             LiveMode(
                 state, vm, live, onOpen,
                 sort, windowMs, showBar, showFleet, showFrequency, showSeenTimes,
@@ -840,6 +867,7 @@ private fun ClassOutlineView(
     titleLine: ListLine,
     subtitleLine: ListLine,
     demoMode: Boolean,
+    groupWifi: Boolean = false,
 ) {
     val classById = remember(state.fleets) { state.fleets.associate { it.id to it.kind } }
     val nameById = remember(state.fleets) { state.fleets.associate { it.id to it.name } }
@@ -853,6 +881,8 @@ private fun ClassOutlineView(
     val multi = remember(devices, classById) { ClassOutline.multiClassCount(devices, classById) }
     val openClasses by vm.outlineOpenClasses.collectAsStateWithLifecycle()
     val openSigs by vm.outlineOpenSigs.collectAsStateWithLifecycle()
+    val wifiOpen by vm.wifiNameOpen.collectAsStateWithLifecycle()
+    val nearChips by vm.droneNearChips.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val liveFocus by vm.liveFocus.collectAsStateWithLifecycle()
     val beepSnap by vm.beepSnap.collectAsStateWithLifecycle()
@@ -868,13 +898,69 @@ private fun ClassOutlineView(
     }
     LaunchedEffect(beepSnap.seq) {
         if (beepSnap.seq <= 0 || beepSnap.key.isBlank()) return@LaunchedEffect
+        val group = if (groupWifi) ClassOutline.wifiGroupKey(visible, beepSnap.key) else null
+        val closed = group != null && group !in vm.wifiNameOpen.value
+        if (group != null) vm.revealWifiName(group)
         withFrameNanos { }
+        if (closed) withFrameNanos { }
         val snap = ClassOutline.outlineSnap(
-            visible, openClasses, openSigs, beepSnap.key, leadingItems = 2,
+            visible, openClasses, openSigs, beepSnap.key,
+            leadingItems = 2,
+            groupWifi = groupWifi,
+            wifiOpen = vm.wifiNameOpen.value,
         ) ?: return@LaunchedEffect
         listState.scrollOutlineToRadio(snap)
     }
     val unmatched = slices.firstOrNull { it.kind == null }?.radios?.size ?: 0
+    @Composable
+    fun radioAt(device: Sighting, start: Int) {
+        Box(Modifier.padding(start = start.dp)) {
+            outlineRadioRow(
+                device, vm, onOpen, sort, windowMs,
+                showBar, showNewAge, showFleet, showFrequency, showSeenTimes,
+                now, flashKeys, titleLine, subtitleLine, demoMode,
+                alertedKeys = alertedKeys,
+                near = nearLabel(nearChips, device),
+                related = state.related[device.key].orEmpty(),
+            )
+        }
+    }
+    fun LazyListScope.classRadios(radios: List<Sighting>, keyPrefix: String, start: Int) {
+        if (!groupWifi) {
+            items(radios, key = { "$keyPrefix-${it.key}" }) { radioAt(it, start) }
+            return
+        }
+        items(
+            WifiNameFold.lay(radios, wifiOpen),
+            key = { row ->
+                when (row) {
+                    is WifiNameFold.Row.Head -> "$keyPrefix-ap-${row.bundle.key}"
+                    is WifiNameFold.Row.Single -> "$keyPrefix-${row.device.key}"
+                    is WifiNameFold.Row.Member -> "$keyPrefix-${row.device.key}"
+                }
+            },
+        ) { row ->
+            when (row) {
+                is WifiNameFold.Row.Single -> radioAt(row.device, start)
+                is WifiNameFold.Row.Member -> radioAt(row.device, start + 16)
+                is WifiNameFold.Row.Head -> {
+                    val bundle = row.bundle
+                    Box(Modifier.padding(start = start.dp)) {
+                        OutlineGroupRow(
+                            title = bundle.name,
+                            count = bundle.members.size,
+                            subtitle = wifiGroupSubtitle(bundle),
+                            accent = bundle.strongest?.let { rssiColor(it).nightIf(LocalNightMode.current) }
+                                ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                            expanded = bundle.key in wifiOpen,
+                            glyph = Icons.Outlined.Wifi,
+                            onToggle = { vm.toggleWifiName(bundle.key) },
+                        )
+                    }
+                }
+            }
+        }
+    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -948,16 +1034,7 @@ private fun ClassOutlineView(
             }
             if (slice.id !in openClasses) return@forEach
             if (slice.kind == null) {
-                items(slice.radios, key = { "u-${it.key}" }) { device ->
-                    Box(Modifier.padding(start = 16.dp)) {
-                        outlineRadioRow(
-                            device, vm, onOpen, sort, windowMs,
-                            showBar, showNewAge, showFleet, showFrequency, showSeenTimes,
-                            now, flashKeys, titleLine, subtitleLine, demoMode,
-                            alertedKeys = alertedKeys,
-                        )
-                    }
-                }
+                classRadios(slice.radios, "u", 16)
             } else {
                 slice.signatures.forEach { sig ->
                     val sigKey = "${slice.id}/${sig.fleetId}"
@@ -974,18 +1051,7 @@ private fun ClassOutlineView(
                             onToggle = { vm.toggleOutlineSignature(sigKey) },
                         )
                     }
-                    if (sigKey in openSigs) {
-                        items(sig.radios, key = { "r-$sigKey-${it.key}" }) { device ->
-                            Box(Modifier.padding(start = 28.dp)) {
-                                outlineRadioRow(
-                                    device, vm, onOpen, sort, windowMs,
-                                    showBar, showNewAge, showFleet, showFrequency, showSeenTimes,
-                                    now, flashKeys, titleLine, subtitleLine, demoMode,
-                                    alertedKeys = alertedKeys,
-                                )
-                            }
-                        }
-                    }
+                    if (sigKey in openSigs) classRadios(sig.radios, "r-$sigKey", 28)
                 }
             }
         }
@@ -1100,6 +1166,8 @@ private fun outlineRadioRow(
     subtitleLine: ListLine,
     demoMode: Boolean,
     alertedKeys: Set<String> = emptySet(),
+    near: String? = null,
+    related: List<AddressLink.Note> = emptyList(),
 ) {
     DeviceRow(
         device, vm, sparklines = false, compact = false,
@@ -1108,6 +1176,8 @@ private fun outlineRadioRow(
         highlighted = device.key in flashKeys,
         titleLine = titleLine, subtitleLine = subtitleLine, demoMode = demoMode,
         alerted = device.key in alertedKeys,
+        near = near,
+        related = related,
     )
 }
 
@@ -1551,8 +1621,11 @@ private fun RankedList(
     titleLine: ListLine = ListLine.MAC,
     subtitleLine: ListLine = ListLine.NAME_AND_TYPE,
     demoMode: Boolean = false,
+    groupWifi: Boolean = false,
+    related: Map<String, List<AddressLink.Note>> = emptyMap(),
 ) {
     val listState = rememberLazyListState()
+    val nearChips by vm.droneNearChips.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -1564,6 +1637,10 @@ private fun RankedList(
     val stickToEnd = remember { mutableStateOf(true) }
     val liveFocus by vm.liveFocus.collectAsStateWithLifecycle()
     val beepSnap by vm.beepSnap.collectAsStateWithLifecycle()
+    val wifiOpen by vm.wifiNameOpen.collectAsStateWithLifecycle()
+    val rows = if (groupWifi) WifiNameFold.lay(devices, wifiOpen) else null
+    val rowCount = rows?.size ?: devices.size
+    val rowTail = rows?.lastOrNull()?.let(WifiNameFold::rowKey) ?: devices.lastOrNull()?.key
     LaunchedEffect(pinEnd) {
         if (pinEnd) stickToEnd.value = true else stickToTop.value = true
     }
@@ -1576,7 +1653,18 @@ private fun RankedList(
     }
     LaunchedEffect(beepSnap.seq) {
         if (beepSnap.seq <= 0 || beepSnap.key.isBlank()) return@LaunchedEffect
-        val idx = devices.indexOfFirst { it.key == beepSnap.key }
+        val group = if (groupWifi) WifiNameFold.groupKey(devices, beepSnap.key) else null
+        val closed = group != null && group !in vm.wifiNameOpen.value
+        if (group != null) vm.revealWifiName(group)
+        // The open set is applied on the next frame. A closed group needs one more
+        // so the member row exists before the scroll.
+        withFrameNanos { }
+        if (closed) withFrameNanos { }
+        val idx = if (groupWifi) {
+            WifiNameFold.rowIndex(WifiNameFold.lay(devices, vm.wifiNameOpen.value), beepSnap.key)
+        } else {
+            devices.indexOfFirst { it.key == beepSnap.key }
+        }
         if (idx < 0) return@LaunchedEffect
         stickToTop.value = false
         stickToEnd.value = false
@@ -1598,16 +1686,16 @@ private fun RankedList(
             }
         }
     }
-    LaunchedEffect(devices.lastOrNull()?.key, devices.size, pinEnd) {
-        if (devices.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(rowTail, rowCount, pinEnd) {
+        if (rowCount == 0) return@LaunchedEffect
         if (pinEnd && stickToEnd.value) {
-            listState.scrollToItem(devices.lastIndex)
+            listState.scrollToItem(rowCount - 1)
         } else if (!pinEnd && stickToTop.value) {
             listState.scrollToItem(0)
         }
     }
     LaunchedEffect(showBar, showFleet, showFrequency, showSeenTimes, layoutEpoch, devices.size, pinEnd) {
-        val count = devices.size
+        val count = rowCount
         if (count == 0) return@LaunchedEffect
         if (pinEnd) {
             if (stickToEnd.value) listState.scrollToItem(count - 1)
@@ -1635,6 +1723,21 @@ private fun RankedList(
                 }
             }
     }
+    @Composable
+    fun rankedRadio(device: Sighting, indent: Boolean) {
+        val body = @Composable {
+            DeviceRow(
+                device, vm, sparklines, compact, onOpen, sort, windowMs, showBar, showNewAge,
+                showFleet, showFrequency, showSeenTimes, now,
+                highlighted = device.key in flashKeys,
+                titleLine = titleLine, subtitleLine = subtitleLine, demoMode = demoMode,
+                alerted = device.key in alertedKeys,
+                near = nearLabel(nearChips, device),
+                related = related[device.key].orEmpty(),
+            )
+        }
+        if (indent) Box(Modifier.padding(start = 16.dp)) { body() } else body()
+    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -1651,8 +1754,30 @@ private fun RankedList(
                 )
             }
         }
-        items(devices, key = { it.key }) { device ->
-            DeviceRow(device, vm, sparklines, compact, onOpen, sort, windowMs, showBar, showNewAge, showFleet, showFrequency, showSeenTimes, now, highlighted = device.key in flashKeys, titleLine = titleLine, subtitleLine = subtitleLine, demoMode = demoMode, alerted = device.key in alertedKeys)
+        if (rows != null) {
+            items(rows, key = { WifiNameFold.rowKey(it) }) { row ->
+                when (row) {
+                    is WifiNameFold.Row.Single -> rankedRadio(row.device, indent = false)
+                    is WifiNameFold.Row.Member -> rankedRadio(row.device, indent = true)
+                    is WifiNameFold.Row.Head -> {
+                        val bundle = row.bundle
+                        OutlineGroupRow(
+                            title = bundle.name,
+                            count = bundle.members.size,
+                            subtitle = wifiGroupSubtitle(bundle),
+                            accent = bundle.strongest?.let { rssiColor(it).nightIf(LocalNightMode.current) }
+                                ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                            expanded = bundle.key in wifiOpen,
+                            glyph = Icons.Outlined.Wifi,
+                            onToggle = { vm.toggleWifiName(bundle.key) },
+                        )
+                    }
+                }
+            }
+        } else {
+            items(devices, key = { it.key }) { device ->
+                rankedRadio(device, indent = false)
+            }
         }
     }
 }
@@ -1677,6 +1802,8 @@ fun DeviceRow(
     subtitleLine: ListLine = ListLine.NAME_AND_TYPE,
     demoMode: Boolean = false,
     alerted: Boolean = false,
+    near: String? = null,
+    related: List<AddressLink.Note> = emptyList(),
 ) {
     val heardRssi = device.heardRssi(sort, windowMs, now).toInt()
     val rankRssi = device.sortRssi(sort, windowMs, now).toInt()
@@ -1742,12 +1869,14 @@ fun DeviceRow(
                             observed = observed,
                             mine = mine,
                             muted = muted,
+                            near = near,
                         )
                     }
                     if (showSub) {
                         val sub = listSubtitle(device, subtitleLine, names, demoMode, watch)
                         RadioKindSubtitle(device.kind, sub)
                     }
+                    SamePhoneLine(AddressLink.primary(related)?.let { AddressLink.line(it, demoMode) })
                 }
                 Column(
                     horizontalAlignment = Alignment.End,
@@ -1814,6 +1943,9 @@ fun DeviceRow(
     }
 }
 
+private fun nearLabel(chips: Map<String, String>, device: Sighting): String? =
+    device.payloadUasId?.trim()?.takeIf { it.isNotEmpty() }?.let { chips[it] }
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FleetNameChips(
@@ -1825,9 +1957,8 @@ private fun FleetNameChips(
     observed: Boolean = false,
     mine: Boolean = false,
     muted: Boolean = false,
+    near: String? = null,
 ) {
-    val nearChips by vm.droneNearChips.collectAsStateWithLifecycle()
-    val near = device.payloadUasId?.trim()?.takeIf { it.isNotEmpty() }?.let { nearChips[it] }
     if (near == null && !attention && !observed && !alerted && !mine && !muted &&
         !(showNames && device.fleetIds.isNotEmpty()) &&
         device.liveDecode.isEmpty() && device.payloadAircraft.isNullOrBlank()
@@ -2068,7 +2199,9 @@ private fun TimelineView(
     titleLine: ListLine = ListLine.MAC,
     subtitleLine: ListLine = ListLine.NAME_AND_TYPE,
     demoMode: Boolean = false,
+    related: Map<String, List<AddressLink.Note>> = emptyMap(),
 ) {
+    val nearChips by vm.droneNearChips.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -2117,6 +2250,7 @@ private fun TimelineView(
             }
         }
         items(devices, key = { it.key }) { device ->
+            val near = nearLabel(nearChips, device)
             val color = (device.fleetIds.firstOrNull()
                 ?.let { Color(Palette.color(vm.fleetColor(it))) }
                 ?: rssiColor(if (Rssi.measured(device.rssi)) device.rssi else -100))
@@ -2179,6 +2313,7 @@ private fun TimelineView(
                         val sub = listSubtitle(device, subtitleLine, names, demoMode, watch)
                         RadioKindSubtitle(device.kind, sub)
                     }
+                    SamePhoneLine(AddressLink.primary(related[device.key].orEmpty())?.let { AddressLink.line(it, demoMode) })
                     if (showSeenTimes) {
                         Text(
                             seenTimesLabel(device, now),
@@ -2204,6 +2339,7 @@ private fun TimelineView(
                             observed = observed,
                             mine = mine,
                             muted = muted,
+                            near = near,
                         )
                     }
                     Spacer(Modifier.height(6.dp))
@@ -2228,6 +2364,18 @@ private fun compactLine(
         trim = LineHeightStyle.Trim.Both,
     ),
 )
+
+@Composable
+private fun SamePhoneLine(text: String?) {
+    if (text.isNullOrEmpty()) return
+    Text(
+        text,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
 
 @Composable
 private fun RadioKindSubtitle(kind: RadioKind, text: String) {
@@ -2269,6 +2417,12 @@ private fun listSubtitle(
 }
 
 private fun rssiNumber(rssi: Int): String = if (Rssi.measured(rssi)) "$rssi" else "- -"
+
+private fun wifiGroupSubtitle(bundle: WifiNameFold.Bundle): String? {
+    val signal = bundle.strongest?.let { "${rssiNumber(it)} dBm" }
+    val mixed = if (bundle.mixed) LanguageText.text("wifi.group.mixed") else null
+    return listOfNotNull(signal, mixed).joinToString(" · ").ifEmpty { null }
+}
 
 private fun radioFactLine(device: Sighting): String? {
     val ch = if (device.channel != 0) "ch${device.channel}" else null

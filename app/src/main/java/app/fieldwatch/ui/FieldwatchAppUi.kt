@@ -115,6 +115,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.fieldwatch.domain.AppUpdatePrompt
+import app.fieldwatch.domain.ChannelCompany
+import app.fieldwatch.domain.MacUtil
+import app.fieldwatch.domain.RadioKind
 import app.fieldwatch.domain.HeaderTone
 import app.fieldwatch.domain.MapKeyProblem
 import app.fieldwatch.domain.OfflineMapRefusal
@@ -126,6 +129,7 @@ import app.fieldwatch.domain.wifiHeader
 import app.fieldwatch.domain.ListSort
 import app.fieldwatch.domain.StrengthSort
 import app.fieldwatch.domain.ViewMode
+import app.fieldwatch.domain.WifiNameFold
 import app.fieldwatch.domain.FieldwatchDisclaimer
 import app.fieldwatch.domain.disclaimerOk
 import app.fieldwatch.radio.RadioPermissions
@@ -148,6 +152,7 @@ import app.fieldwatch.ui.theme.LocalNightMode
 import app.fieldwatch.FieldwatchApp
 import app.fieldwatch.domain.BatteryFloorStep
 import app.fieldwatch.domain.nightAppearance
+import app.fieldwatch.domain.nightLookChoice
 import app.fieldwatch.domain.ScanIntensity
 import app.fieldwatch.ui.theme.BatterySaverYellow
 import app.fieldwatch.ui.theme.Phosphor
@@ -164,6 +169,7 @@ fun FieldwatchRoot(vm: FieldwatchViewModel, onRequestPermissions: () -> Unit) {
     FieldwatchTheme(
         darkTheme = true,
         nightMode = state.settings.nightAppearance(state.darkOut),
+        nightLook = state.settings.nightLookChoice(),
     ) {
         if (languageRev >= 0) {
             if (language.snap.showDoor) {
@@ -927,6 +933,7 @@ private fun FieldwatchShell(state: FieldwatchUi, vm: FieldwatchViewModel) {
                             showFleet = state.settings.showFleetName,
                             showFrequency = state.settings.showFrequency,
                             showSeenTimes = state.settings.showSeenTimes,
+                            groupAccessPoints = state.settings.groupAccessPoints,
                             titleLine = state.settings.listTitleLine,
                             subtitleLine = state.settings.listSubtitleLine,
                             onChangeView = vm::setViewMode,
@@ -938,6 +945,7 @@ private fun FieldwatchShell(state: FieldwatchUi, vm: FieldwatchViewModel) {
                             onToggleFleet = vm::toggleFleetName,
                             onToggleFrequency = vm::toggleFrequency,
                             onToggleSeenTimes = vm::toggleSeenTimes,
+                            onToggleGroupAccessPoints = vm::toggleGroupAccessPoints,
                             onChangeTitleLine = vm::setListTitleLine,
                             onChangeSubtitleLine = vm::setListSubtitleLine,
                         )
@@ -1077,6 +1085,21 @@ private fun FieldwatchShell(state: FieldwatchUi, vm: FieldwatchViewModel) {
                         spokenNames = state.settings.spokenNames,
                         voiceWhat = state.settings.alertVoiceWhat,
                         watchlist = state.watchlist,
+                        sameName = WifiNameFold.others(state.filtered, device),
+                        related = state.related[device.key].orEmpty(),
+                        onOpenRelated = { key ->
+                            state.devices.firstOrNull { it.key == key }?.let(vm::select)
+                        },
+                        channelOthers = ChannelCompany.others(state.devices, device),
+                        namedHeard = state.devices.mapNotNullTo(HashSet()) { row ->
+                            if (row.kind == RadioKind.WIFI) MacUtil.normalize(row.mac) else null
+                        },
+                        onOpenNamed = { mac ->
+                            val want = MacUtil.normalize(mac)
+                            state.devices.firstOrNull { row ->
+                                row.kind == RadioKind.WIFI && MacUtil.normalize(row.mac) == want
+                            }?.let(vm::select)
+                        },
                         onOpenAircraft = { id ->
                             vm.showAircraft(id)
                             nav.navigate("aircraft") { launchSingleTop = true }
@@ -1316,6 +1339,7 @@ private fun ViewPicker(
     showFleet: Boolean,
     showFrequency: Boolean,
     showSeenTimes: Boolean,
+    groupAccessPoints: Boolean,
     titleLine: ListLine,
     subtitleLine: ListLine,
     onChangeView: (ViewMode) -> Unit,
@@ -1327,6 +1351,7 @@ private fun ViewPicker(
     onToggleFleet: () -> Unit,
     onToggleFrequency: () -> Unit,
     onToggleSeenTimes: () -> Unit,
+    onToggleGroupAccessPoints: () -> Unit,
     onChangeTitleLine: (ListLine) -> Unit,
     onChangeSubtitleLine: (ListLine) -> Unit,
 ) {
@@ -1511,6 +1536,12 @@ private fun ViewPicker(
                 showSeenTimes,
                 onToggleSeenTimes,
                 enabled = listFields,
+            )
+            OptionSwitch(
+                LanguageText.text("display.group.ap"),
+                groupAccessPoints,
+                onToggleGroupAccessPoints,
+                enabled = mode.groupsAccessPoints(),
             )
         }
         if (scroll.canScrollForward) {

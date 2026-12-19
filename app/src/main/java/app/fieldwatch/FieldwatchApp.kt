@@ -27,6 +27,10 @@ import app.fieldwatch.data.ConfigStore
 import app.fieldwatch.data.FlockFiles
 import app.fieldwatch.data.SensorList
 import app.fieldwatch.data.LanguageStore
+import app.fieldwatch.domain.AddressLink
+import app.fieldwatch.domain.BlePcap
+import app.fieldwatch.domain.BlePcapOutcome
+import app.fieldwatch.domain.EnglishCopy
 import app.fieldwatch.domain.LanguageText
 import app.fieldwatch.domain.PayloadLocation
 import app.fieldwatch.domain.LogExportKind
@@ -38,6 +42,7 @@ import app.fieldwatch.data.GnssRawFiles
 import app.fieldwatch.data.LogStore
 import app.fieldwatch.data.MapKeyStore
 import app.fieldwatch.data.PlaceStore
+import app.fieldwatch.data.BleAdvertStore
 import app.fieldwatch.data.SitStore
 import app.fieldwatch.data.TrackerPassFile
 import app.fieldwatch.data.TrustedNetworkStore
@@ -130,6 +135,13 @@ class FieldwatchApp : Application() {
     lateinit var logs: LogStore
         private set
     lateinit var sits: SitStore
+    lateinit var adverts: BleAdvertStore
+
+    /** Empty on the crash note, which opens Diagnostics before startUp. */
+    fun bleAdvertDiag(sdk: Int, now: Long): BlePcap.DiagText =
+        if (::adverts.isInitialized) BlePcap.diagRows(adverts.diag(), sdk, now)
+        else BlePcap.DiagText(emptyList(), emptyList())
+
     lateinit var collection: CollectionStore
         private set
     lateinit var places: PlaceStore
@@ -157,6 +169,8 @@ class FieldwatchApp : Application() {
     lateinit var tak: TakPublisher
         private set
     val pairingFlood = PairingFlood()
+    /** Session-only links between random Bluetooth addresses. Not saved. */
+    val addressLink = AddressLink()
     val wifiFlood = WifiBeaconFlood()
     val remoteIdSwarm = RemoteIdSwarm()
     val droneNear = DroneNear()
@@ -1009,7 +1023,14 @@ class FieldwatchApp : Application() {
         RadioDb.init(this)
         devices = DeviceStore()
         logs = LogStore(this)
-        sits = SitStore(this, scope)
+        adverts = BleAdvertStore(File(filesDir, "ble-adverts"))
+        sits = SitStore(
+            this,
+            scope,
+            onSitStarted = { id, at -> adverts.sitStarted(id, at) },
+            onSitEnded = { id -> adverts.sitEnded(id) },
+            onSitDeleted = { ids -> adverts.sitDeleted(ids) },
+        )
         collection = CollectionStore(File(filesDir, "collection-health.json"))
         collection.resume(System.currentTimeMillis())
         sits.watchPathCameras { cameraReport()?.near }
@@ -1042,6 +1063,7 @@ class FieldwatchApp : Application() {
                 config.settings.loggingEnabled,
             )
             sits.load()
+            adverts.load(sits.openSitId(), sits.openStartAt())
             places.load()
             aircraft.load()
             trusted.load()
@@ -1226,7 +1248,13 @@ class FieldwatchApp : Application() {
     private suspend fun writeClosedSit(kind: LogExportKind): String = withContext(Dispatchers.IO) {
         val file = sits.newestSavedFile() ?: error("No saved sit.")
         val now = System.currentTimeMillis()
-        val bytes = AutomationExport.sitBytes(
+        val bytes = if (kind == LogExportKind.BLE_PCAP) {
+            when (val outcome = adverts.exportSit(file.summary.id, config.settings.demoMode)) {
+                is BlePcapOutcome.Ready -> outcome.bytes
+                is BlePcapOutcome.Refused -> error(EnglishCopy.text(outcome.why))
+            }
+        } else {
+            AutomationExport.sitBytes(
             kind = kind,
             devices = file.radios.map { it.toSighting() },
             path = file.operatorPath,
@@ -1248,7 +1276,8 @@ class FieldwatchApp : Application() {
             startAt = file.summary.startAt,
             endAt = file.summary.endAt ?: now,
             omitKeys = RadioBookmarks.exportOmitKeys(config.config.value.exportOmitMine, config.watchlist),
-        )
+            )
+        }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))
         val name = SitExport.suggestedName(kind, file.summary.name, stamp)
         val base = getExternalFilesDir(null) ?: filesDir

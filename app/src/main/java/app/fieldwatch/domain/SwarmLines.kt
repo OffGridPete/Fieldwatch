@@ -13,7 +13,7 @@ internal object SwarmLines {
         en("ui.swarm.unknown", "No maker named", LanguageSlot.BODY),
         en(
             "ui.swarm.voice",
-            "Says drone swarm detected, broadcast within the distance, or a Remote ID emergency.",
+            "Says drone swarm detected, a drone perimeter breach, or a Remote ID emergency.",
             LanguageSlot.BODY,
         ),
         en("ui.rid.emergency.row", "Remote ID emergency", LanguageSlot.CONTROL),

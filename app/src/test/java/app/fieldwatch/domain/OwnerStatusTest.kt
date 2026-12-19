@@ -2,6 +2,7 @@ package app.fieldwatch.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,22 +15,33 @@ class OwnerStatusTest {
         val seen = findMy("19", "44" + "11".repeat(24))
         assertEquals(setOf(OwnerClaim.AWAY), OwnerStatus.claims(away))
         assertEquals(setOf(OwnerClaim.NEAR), OwnerStatus.claims(seen))
-        val awayChip = away.withLiveDecode(emptyList()).liveDecode.single()
-        assertEquals("Owner not seen in the current key window", awayChip.text)
-        assertTrue(awayChip.emphasis)
-        val seenChip = seen.withLiveDecode(emptyList()).liveDecode.single()
-        assertEquals("Owner seen recently", seenChip.text)
-        assertFalse(seenChip.emphasis)
+        val awayChips = chips(away)
+        assertEquals(2, awayChips.size)
+        assertEquals("Apple device locating itself", awayChips[0].text)
+        assertEquals(
+            "An iPhone, iPad or Mac sends this. A home-made tag can send it too.",
+            awayChips[0].note,
+        )
+        assertFalse(awayChips[0].emphasis)
+        assertEquals("Owner not seen in the current key window", awayChips[1].text)
+        assertFalse(awayChips[1].emphasis)
+        val seenChips = chips(seen)
+        assertEquals(2, seenChips.size)
+        assertEquals("Apple device locating itself", seenChips[0].text)
+        assertEquals("Owner seen recently", seenChips[1].text)
+        assertFalse(seenChips[1].emphasis)
     }
 
     @Test
     fun shortFindMyFormIsNearAndUncertain() {
         val short = findMy("02", "0000")
         assertEquals(setOf(OwnerClaim.NEAR), OwnerStatus.claims(short))
-        val chip = short.withLiveDecode(emptyList()).liveDecode.single()
-        assertEquals("Often near owner", chip.text)
-        assertEquals("This is not certain.", chip.note)
-        assertFalse(chip.emphasis)
+        val row = chips(short)
+        assertEquals(2, row.size)
+        assertEquals("Apple device locating itself", row[0].text)
+        assertEquals("Often near owner", row[1].text)
+        assertEquals("This is not certain.", row[1].note)
+        assertFalse(row[1].emphasis)
     }
 
     @Test
@@ -38,23 +50,26 @@ class OwnerStatusTest {
         val seen = findMy("03", "040000")
         assertEquals(setOf(OwnerClaim.AWAY), OwnerStatus.claims(away))
         assertEquals(setOf(OwnerClaim.NEAR), OwnerStatus.claims(seen))
-        assertEquals(
-            "Owner not seen in the current key window",
-            away.withLiveDecode(emptyList()).liveDecode.single().text,
-        )
-        assertEquals(
-            "Owner seen recently",
-            seen.withLiveDecode(emptyList()).liveDecode.single().text,
-        )
+        val awayChips = chips(away)
+        assertEquals(2, awayChips.size)
+        assertEquals("Find My, type not read", awayChips[0].text)
+        assertEquals("The type bits are missing or do not agree.", awayChips[0].note)
+        assertEquals("Owner not seen in the current key window", awayChips[1].text)
+        assertTrue(awayChips[1].emphasis)
+        val seenChips = chips(seen)
+        assertEquals("Find My, type not read", seenChips[0].text)
+        assertEquals("Owner seen recently", seenChips[1].text)
+        assertFalse(seenChips[1].emphasis)
     }
 
     @Test
     fun applePhoneFindMyIsNotAnOwnerClaim() {
         val phone = findMy("19", "00" + "11".repeat(24)).copy(fleetIds = setOf("fleet-apple-device"))
         assertTrue(OwnerStatus.claims(phone).isEmpty())
-        assertTrue(phone.withLiveDecode(emptyList()).liveDecode.isEmpty())
+        assertEquals("Apple device locating itself", chips(phone).single().text)
         val named = phone.copy(name = "AirTag")
         assertEquals(setOf(OwnerClaim.AWAY), OwnerStatus.claims(named))
+        assertEquals("Owner not seen in the current key window", chips(named)[1].text)
         val accessory = findMy("19", "00" + "11".repeat(24), serviceUuids = listOf("FD44"))
             .copy(fleetIds = setOf("fleet-apple-device"))
         assertEquals(setOf(OwnerClaim.AWAY), OwnerStatus.claims(accessory))
@@ -62,6 +77,106 @@ class OwnerStatusTest {
             facts = RadioFacts(mfgRecords = listOf(MfgRecord(0x004C, "100100" + "1219" + "00" + "11".repeat(24)))),
         )
         assertTrue(OwnerStatus.claims(continuity).isEmpty())
+        assertEquals("Apple device locating itself", chips(continuity).single().text)
+    }
+
+    @Test
+    fun findMyTypeChipReadsBitsFiveAndFour() {
+        val cases = listOf(
+            "00" to "Apple device locating itself",
+            "44" to "Apple device locating itself",
+            "10" to "AirTag",
+            "50" to "AirTag",
+            "90" to "AirTag",
+            "D0" to "AirTag",
+            "20" to "Find My accessory",
+            "24" to "Find My accessory",
+            "64" to "Find My accessory",
+            "A4" to "Find My accessory",
+            "E4" to "Find My accessory",
+            "30" to "AirPods",
+            "33" to "AirPods",
+            "39" to "AirPods",
+            "F0" to "AirPods",
+        )
+        for ((status, label) in cases) {
+            val row = chips(findMy("19", status + "11".repeat(24)))
+            assertEquals(status, label, row.first().text)
+            assertFalse(row.first().emphasis)
+        }
+        assertEquals(
+            "The first-generation AirTag value. A home-made tag can send it too.",
+            chips(findMy("19", "10" + "11".repeat(24))).first().note,
+        )
+        assertEquals(
+            "Licensed third-party tags send this. A second-generation AirTag may too. A home-made tag can send it too.",
+            chips(findMy("19", "20" + "11".repeat(24))).first().note,
+        )
+        assertEquals(
+            "The AirPods value. A home-made tag can send it too.",
+            chips(findMy("19", "30" + "11".repeat(24))).first().note,
+        )
+        val tagAway = chips(findMy("19", "10" + "11".repeat(24)))
+        assertEquals("Owner not seen in the current key window", tagAway[1].text)
+        assertTrue(tagAway[1].emphasis)
+        assertEquals("Apple device locating itself", chips(findMy("02", "0003")).first().text)
+        assertEquals("Often near owner", chips(findMy("02", "0003"))[1].text)
+        assertEquals("AirTag", chips(findMy("02", "1000")).first().text)
+        assertEquals("Find My accessory", chips(findMy("02", "2003")).first().text)
+        assertEquals("Find My, type not read", chips(findMy("03", "100000")).first().text)
+        val mixed = ble().copy(
+            facts = RadioFacts(
+                mfgRecords = listOf(
+                    MfgRecord(
+                        0x004C,
+                        "12" + "19" + "10" + "11".repeat(24) + "12" + "19" + "00" + "22".repeat(24),
+                    ),
+                ),
+            ),
+        )
+        assertEquals("Find My, type not read", chips(mixed).first().text)
+        val noFrame = ble().copy(
+            facts = RadioFacts(mfgRecords = listOf(MfgRecord(0x004C, "100100"))),
+        )
+        assertTrue(chips(noFrame).isEmpty())
+        assertNull(FindMyType.detailLine(byteArrayOf()))
+        val status = byteArrayOf(0x10) + ByteArray(24) { 0x11 }
+        assertEquals(
+            "Find My type: AirTag (status byte 0x10)",
+            FindMyType.detailLine(status),
+        )
+        assertEquals("Find My type: not read", FindMyType.detailLine(byteArrayOf(0x10, 0x00, 0x00)))
+    }
+
+    @Test
+    fun hideAppleFindMyDropsOnlyTheAppleDeviceValue() {
+        val off = FilterState()
+        val hide = FilterState(hideAppleFindMy = true)
+        val appleAway = findMy("19", "00" + "11".repeat(24))
+        val appleSeen = findMy("19", "44" + "11".repeat(24))
+        val appleShort = findMy("02", "0000")
+        val airtag = findMy("19", "10" + "11".repeat(24))
+        val accessory = findMy("19", "20" + "11".repeat(24))
+        val airpods = findMy("19", "30" + "11".repeat(24))
+        val unread = findMy("03", "000000")
+        val wifi = ble().copy(key = "WIFI:AA:BB:CC:DD:EE:01", kind = RadioKind.WIFI)
+        val plain = ble()
+        for (row in listOf(appleAway, appleSeen, appleShort, airtag, accessory, airpods, unread, wifi, plain)) {
+            assertTrue(engine.pass(row, off))
+        }
+        assertFalse(engine.pass(appleAway, hide))
+        assertFalse(engine.pass(appleSeen, hide))
+        assertFalse(engine.pass(appleShort, hide))
+        assertTrue(engine.pass(airtag, hide))
+        assertTrue(engine.pass(accessory, hide))
+        assertTrue(engine.pass(airpods, hide))
+        assertTrue(engine.pass(unread, hide))
+        assertTrue(engine.pass(wifi, hide))
+        assertTrue(engine.pass(plain, hide))
+        assertFalse(engine.pass(appleAway, FilterState(hideAwayOwner = true)))
+        val or = FilterState(hideAppleFindMy = true, logic = FilterLogic.OR, nameQuery = "AirTag")
+        assertFalse(engine.pass(appleShort.copy(name = "AirTag"), or))
+        assertTrue(engine.pass(ble().copy(name = "AirTag"), or))
     }
 
     @Test
@@ -126,6 +241,8 @@ class OwnerStatusTest {
         assertFalse(engine.pass(row, filter))
         assertTrue(engine.pass(ble().copy(name = "AirTag"), filter))
     }
+
+    private fun chips(device: Sighting) = device.withLiveDecode(emptyList()).liveDecode
 
     private fun findMy(length: String, payload: String, serviceUuids: List<String> = emptyList()) =
         ble().copy(

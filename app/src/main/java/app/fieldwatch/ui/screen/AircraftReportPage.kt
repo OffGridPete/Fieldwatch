@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fieldwatch.domain.AircraftHistory
 import app.fieldwatch.domain.AircraftTrail
 import app.fieldwatch.domain.Geo
+import app.fieldwatch.domain.mapPictureAlpha
 import app.fieldwatch.domain.LanguageText
 import app.fieldwatch.domain.OperatorLoc
 import app.fieldwatch.domain.Sighting
@@ -208,6 +209,7 @@ fun AircraftRecordScreen(
                 SitPathCanvas(
                     picture.model,
                     tiles = shot?.tiles.orEmpty(),
+                    mapAlpha = settings.mapPictureAlpha(),
                     zoomIn = shot?.zoomIn == true,
                     uncovered = shot?.uncovered == true,
                     pictureHeight = 320.dp,

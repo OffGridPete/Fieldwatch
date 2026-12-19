@@ -214,6 +214,36 @@ class ClassOutlineTest {
     }
 
     @Test
+    fun wifiFoldStaysInsideTheClassAndKeepsTheSortOrder() {
+        val quiet = wifi("a", "Cafe", -80, "fleet-gopro")
+        val loud = wifi("b", "Cafe", -40, "fleet-gopro")
+        val elsewhere = wifi("c", "Cafe", -50)
+        val slices = ClassOutline.of(listOf(quiet, loud, elsewhere), classBy, mapOf("fleet-gopro" to "GoPro"))
+        val cameras = slices.filter { it.kind == SignatureClass.CAMERA }
+        assertEquals("cafe", ClassOutline.wifiGroupKey(cameras, "b"))
+        assertNull(ClassOutline.wifiGroupKey(slices.filter { it.kind == null }, "c"))
+        val plain = ClassOutline.outlineSnap(
+            cameras, setOf("CAMERA"), setOf("CAMERA/fleet-gopro"), "b", leadingItems = 0,
+        )
+        assertEquals(3, plain!!.radioIndex)
+        assertNull(
+            ClassOutline.outlineSnap(
+                cameras, setOf("CAMERA"), setOf("CAMERA/fleet-gopro"), "b",
+                leadingItems = 0, groupWifi = true,
+            ),
+        )
+        val open = ClassOutline.outlineSnap(
+            cameras, setOf("CAMERA"), setOf("CAMERA/fleet-gopro"), "b",
+            leadingItems = 0, groupWifi = true, wifiOpen = setOf("cafe"),
+        )
+        assertEquals(4, open!!.radioIndex)
+        assertEquals(3, ClassOutline.outlineSnap(
+            cameras, setOf("CAMERA"), setOf("CAMERA/fleet-gopro"), "a",
+            leadingItems = 0, groupWifi = true, wifiOpen = setOf("cafe"),
+        )!!.radioIndex)
+    }
+
+    @Test
     fun outlineSnapNullWhenBranchClosed() {
         val gopro = radio("z", "fleet-gopro")
         val slices = ClassOutline.of(listOf(gopro), classBy, mapOf("fleet-gopro" to "GoPro"))
@@ -248,5 +278,16 @@ class ClassOutlineTest {
         fleetIds = fleets.toSet(),
         rssiHistory = emptyList(),
         presence = emptyList(),
+    )
+
+    private fun wifi(key: String, name: String, rssi: Int, vararg fleets: String) = radio(key, *fleets).copy(
+        kind = RadioKind.WIFI,
+        mac = "AA:BB:CC:DD:EE:${key.take(2).uppercase().padStart(2, '0')}",
+        name = name,
+        rssi = rssi,
+        rssiMin = rssi,
+        rssiMax = rssi,
+        channel = 6,
+        frequencyMhz = 2437,
     )
 }

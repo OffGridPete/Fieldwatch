@@ -342,7 +342,7 @@ class CellWatchTest {
             known.copy(identity = CellIdentity(CellGen.LTE, "999-99", 1, 1)),
         )
         assertTrue(neither.contains("Network: 999-99"))
-        assertFalse(neither.contains("Country"))
+        assertTrue(neither.contains("Country: Private network"))
         assertFalse(neither.contains("Operator"))
     }
 
@@ -567,6 +567,142 @@ class CellWatchTest {
         val old = json.decodeFromString(CellPlace.serializer(), """{"id":"p9","lat":1.25,"lon":-2.5}""")
         assertEquals("", old.name)
         assertEquals("1.25000, -2.50000", CellWatch.placeTitle(old, onlineNames = true, privacy = false))
+    }
+
+    @Test
+    fun testNetworkWarnsOnceWhileMovingAndWithNoPlace() {
+        LanguageText.clear()
+        val moving = tick(CellBook(), lte(plmn = "001-01"), moving(), 1_000L)
+        assertEquals(CellKind.TEST, moving.fresh.single().kind)
+        assertEquals("", moving.fresh.single().placeId)
+        assertTrue(moving.book.places.isEmpty())
+        val again = tick(moving.book, lte(plmn = "001-01"), moving(), 2_000L)
+        assertTrue(again.fresh.isEmpty())
+        val paused = tick(CellBook(), lte(plmn = "001-01"), still().copy(paused = true), 1_000L)
+        assertEquals(CellKind.TEST, paused.fresh.single().kind)
+        assertEquals("", paused.fresh.single().placeId)
+        val held = CellWatch.dismiss(moving.book, moving.fresh.single().id, 3_000L)
+        assertFalse(held.dropHeld)
+        assertTrue(held.holds.single().key.startsWith("test:"))
+        val stillCamped = tick(held, lte(plmn = "001-01"), moving(), 3_000L + CellWatch.GONE_MS + 1)
+        assertTrue(stillCamped.fresh.isEmpty())
+        val away = tick(held, lte(), moving(), 3_000L + CellWatch.GONE_MS + 1)
+        val back = tick(away.book, lte(plmn = "001-01"), moving(), 3_000L + CellWatch.GONE_MS + 2)
+        assertEquals(CellKind.TEST, back.fresh.single().kind)
+        val off = tick(CellBook(), lte(plmn = "001-01"), moving(), 1_000L, watch = false)
+        assertTrue(off.fresh.isEmpty())
+        assertTrue(off.book.episodes.isEmpty())
+        assertEquals("This phone is camped on a test network.", CellCopy.sentence(CellKind.TEST))
+        assertEquals(
+            "Fieldwatch cannot tell the cause. This can be ordinary work by the carrier.",
+            CellCopy.body(CellKind.TEST),
+        )
+        val text = CellWatch.block(CellWatch.marks(moving.book), 0L, 2_000L, false)
+        assertNotNull(text)
+        assertTrue(text!!.contains("This phone is camped on a test network."))
+        assertFalse(text.contains("Country:"))
+    }
+
+    @Test
+    fun reservedAreaCodesWarnOnceAndDoNotBecomeANewCellWarning() {
+        LanguageText.clear()
+        for (area in listOf(0, 65534, 65535)) {
+            val first = tick(CellBook(), lte(area = area), moving(), 1_000L)
+            assertEquals(CellKind.RESERVED, first.fresh.single().kind)
+            val again = tick(first.book, lte(area = area), moving(), 2_000L)
+            assertTrue(again.fresh.isEmpty())
+        }
+        assertTrue(tick(CellBook(), lte(area = 1), moving(), 1_000L).fresh.isEmpty())
+        assertTrue(tick(CellBook(), lte(plmn = "999-99"), moving(), 1_000L).fresh.isEmpty())
+        val learned = home(leave(tick(CellBook(), lte(), still(), 1_000L).book, 2_000L), 2_500L)
+        val changed = tick(learned, lte(area = 0), still(), 3_000L)
+        assertEquals(listOf(CellKind.RESERVED), changed.fresh.map { it.kind })
+        assertEquals(0, changed.book.places.single().cells.single().identity.area)
+        val both = tick(CellBook(), lte(plmn = "001-01", area = 0), moving(), 1_000L)
+        assertEquals(listOf(CellKind.TEST, CellKind.RESERVED), both.fresh.map { it.kind })
+        assertEquals(listOf(1L, 2L), both.fresh.map { it.id })
+        val dismissed = CellWatch.dismiss(both.book, both.fresh.first().id, 2_000L)
+        assertFalse(dismissed.dropHeld)
+        val kept = tick(dismissed, lte(plmn = "001-01", area = 0), moving(), 3_000L)
+        assertTrue(kept.fresh.isEmpty())
+        assertTrue(kept.book.episodes.any { it.open && it.kind == CellKind.RESERVED })
+        assertEquals("This phone is camped on a reserved area code.", CellCopy.sentence(CellKind.RESERVED))
+        assertEquals(
+            "Fieldwatch cannot tell the cause. This can be ordinary work by the carrier.",
+            CellCopy.body(CellKind.RESERVED),
+        )
+    }
+
+    @Test
+    fun aTestNetworkDismissDoesNotHoldALaterDrop() {
+        val home = learned(rec(CellGen.LTE, 1))
+        val warned = tick(home, lte(plmn = "001-01"), still(), 5_000L, warnNew = false)
+        assertEquals(CellKind.TEST, warned.fresh.single().kind)
+        val dismissed = CellWatch.dismiss(warned.book, warned.fresh.single().id, 6_000L)
+        assertFalse(dismissed.dropHeld)
+        val drop = tick(dismissed, gsm(), still(), 7_000L, warnNew = false)
+        assertEquals(CellKind.DROP2, drop.fresh.single().kind)
+    }
+
+    @Test
+    fun anOpenFactTakesThePlaceOnceThePhoneIsInsideOne() {
+        val learned = home(leave(tick(CellBook(), lte(), still(), 1_000L).book, 2_000L), 2_500L)
+        val away = tick(
+            learned,
+            lte(plmn = "001-01", cell = 50),
+            moving(lat = north(400.0)),
+            3_000L,
+            warnNew = false,
+        )
+        assertEquals("", away.fresh.single().placeId)
+        val back = tick(away.book, lte(plmn = "001-01", cell = 50), still(), 4_000L, warnNew = false)
+        assertTrue(back.fresh.isEmpty())
+        assertEquals(learned.places.single().id, back.book.episodes.single { it.kind == CellKind.TEST }.placeId)
+        val nowhere = tick(CellBook(), lte(plmn = "001-01"), moving(), 1_000L)
+        val stored = CellWatch.learn(nowhere.book, nowhere.fresh.single().id, 2_000L)
+        assertTrue(stored.places.isEmpty())
+        assertTrue(stored.episodes.none { it.open })
+        val aged = tick(nowhere.book, lte(), moving(), 1_000L + CellWatch.GONE_MS)
+        assertTrue(aged.book.episodes.none { it.open })
+    }
+
+    @Test
+    fun showingPutsADropAheadOfAFactAndANewCell() {
+        val idn = CellIdentity(CellGen.LTE, "310-410", 1, 1)
+        val book = CellBook(
+            episodes = listOf(
+                CellEpisode(1, CellKind.NEW, "p", idn, startedAt = 1),
+                CellEpisode(2, CellKind.TEST, "p", idn, startedAt = 3),
+                CellEpisode(3, CellKind.DROP2, "p", idn.copy(gen = CellGen.GSM), startedAt = 2),
+            ),
+        )
+        assertEquals(CellKind.DROP2, CellWatch.showing(book)!!.kind)
+        val facts = book.copy(episodes = book.episodes.filter { it.kind != CellKind.DROP2 })
+        assertEquals(CellKind.TEST, CellWatch.showing(facts)!!.kind)
+    }
+
+    @Test
+    fun privateNetworkIsACountryLabel() {
+        LanguageText.clear()
+        val text = CellCopy.details(
+            CellEpisode(
+                id = 1,
+                kind = CellKind.NEW,
+                placeId = "",
+                identity = CellIdentity(CellGen.LTE, "999-99", 1, 1),
+            ),
+        )
+        assertTrue(text.contains("Country: Private network"))
+        val test = CellCopy.details(
+            CellEpisode(
+                id = 2,
+                kind = CellKind.TEST,
+                placeId = "",
+                identity = CellIdentity(CellGen.LTE, "001-01", 1, 1),
+            ),
+        )
+        assertFalse(test.contains("Country:"))
+        assertTrue(test.contains("Operator: Test Network, Used by GSM test equipment"))
     }
 
     private fun spot(id: String, visit: Long, lat: Double) = CellPlace(

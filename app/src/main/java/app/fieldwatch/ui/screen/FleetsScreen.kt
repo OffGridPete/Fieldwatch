@@ -21,8 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Bookmark
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Check
 import app.fieldwatch.ui.component.DecodeGlyph
 import androidx.compose.material.icons.outlined.Delete
@@ -309,7 +309,7 @@ private fun SignatureRow(fleet: Fleet, state: FieldwatchUi, vm: FieldwatchViewMo
                 modifier = Modifier.size(36.dp),
             ) {
                 Icon(
-                    if (vm.isFleetWatched(fleet.id)) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                    if (vm.isFleetWatched(fleet.id)) Icons.Filled.Notifications else Icons.Outlined.NotificationsNone,
                     LanguageText.text("ui.beep.when.signature.appears"),
                     modifier = Modifier.size(20.dp),
                 )

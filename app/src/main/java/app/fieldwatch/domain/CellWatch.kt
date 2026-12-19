@@ -28,7 +28,7 @@ enum class CellGen {
     fun high(): Boolean = this == LTE || this == NR
 }
 
-enum class CellKind { NEW, DROP2, DROP3 }
+enum class CellKind { NEW, DROP2, DROP3, TEST, RESERVED }
 
 /** One group on the full place list. A place is in a single group. */
 enum class CellPlaceBand { HERE, TODAY, WEEK, OLDER }
@@ -316,11 +316,12 @@ object CellWatch {
         if (!switches.watch) {
             return CellStep(trim(endVisits(next, now)), emptyList(), reading)
         }
+        val fresh = ArrayList<CellEpisode>(2)
+        next = considerFacts(next, reading, placeIdFor(next, fix), now, fresh)
         val usable = usable(fix)
         val still = usable && still(next, fix)
         if (usable) next = moveAnchor(next, fix, still)
-        if (!usable) return CellStep(trim(next), emptyList(), reading)
-        val fresh = ArrayList<CellEpisode>(2)
+        if (!usable) return CellStep(trim(next), fresh, reading)
         val index = nearest(next, fix)
         if (index < 0) {
             next = endVisits(next, now)
@@ -348,7 +349,15 @@ object CellWatch {
 
     fun showing(book: CellBook): CellEpisode? =
         book.episodes.filter { it.open }
-            .sortedWith(compareBy<CellEpisode> { it.startedAt }.thenBy { if (it.kind == CellKind.NEW) 1 else 0 })
+            .sortedWith(
+                compareBy<CellEpisode> {
+                    when (it.kind) {
+                        CellKind.DROP2, CellKind.DROP3 -> 0
+                        CellKind.TEST, CellKind.RESERVED -> 1
+                        CellKind.NEW -> 2
+                    }
+                }.thenBy { it.startedAt },
+            )
             .firstOrNull()
 
     fun learn(book: CellBook, episodeId: Long, now: Long): CellBook {
@@ -365,11 +374,12 @@ object CellWatch {
     fun dismiss(book: CellBook, episodeId: Long, now: Long): CellBook {
         val episode = book.episodes.find { it.open && it.id == episodeId } ?: return book
         var next = endEpisode(book, episodeId, now)
-        next = if (episode.kind == CellKind.NEW) {
-            val holds = next.holds.filter { it.key != episode.identity.key() } + CellHold(episode.identity.key(), now)
-            next.copy(holds = holds)
-        } else {
+        next = if (episode.kind.drop()) {
             next.copy(dropHeld = true, dropClearSince = 0L)
+        } else {
+            val key = factHoldKey(episode.kind, episode.identity)
+            val holds = next.holds.filter { it.key != key } + CellHold(key, now)
+            next.copy(holds = holds)
         }
         return trim(next)
     }
@@ -451,6 +461,8 @@ object CellWatch {
         when (kind) {
             "2g" -> "cell.sentence.2g"
             "3g" -> "cell.sentence.3g"
+            "test" -> "cell.sentence.test"
+            "reserved" -> "cell.sentence.reserved"
             else -> "cell.sentence.new"
         },
     )
@@ -459,6 +471,77 @@ object CellWatch {
         val format = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         format.timeZone = TimeZone.getTimeZone("UTC")
         return format.format(Date(at))
+    }
+
+    private fun CellKind.drop(): Boolean = this == CellKind.DROP2 || this == CellKind.DROP3
+
+    private fun CellKind.leavesWhenGone(): Boolean =
+        this == CellKind.NEW || this == CellKind.TEST || this == CellKind.RESERVED
+
+    /** A fact hold must not share the new-cell key, or dismissing one suppresses the other. */
+    private fun factHoldKey(kind: CellKind, identity: CellIdentity): String = when (kind) {
+        CellKind.TEST -> "test:" + identity.key()
+        CellKind.RESERVED -> "area:" + identity.key()
+        else -> identity.key()
+    }
+
+    private fun holdTracks(holdKey: String, identityKey: String): Boolean =
+        holdKey == identityKey || holdKey.endsWith(":$identityKey")
+
+    private fun placeIdFor(book: CellBook, fix: CellFix): String {
+        if (!usable(fix)) return ""
+        val index = nearest(book, fix)
+        if (index < 0) return ""
+        return book.places[index].id
+    }
+
+    /** Area 0, 65534, and 65535. A change of area on a known cell is not this. */
+    private fun reservedArea(area: Int): Boolean = area == 0 || area == 65534 || area == 65535
+
+    /**
+     * Test network and reserved area. These fire whenever the watch is on,
+     * including while moving and with no learned place.
+     */
+    private fun considerFacts(
+        book: CellBook,
+        reading: CellReading,
+        placeId: String,
+        now: Long,
+        fresh: MutableList<CellEpisode>,
+    ): CellBook {
+        val identity = reading.identity ?: return book
+        var next = book
+        if (CellPlmn.testNetwork(identity.plmn)) {
+            next = openFact(next, CellKind.TEST, reading, placeId, now, fresh)
+        }
+        if (reservedArea(identity.area)) {
+            next = openFact(next, CellKind.RESERVED, reading, placeId, now, fresh)
+        }
+        return next
+    }
+
+    private fun openFact(
+        book: CellBook,
+        kind: CellKind,
+        reading: CellReading,
+        placeId: String,
+        now: Long,
+        fresh: MutableList<CellEpisode>,
+    ): CellBook {
+        val identity = reading.identity ?: return book
+        if (book.holds.any { it.key == factHoldKey(kind, identity) }) return book
+        val open = book.episodes.find { it.open && it.kind == kind && it.identity.key() == identity.key() }
+        if (open != null) {
+            val touched = touchEpisode(book, open.id, reading, now)
+            if (open.placeId.isNotEmpty() || placeId.isEmpty()) return touched
+            val episodes = touched.episodes.map { episode ->
+                if (episode.id == open.id) episode.copy(placeId = placeId) else episode
+            }
+            return touched.copy(episodes = episodes)
+        }
+        val episode = episode(book, kind, placeId, reading, now)
+        fresh += episode
+        return book.copy(episodes = book.episodes + episode, nextEpisode = book.nextEpisode + 1)
     }
 
     private fun considerDrop(
@@ -473,7 +556,7 @@ object CellWatch {
         if (!identity.gen.low()) return book
         val place = book.places[index]
         if (!place.baselined || !onlyHigh(place) || !switches.warnDrop || book.dropHeld) return book
-        val open = book.episodes.find { it.open && it.kind != CellKind.NEW }
+        val open = book.episodes.find { it.open && it.kind.drop() }
         if (open != null) return touchEpisode(book, open.id, reading, now)
         val episode = episode(book, dropKind(identity.gen), place.id, reading, now)
         fresh += episode
@@ -655,6 +738,8 @@ object CellWatch {
             CellKind.NEW -> "new"
             CellKind.DROP2 -> "2g"
             CellKind.DROP3 -> "3g"
+            CellKind.TEST -> "test"
+            CellKind.RESERVED -> "reserved"
         },
         gen = identity.gen.band(),
         plmn = identity.plmn,
@@ -700,7 +785,7 @@ object CellWatch {
         val current = reading.identity?.key()
         var changed = false
         val episodes = book.episodes.map { episode ->
-            val gone = episode.open && episode.kind == CellKind.NEW &&
+            val gone = episode.open && episode.kind.leavesWhenGone() &&
                 episode.identity.key() != current &&
                 now - episode.updatedAt >= GONE_MS
             if (!gone) episode else {
@@ -712,7 +797,7 @@ object CellWatch {
     }
 
     private fun recover(book: CellBook, reading: CellReading, now: Long): CellBook {
-        val openDrop = book.episodes.any { it.open && it.kind != CellKind.NEW }
+        val openDrop = book.episodes.any { it.open && it.kind.drop() }
         if (!openDrop && !book.dropHeld) {
             return if (book.dropClearSince == 0L) book else book.copy(dropClearSince = 0L)
         }
@@ -720,7 +805,7 @@ object CellWatch {
         val since = if (book.dropClearSince == 0L) now else book.dropClearSince
         if (now - since < GONE_MS) return book.copy(dropClearSince = since)
         val episodes = book.episodes.map { episode ->
-            if (episode.open && episode.kind != CellKind.NEW) episode.copy(endedAt = now) else episode
+            if (episode.open && episode.kind.drop()) episode.copy(endedAt = now) else episode
         }
         return book.copy(episodes = episodes, dropHeld = false, dropClearSince = 0L)
     }
@@ -729,7 +814,7 @@ object CellWatch {
         val key = reading.identity?.key() ?: return book
         var changed = false
         val holds = book.holds.map { hold ->
-            if (hold.key != key) hold else {
+            if (!holdTracks(hold.key, key)) hold else {
                 changed = true
                 hold.copy(lastSeen = now)
             }
@@ -845,6 +930,8 @@ object CellCopy {
             CellKind.NEW -> "cell.sentence.new"
             CellKind.DROP2 -> "cell.sentence.2g"
             CellKind.DROP3 -> "cell.sentence.3g"
+            CellKind.TEST -> "cell.sentence.test"
+            CellKind.RESERVED -> "cell.sentence.reserved"
         },
     )
 
@@ -853,6 +940,8 @@ object CellCopy {
             CellKind.NEW -> "cell.body.new"
             CellKind.DROP2 -> "cell.body.2g"
             CellKind.DROP3 -> "cell.body.3g"
+            CellKind.TEST -> "cell.body.test"
+            CellKind.RESERVED -> "cell.body.reserved"
         },
     )
 
@@ -860,6 +949,8 @@ object CellCopy {
         CellKind.NEW -> "New cell"
         CellKind.DROP2 -> "2G connection"
         CellKind.DROP3 -> "3G connection"
+        CellKind.TEST -> "Test network"
+        CellKind.RESERVED -> "Reserved area"
     }
 
     /** The dialog text, plus where the pin sits. Signal and timing advance stay off. */

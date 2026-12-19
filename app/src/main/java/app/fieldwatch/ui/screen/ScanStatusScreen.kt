@@ -73,6 +73,7 @@ fun ScanStatusScreen(
     val gnssProfile by app.gnssProfile.profile.collectAsStateWithLifecycle()
     val nearLine = DroneNear.diag(state.settings.droneNearM, app.gpsAccFix(now), now)
     val history = app.collectionHistory()?.copyText(now).orEmpty()
+    val advert = app.bleAdvertDiag(Build.VERSION.SDK_INT, now)
     val report = ScanStatus.report(
         radio = state.scanRadio,
         phone = scanPhoneFacts(context, state, now),
@@ -82,6 +83,8 @@ fun ScanStatusScreen(
         tak = takDiag(state, app),
         cellRows = CellWatch.diagRows(cell),
         extraChecks = listOfNotNull(nearLine),
+        advertRows = advert.rows,
+        advertNotes = advert.notes,
     )
     Scaffold(
         contentWindowInsets = NestedTabInsets,
@@ -136,6 +139,9 @@ fun ScanStatusScreen(
                         modifier = Modifier.weight(0.58f),
                     )
                 }
+            }
+            report.notes.forEach { line ->
+                Text(line, style = MaterialTheme.typography.bodyMedium)
             }
             if (history.isNotBlank()) {
                 Text(history, style = MaterialTheme.typography.bodyMedium)
@@ -196,6 +202,7 @@ internal fun scanPhoneFacts(context: Context, state: FieldwatchUi, now: Long): S
         seenAtPlaces = filter.seenAtPlaces,
         hideNearOwner = filter.hideNearOwner,
         hideAwayOwner = filter.hideAwayOwner,
+        hideAppleFindMy = filter.hideAppleFindMy,
         showWifi = filter.showWifi,
         showBle = filter.showBle,
         nameFilter = filter.nameQuery.isNotBlank(),

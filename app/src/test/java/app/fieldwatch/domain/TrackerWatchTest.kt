@@ -64,6 +64,35 @@ class TrackerWatchTest {
         val tag = walk(monitor, phone, name = "AirTag")
         assertEquals(TrackerWatch.Kind.FOLLOW, tag!!.kind)
         assertTrue(tag.name.contains("AirTag"))
+        assertEquals("Apple device locating itself", tag.findMyType)
+        assertTrue(TrackerCopy.details(tag, false).contains("Find My type: Apple device locating itself"))
+    }
+
+    @Test
+    fun findMyWarningNamesTheTypeUnderTheName() {
+        val apple = walk(TrackerMonitor(), findMy("19", "00" + "11".repeat(24)), name = "Lost")!!
+        assertEquals("Apple device locating itself", apple.findMyType)
+        assertTrue(TrackerCopy.details(apple, false).startsWith("Lost\nFind My type: Apple device locating itself\n"))
+        val note = TrackerCopy.notification(apple, false).lines()
+        val nameAt = note.indexOf("Lost")
+        assertEquals("Find My type: Apple device locating itself", note[nameAt + 1])
+
+        val airtag = walk(TrackerMonitor(), findMy("19", "10" + "11".repeat(24)), name = "Tag")!!
+        assertEquals("AirTag", airtag.findMyType)
+        assertTrue(TrackerCopy.details(airtag, false).contains("Find My type: AirTag"))
+
+        val unread = walk(TrackerMonitor(), findMy("03", "000000"), name = "Tag")!!
+        assertEquals("", unread.findMyType)
+        assertFalse(TrackerCopy.details(unread, false).contains("Find My type"))
+        assertFalse(TrackerCopy.notification(unread, false).contains("Find My type"))
+
+        val places = TrackerWatch.places(
+            emptySet(),
+            listOf(placeRow(3).copy(findMyType = "AirPods")),
+            armed = true,
+        ).fresh.single()
+        assertEquals("AirPods", places.findMyType)
+        assertTrue(TrackerCopy.details(places, false).contains("Find My type: AirPods"))
     }
 
     @Test
@@ -429,6 +458,135 @@ class TrackerWatchTest {
     }
 
     @Test
+    fun aSeparatedFindMyClockFollowsTheNewAddress() {
+        val monitor = TrackerMonitor()
+        val oldMac = "02:00:00:00:00:01"
+        val newMac = "02:00:00:00:00:02"
+        val packet = findMy("19", "00" + "11".repeat(24))
+        assertNull(step(monitor, 0, P1, packet, mac = oldMac, name = "AirTag"))
+        assertNull(step(monitor, 15 * MINUTE, P2, packet, mac = oldMac, name = "AirTag"))
+        val notice = step(
+            monitor,
+            30 * MINUTE,
+            P3,
+            packet,
+            mac = newMac,
+            name = "AirTag",
+            carries = listOf(TrackerWatch.AddressCarry("BLE:$oldMac", oldMac, "BLE:$newMac", newMac)),
+        )
+        assertEquals("ble:$newMac", notice!!.id)
+        assertEquals(newMac, notice.mac)
+        assertEquals(30, notice.minutes)
+        assertEquals(3, notice.places)
+        assertNull(step(monitor, 31 * MINUTE, P3, packet, mac = newMac, name = "AirTag"))
+    }
+
+    @Test
+    fun aCarryWithoutAClockDoesNotOpenOne() {
+        val result = TrackerWatch.follow(
+            emptyList(),
+            emptyList(),
+            emptySet(),
+            null,
+            null,
+            0L,
+            enabled = true,
+            carries = listOf(
+                TrackerWatch.AddressCarry(
+                    "BLE:02:00:00:00:00:01",
+                    "02:00:00:00:00:01",
+                    "BLE:02:00:00:00:00:02",
+                    "02:00:00:00:00:02",
+                ),
+            ),
+        )
+        assertTrue(result.episodes.isEmpty())
+        assertTrue(result.ready.isEmpty())
+    }
+
+    @Test
+    fun aYoungEpisodeOnTheNewAddressKeepsTheEarlierStart() {
+        val oldMac = "02:00:00:00:00:01"
+        val newMac = "02:00:00:00:00:02"
+        val now = 10 * MINUTE + 30_000L
+        val old = TrackerWatch.Episode(
+            id = "ble:$oldMac",
+            deviceKey = "BLE:$oldMac",
+            name = "AirTag",
+            mac = oldMac,
+            rssi = -50,
+            startedAt = 0L,
+            lastHeard = 10 * MINUTE,
+            spots = listOf(TrackerWatch.Spot(P1.first, P1.second)),
+            coveredMs = 10 * MINUTE,
+            lastCreditAt = 10 * MINUTE,
+            findMyType = "AirTag",
+        )
+        val young = TrackerWatch.Episode(
+            id = "ble:$newMac",
+            deviceKey = "BLE:$newMac",
+            name = "Tag",
+            mac = newMac,
+            rssi = -40,
+            startedAt = now,
+            lastHeard = now,
+            spots = listOf(TrackerWatch.Spot(P2.first, P2.second)),
+            coveredMs = 0L,
+            lastCreditAt = now,
+            findMyType = "Find My accessory",
+        )
+        val result = TrackerWatch.follow(
+            listOf(old, young),
+            emptyList(),
+            emptySet(),
+            null,
+            null,
+            now,
+            enabled = true,
+            carries = listOf(TrackerWatch.AddressCarry("BLE:$oldMac", oldMac, "BLE:$newMac", newMac)),
+        )
+        val episode = result.episodes.single()
+        assertEquals("ble:$newMac", episode.id)
+        assertEquals(0L, episode.startedAt)
+        assertEquals(2, episode.spots.size)
+        assertEquals(10 * MINUTE, episode.coveredMs)
+        assertEquals(now, episode.lastHeard)
+        assertEquals("Tag", episode.name)
+        assertEquals(-40, episode.rssi)
+        assertEquals("Find My accessory", episode.findMyType)
+        assertFalse(episode.raised)
+        assertTrue(result.ready.isEmpty())
+    }
+
+    @Test
+    fun aSmartTagClockStaysOnItsPrivacyId() {
+        val oldMac = "02:00:00:00:00:01"
+        val episode = TrackerWatch.Episode(
+            id = "smarttag:AABBCCDDEEFF0011",
+            deviceKey = "BLE:$oldMac",
+            name = "SmartTag",
+            mac = oldMac,
+            rssi = -50,
+            startedAt = 0L,
+            lastHeard = 0L,
+        )
+        val result = TrackerWatch.follow(
+            listOf(episode),
+            emptyList(),
+            emptySet(),
+            null,
+            null,
+            0L,
+            enabled = true,
+            carries = listOf(
+                TrackerWatch.AddressCarry(episode.deviceKey, oldMac, "BLE:02:00:00:00:00:02", "02:00:00:00:00:02"),
+            ),
+        )
+        assertEquals("smarttag:AABBCCDDEEFF0011", result.episodes.single().id)
+        assertEquals(oldMac, result.episodes.single().mac)
+    }
+
+    @Test
     fun openingTheWarnedRadioCountsAsSeeingIt() {
         val monitor = TrackerMonitor()
         val notice = walk(monitor, dult("00"))!!
@@ -479,6 +637,7 @@ class TrackerWatchTest {
         mine: Set<String> = emptySet(),
         pass: TrackerWatch.PassRule = TrackerWatch.PassRule(),
         bar: TrackerWatch.Bar = TrackerWatch.Bar.STANDARD,
+        carries: List<TrackerWatch.AddressCarry> = emptyList(),
     ): TrackerWatch.Notice? = monitor.hear(
         hears = listOf(
             TrackerWatch.Hear(
@@ -497,6 +656,7 @@ class TrackerWatchTest {
         placeFresh = emptyList(),
         pass = pass,
         bar = bar,
+        carries = carries,
     )
 
     private fun fastRule(highway: Boolean) = TrackerWatch.PassRule(

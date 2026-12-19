@@ -1,5 +1,6 @@
 package app.fieldwatch.ui.screen
 
+import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -58,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,9 +88,14 @@ import app.fieldwatch.domain.BatteryFloor
 import app.fieldwatch.domain.DroneNear
 import app.fieldwatch.domain.RemoteIdSwarm
 import app.fieldwatch.domain.LanguageText
+import app.fieldwatch.radio.BleScanType
+import app.fieldwatch.radio.RadioPermissions
 import app.fieldwatch.domain.cameraListAgeDays
 import app.fieldwatch.domain.AppSettings
+import app.fieldwatch.domain.mapBrightnessText
+import app.fieldwatch.domain.mapPictureAlpha
 import app.fieldwatch.domain.nightAppearance
+import app.fieldwatch.domain.nightLookChoice
 import app.fieldwatch.domain.MapBasemap
 import app.fieldwatch.domain.OfflineMapRules
 import app.fieldwatch.domain.MapFooter
@@ -245,6 +252,26 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val look = settings.nightLookChoice()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(LanguageText.text("ui.night.look.1"), Modifier.weight(1f))
+                FieldwatchSwitch(
+                    checked = look == 1,
+                    onCheckedChange = { on -> if (on) vm.updateSettings { it.copy(nightLook = 1) } },
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(LanguageText.text("ui.night.look.2"), Modifier.weight(1f))
+                FieldwatchSwitch(
+                    checked = look == 2,
+                    onCheckedChange = { on -> if (on) vm.updateSettings { it.copy(nightLook = 2) } },
+                )
+            }
+            Text(
+                LanguageText.text("ui.night.look.note"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(LanguageText.text("ui.keep.screen"), Modifier.weight(1f))
                 FieldwatchSwitch(settings.keepScreenOn, { on -> vm.updateSettings { it.copy(keepScreenOn = on) } })
@@ -263,7 +290,52 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            var brightnessDrag by remember { mutableFloatStateOf(settings.mapPictureAlpha()) }
+            var brightnessDragging by remember { mutableStateOf(false) }
+            LaunchedEffect(settings.mapBrightness) {
+                if (!brightnessDragging) brightnessDrag = settings.mapPictureAlpha()
             }
+            Text(
+                LanguageText.text("settings.map.brightness") + "  ·  " + mapBrightnessText(brightnessDrag),
+            )
+            FieldwatchSlider(
+                value = brightnessDrag.coerceIn(0.1f, 1f),
+                onValueChange = {
+                    brightnessDragging = true
+                    // Follow the finger. Snapping here holds the thumb at 100% until the drag passes 95%.
+                    brightnessDrag = it.coerceIn(0.1f, 1f)
+                },
+                onValueChangeFinished = {
+                    val next = mapPictureAlpha(brightnessDrag)
+                    brightnessDrag = next
+                    vm.updateSettings { s -> s.copy(mapBrightness = next) }
+                    brightnessDragging = false
+                },
+                valueRange = 0.1f..1f,
+            )
+            Text(
+                LanguageText.text("settings.map.brightness.note"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            }
+            }
+
+            if (topic == SettingsTopic.RELATED) {
+                SectionCard(LanguageText.text("settings.topic.related"), showTitle = false) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(LanguageText.text("settings.related.link"), Modifier.weight(1f))
+                        FieldwatchSwitch(
+                            settings.linkEarlierAddress,
+                            { _ -> vm.toggleLinkEarlierAddress() },
+                        )
+                    }
+                    Text(
+                        LanguageText.text("settings.related.link.note"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             if (topic == SettingsTopic.SCANNING) {
@@ -293,6 +365,20 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (BleScanType.offered()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(LanguageText.text("settings.scan.hear"), Modifier.weight(1f))
+                    FieldwatchSwitch(
+                        settings.bleHearAdvertisement,
+                        { on -> vm.updateSettings { it.copy(bleHearAdvertisement = on) } },
+                    )
+                }
+                Text(
+                    LanguageText.text("settings.scan.hear.note"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             val slowPct = BatteryFloor.nearest(settings.batterySlowPct, BatteryFloor.SLOW_CHOICES)
             val stopPct = BatteryFloor.nearest(settings.batteryStopPct, BatteryFloor.STOP_CHOICES)
             val slowDim = settings.batteryFloor && stopPct > 0 && slowPct > 0 && stopPct >= slowPct
@@ -1363,6 +1449,31 @@ fun SettingsScreen(
             }
 
             if (topic == SettingsTopic.AUTOMATION) {
+                val askAlways = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission(),
+                ) { }
+                var locationTick by remember { mutableIntStateOf(0) }
+                val lifecycleOwner = LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner) {
+                    val obs = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) locationTick++
+                    }
+                    lifecycleOwner.lifecycle.addObserver(obs)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+                }
+                val fineGranted = remember(locationTick) {
+                    RadioPermissions.fineGranted(context)
+                }
+                val alwaysGranted = remember(locationTick) {
+                    RadioPermissions.backgroundGranted(context)
+                }
+                val offerAlways = RadioPermissions.offerAlways(
+                    settings.scanOnBoot,
+                    settings.automationAllowed,
+                    fineGranted,
+                    alwaysGranted,
+                )
+                val showHearNote = settings.scanOnBoot || settings.automationAllowed
                 SectionCard(LanguageText.text("settings.topic.automation"), showTitle = false) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(LanguageText.text("settings.automation.allow"), Modifier.weight(1f))
@@ -1388,6 +1499,17 @@ fun SettingsScreen(
                         )
                     }
                     Note(LanguageText.text("settings.automation.boot.note"))
+                    if (showHearNote) {
+                        Note(LanguageText.text("settings.automation.hear.note"))
+                    }
+                    if (offerAlways) {
+                        FieldwatchActionButton(
+                            onClick = {
+                                askAlways.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(LanguageText.text("settings.automation.hear")) }
+                    }
                     AlertFeedSettings(settings, vm)
                 }
             }
@@ -1989,6 +2111,7 @@ private fun SensorAlertRow(
 private enum class SettingsTopic(val titleKey: String) {
     APPEARANCE("settings.topic.appearance"),
     SCANNING("settings.topic.scanning"),
+    RELATED("settings.topic.related"),
     WATCHLIST("settings.topic.alerts"),
     LOCATION("settings.topic.location.maps"),
     GNSS("settings.topic.gnss"),
@@ -2030,6 +2153,7 @@ private fun SettingsTopicList(
         SettingsTopic.APPEARANCE to "${LanguageText.text("ui.night.mode")} ${onOff(nightOn)} · ${LanguageText.text("ui.privacy.label")} ${onOff(settings.demoMode)}",
         SettingsTopic.LANGUAGE to languageName,
         SettingsTopic.SCANNING to "$scanLabel · ${LanguageText.text("ui.battery.protection")} ${onOff(settings.batteryFloor)}",
+        SettingsTopic.RELATED to onOff(settings.linkEarlierAddress),
         SettingsTopic.WATCHLIST to onOff(settings.alertsEnabled),
         SettingsTopic.LOCATION to "GPS ${onOff(settings.tagLocation)} · ${LanguageText.text("ui.places.label")} ${onOff(settings.placeWatch)}",
         SettingsTopic.GNSS to when {

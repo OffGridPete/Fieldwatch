@@ -16,8 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Bookmark
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Check
 import app.fieldwatch.ui.component.DecodeGlyph
 import androidx.compose.material.icons.outlined.Edit
@@ -40,6 +40,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +56,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fieldwatch.domain.AddressLink
+import app.fieldwatch.domain.ChannelCompany
 import app.fieldwatch.domain.AlertVoiceWhat
 import app.fieldwatch.domain.CodDecoder
 import app.fieldwatch.domain.FamilyVerdict
@@ -66,11 +69,13 @@ import app.fieldwatch.domain.DeviceExplain
 import app.fieldwatch.domain.ExposureNotification
 import app.fieldwatch.domain.Palette
 import app.fieldwatch.domain.RadioDb
+import app.fieldwatch.domain.RadioFacts
 import app.fieldwatch.domain.RadioBookmarks
 import app.fieldwatch.domain.RadioKind
 import app.fieldwatch.domain.SpokenName
 import app.fieldwatch.domain.SpokenNames
 import app.fieldwatch.domain.WatchTarget
+import app.fieldwatch.domain.WifiNameFold
 import app.fieldwatch.domain.Rssi
 import app.fieldwatch.domain.ServiceDataRecord
 import app.fieldwatch.domain.Sighting
@@ -79,6 +84,7 @@ import app.fieldwatch.domain.SignatureFieldDecoder
 import app.fieldwatch.domain.SmartTag
 import app.fieldwatch.domain.hexSpaced
 import app.fieldwatch.domain.maskedRawBytes
+import app.fieldwatch.domain.AdvertisedRead
 import app.fieldwatch.domain.AircraftHistory
 import app.fieldwatch.domain.AircraftTrail
 import app.fieldwatch.domain.LanguageText
@@ -114,6 +120,12 @@ fun DeviceDetailScreen(
     voiceWhat: AlertVoiceWhat = AlertVoiceWhat.BOTH,
     watchlist: List<WatchTarget> = emptyList(),
     onOpenAircraft: (String) -> Unit = {},
+    sameName: List<Sighting> = emptyList(),
+    related: List<AddressLink.Note> = emptyList(),
+    onOpenRelated: (String) -> Unit = {},
+    channelOthers: Int? = null,
+    namedHeard: Set<String> = emptySet(),
+    onOpenNamed: (String) -> Unit = {},
 ) {
     val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
     val accent = (device.fleetIds.firstOrNull()
@@ -146,21 +158,33 @@ fun DeviceDetailScreen(
                 },
                 actions = {
                     IconButton(onClick = { vm.toggleWatchDevice(device) }) {
-                        Icon(if (watched) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, LanguageText.text("ui.watch.label"))
+                        Icon(if (watched) Icons.Filled.Notifications else Icons.Outlined.NotificationsNone, LanguageText.text("ui.watch.label"))
                     }
                 },
             )
         },
     ) { pad ->
+        val scroll = rememberScrollState()
+        LaunchedEffect(device.key) { scroll.scrollTo(0) }
         Column(
             Modifier
                 .padding(pad)
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(MacUtil.screenMac(device.mac, demoMode), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
+            for (note in related) {
+                Text(
+                    AddressLink.line(note, demoMode),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clickable { onOpenRelated(note.otherKey) },
+                )
+            }
             if (device.gone) {
                 Text(
                     LanguageText.text("ui.not.air.last.detail"),
@@ -266,6 +290,52 @@ fun DeviceDetailScreen(
                         Text(LanguageText.text("ui.saved.label"))
                     } else {
                         Text(LanguageText.text("ui.save.name"))
+                    }
+                }
+            }
+            if (sameName.isNotEmpty()) {
+                Text(
+                    LanguageText.text("wifi.same.name"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    LanguageText.text("wifi.same.note"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                for (other in sameName) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.select(other) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                MacUtil.screenMac(other.mac, demoMode),
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (Rssi.measured(other.rssi)) {
+                                Text(
+                                    "${other.rssi} dBm",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -603,6 +673,13 @@ fun DeviceDetailScreen(
                         },
                     )
                 }
+                if (device.kind == RadioKind.WIFI && channelOthers != null) {
+                    Text(
+                        ChannelCompany.sentence(channelOthers),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 facts.wifiStandard?.let { Meta(LanguageText.text("ui.wi.fi.generation"), it) }
                 if (facts.centerFreq0 != null || facts.centerFreq1 != null) {
                     Meta(
@@ -693,7 +770,7 @@ fun DeviceDetailScreen(
                         Meta(LanguageText.text("ui.capability.string"), it, mono = true)
                     }
                 }
-                facts.interworking?.lines(demoMode)?.takeIf { it.isNotEmpty() }?.let { rows ->
+                RadioFacts.claims(device.name, demoMode, facts).takeIf { it.isNotEmpty() }?.let { rows ->
                     StickyHeight(device.key to "ap-says") {
                         Section(LanguageText.text("ui.ap.says"))
                         Text(
@@ -704,6 +781,63 @@ fun DeviceDetailScreen(
                         val hotspot = LanguageText.text("ui.ap.hessid")
                         rows.forEach { (label, value) ->
                             Meta(label, value, mono = label == hotspot)
+                        }
+                    }
+                }
+                val named = facts.apRadios.orEmpty()
+                if (named.isNotEmpty()) {
+                    Section(LanguageText.text("ui.ap.radios"))
+                    Text(
+                        LanguageText.text("ui.ap.radios.note"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    for (radio in named) {
+                        val heard = radio.mac in namedHeard
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (heard) Modifier.clickable { onOpenNamed(radio.mac) } else Modifier),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 1.dp,
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        MacUtil.screenMac(radio.mac, demoMode),
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    val detail = radio.detail()
+                                    if (detail.isNotEmpty()) {
+                                        Text(
+                                            detail,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (heard) {
+                                        Text(
+                                            LanguageText.text("ui.ap.radio.heard"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                if (heard) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -723,7 +857,7 @@ fun DeviceDetailScreen(
                     }
                     facts.serviceData.forEach { sd ->
                         if (!ExposureNotification.matches(sd.uuid)) {
-                            app.fieldwatch.domain.AdvPayloadDecoder.decodeService(sd).forEach { field ->
+                            app.fieldwatch.domain.AdvPayloadDecoder.decodeService(sd, demoMode).forEach { field ->
                                 Meta(field.label, field.value)
                             }
                         }
@@ -995,7 +1129,7 @@ fun DeviceDetailScreen(
                             ),
                             "$company\n" + LanguageText.text("device.company.about"),
                         )
-                        val decoded = BleAdParser.mfgDecodedFields(rec)
+                        val decoded = BleAdParser.mfgDecodedFields(rec, demoMode)
                         decoded.forEach { (k, v) -> Meta(k, v) }
                         if (rec.dataHex.isNotBlank()) {
                             Meta(
@@ -1042,6 +1176,13 @@ fun DeviceDetailScreen(
                             },
                         )
                     }
+                }
+            }
+
+            val advertised = AdvertisedRead.detailFields(device, demoMode)
+            if (advertised.isNotEmpty()) {
+                StickyHeight(device.key to "advertised") {
+                    advertised.forEach { field -> Meta(field.label, field.value) }
                 }
             }
 

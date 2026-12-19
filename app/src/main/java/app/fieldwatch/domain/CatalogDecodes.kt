@@ -339,7 +339,8 @@ internal object CatalogDecodes {
      * SwitchBot scan-response service FD3D, byte 0 bits 6–0.
      * Values are the vendor device-type byte with bit 7 cleared.
      * A newer product leaves those bits at 0 and puts a product id at the end.
-     * That id is not a field.
+     * That id is not a field. Battery, temperature, humidity, and carbon dioxide
+     * are read in [SwitchBotMeter], because this map has one source and no sign bit.
      */
     val switchbot: FleetDecode = FleetDecode(
         source = DecodeSource.SERVICE_DATA,
@@ -770,6 +771,38 @@ internal object CatalogDecodes {
                     "0" to "Separated from its owner. The address can hold still for about a day.",
                     "1" to "Near its owner. With you the whole sit, this is often your own tag. First heard after the sit started, it is more often someone who joined with their own keys.",
                 ),
+            ),
+        ),
+    )
+
+    /**
+     * Goodyear intelligent-tire data after company id 0x0B99.
+     * Best guess from captures. It may be wrong.
+     * Fourteen bytes: 01 05, temperature, pressure, two set bytes,
+     * 04 30, a state, a little-endian counter, 43, a mixed byte, 01.
+     * Temperature is the byte as degrees Fahrenheit. Tires heard together
+     * warm in the afternoon and cool at night, in the 70s through the 100s.
+     * Pressure is the next byte as kilopascals. It sits near 200 and
+     * flickers by a couple of counts. It does not climb with temperature.
+     * The counter, the state, and the set bytes stay off the page.
+     * One set pair would display as a nonsense pressure, and the state
+     * has no confirmed meaning. A different length or marker shows nothing.
+     */
+    val goodyear: FleetDecode = FleetDecode(
+        source = DecodeSource.MANUFACTURER_DATA,
+        companyId = 0x0B99,
+        fields = listOf(
+            u8("temperature", "Temperature", 2, unit = "°F", gate = goodyearFrame()),
+            u8("pressure", "Pressure", 3, unit = "kPa", gate = goodyearFrame()),
+        ),
+    )
+
+    /** Framing bytes seen on every captured 14-byte Goodyear advertisement. */
+    private fun goodyearFrame() = lenEq(
+        14,
+        eq(0, "0105").copy(
+            and = eq(6, "0430").copy(
+                and = eq(11, "43").copy(and = eq(13, "01")),
             ),
         ),
     )

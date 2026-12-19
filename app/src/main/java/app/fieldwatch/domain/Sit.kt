@@ -332,10 +332,28 @@ data class SitFile(
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val collection: List<CollectionSpan> = emptyList(),
     /**
+     * Strong address links that settled during this sit.
+     * Empty on a file saved before this list, and when none settled.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val addressChanges: List<AddressChange> = emptyList(),
+    /**
      * Radios accepted during this sit, including ones dropped to stay at the cap.
      * An older file leaves this at 0. The open sit then counts the radios it still has.
      */
     val heardCount: Int = 0,
+)
+
+/** One strong address link, saved when it settled. A closer signal is not stored. */
+@Serializable
+data class AddressChange(
+    val at: Long,
+    val key: String,
+    val mac: String,
+    val otherKey: String,
+    val otherMac: String,
+    val reason: String,
 )
 
 data class SitUi(
@@ -379,6 +397,7 @@ data class SitDebrief(
     val droneNear: List<DroneNearMark> = emptyList(),
     val quiet: List<QuietMark> = emptyList(),
     val collection: List<CollectionSpan> = emptyList(),
+    val addressChanges: List<AddressChange> = emptyList(),
 )
 
 /** Path tail still to fold, and the cameras already frozen on that sit. */
@@ -410,6 +429,7 @@ class SitSession(
     droneNear: List<DroneNearMark> = emptyList(),
     quiet: List<QuietMark> = emptyList(),
     collection: List<CollectionSpan> = emptyList(),
+    addressChanges: List<AddressChange> = emptyList(),
     heard: Int = 0,
 ) {
     var summary: SitSummary = summary
@@ -434,6 +454,7 @@ class SitSession(
     private val droneNear = ArrayList<DroneNearMark>(droneNear.size + 4).apply { addAll(droneNear) }
     private val quiet = ArrayList<QuietMark>(quiet.size + 4).apply { addAll(quiet) }
     private val collection = ArrayList<CollectionSpan>(collection.size).apply { addAll(collection) }
+    private val addressChanges = ArrayList<AddressChange>(addressChanges.size + 4).apply { addAll(addressChanges) }
     var dirty: Boolean = false
         private set
     private var pathSnap: List<GpsSample> = emptyList()
@@ -618,6 +639,7 @@ class SitSession(
             droneNear = droneNear.toList(),
             quiet = quiet.toList(),
             collection = collection.toList(),
+            addressChanges = addressChanges.toList(),
             heardCount = heardCount,
         )
     }
@@ -669,6 +691,30 @@ class SitSession(
         if (cells.size > 40) {
             val drop = cells.size - 40
             repeat(drop) { cells.removeAt(0) }
+            changed = true
+        }
+        if (changed) dirty = true
+    }
+
+    /**
+     * Strong links that settled during this sit. The same pair is kept once.
+     * A link from before the sit starts is left out. No open sit leaves the file alone.
+     */
+    fun noteAddressChanges(incoming: List<AddressChange>) {
+        if (!open || incoming.isEmpty()) return
+        val start = summary.startAt
+        var changed = false
+        for (row in incoming) {
+            if (row.at < start) continue
+            if (addressChanges.any { it.key == row.key && it.otherKey == row.otherKey && it.reason == row.reason }) {
+                continue
+            }
+            addressChanges += row
+            changed = true
+        }
+        if (addressChanges.size > 64) {
+            val drop = addressChanges.size - 64
+            repeat(drop) { addressChanges.removeAt(0) }
             changed = true
         }
         if (changed) dirty = true

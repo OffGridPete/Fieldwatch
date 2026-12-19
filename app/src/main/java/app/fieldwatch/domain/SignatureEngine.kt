@@ -105,6 +105,9 @@ class SignatureEngine {
         return next
     }
 
+    /** Prefix window for [fleets], cached with the compiled rules. */
+    fun payloadWindow(fleets: List<Fleet>): PayloadWindow = compiled(fleets).window
+
     private fun compile(fleets: List<Fleet>): Compiled {
         val plans = ArrayList<FleetPlan>(fleets.size)
         val bssidWifi = HashMap<String, MutableList<Int>>(4096)
@@ -156,7 +159,29 @@ class SignatureEngine {
             bssidBle = freeze(bssidBle),
             vendorIe = freeze(vendorIe),
             longOui = longOui,
+            window = payloadWindowOf(plans),
         )
+    }
+
+    /** Longest prefix compile() actually indexed. A contains service rule needs the whole payload. */
+    private fun payloadWindowOf(plans: List<FleetPlan>): PayloadWindow {
+        var mfgPrefixChars = 0
+        var svcPrefixChars = 0
+        var svcFull = false
+        for (plan in plans) {
+            for (rule in plan.otherRules) {
+                when (rule) {
+                    is FastRule.MfgData ->
+                        if (rule.prefix.length > mfgPrefixChars) mfgPrefixChars = rule.prefix.length
+                    is FastRule.SvcData -> when {
+                        rule.contains -> svcFull = true
+                        rule.prefix.length > svcPrefixChars -> svcPrefixChars = rule.prefix.length
+                    }
+                    else -> Unit
+                }
+            }
+        }
+        return PayloadWindow(mfgPrefixChars, svcPrefixChars, svcFull)
     }
 
     private fun indexOui(
@@ -500,6 +525,7 @@ class SignatureEngine {
         val bssidBle: Map<String, IntArray>,
         val vendorIe: Map<String, IntArray>,
         val longOui: List<LongOui>,
+        val window: PayloadWindow,
     ) {
         fun plansFor(kind: RadioKind): IntArray =
             if (kind == RadioKind.WIFI) wifiPlans else blePlans
@@ -688,6 +714,34 @@ private fun reverseHexBytes(hex: String): String {
         while (i >= 2) {
             i -= 2
             append(h, i, i + 2)
+        }
+    }
+}
+
+/**
+ * How much of an advertisement the loaded rules inspect.
+ * Lengths are hex characters. [svcFull] is set when a service rule matches bytes anywhere in the payload.
+ */
+data class PayloadWindow(
+    val mfgPrefixChars: Int,
+    val svcPrefixChars: Int,
+    val svcFull: Boolean,
+) {
+    /**
+     * Length, then the bytes a rule can see.
+     * A longer payload still differs. Same-length bytes past the prefix do not.
+     */
+    fun clip(hex: String, manufacturer: Boolean): String {
+        val clean = hexOnly(hex)
+        val full = !manufacturer && svcFull
+        val limit = if (manufacturer) mfgPrefixChars else svcPrefixChars
+        return buildString(clean.length + 12) {
+            append(clean.length)
+            append(':')
+            when {
+                full -> append(clean)
+                limit > 0 && clean.isNotEmpty() -> append(clean, 0, minOf(limit, clean.length))
+            }
         }
     }
 }

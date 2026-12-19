@@ -65,6 +65,7 @@ class FilterEngine {
             if (filter.hideNearOwner && OwnerClaim.NEAR in claims) return false
             if (filter.hideAwayOwner && OwnerClaim.AWAY in claims) return false
         }
+        if (filter.hideAppleFindMy && FindMyType.hidesAppleDevice(device)) return false
         if (filter.seenAtPlaces && device.key !in placeKeys) return false
         if (!filter.movingWithYou) return true
         return CoTravel.withYou(device, travel, now)

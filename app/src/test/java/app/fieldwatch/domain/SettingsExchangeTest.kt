@@ -74,6 +74,32 @@ class SettingsExchangeTest {
     }
 
     @Test
+    fun importKeepsHearAdvertisementsOnThisPhone() {
+        val off = localConfig(settings = AppSettings(bleHearAdvertisement = false))
+        val packOn = SettingsExchange.pack(
+            settings = AppSettings(bleHearAdvertisement = true),
+            filter = FilterState(),
+            presets = stockPresets,
+            watchlist = emptyList(),
+            hiddenPresetIds = emptySet(),
+            appVersion = "1.2.6",
+            exportedAt = "2026-12-15T00:00:00Z",
+        )
+        assertFalse(SettingsExchange.apply(off, packOn).first.settings.bleHearAdvertisement)
+        val on = localConfig(settings = AppSettings(bleHearAdvertisement = true))
+        val packOff = SettingsExchange.pack(
+            settings = AppSettings(bleHearAdvertisement = false),
+            filter = FilterState(),
+            presets = stockPresets,
+            watchlist = emptyList(),
+            hiddenPresetIds = emptySet(),
+            appVersion = "1.2.6",
+            exportedAt = "2026-12-15T00:00:00Z",
+        )
+        assertTrue(SettingsExchange.apply(on, packOff).first.settings.bleHearAdvertisement)
+    }
+
+    @Test
     fun importKeepsThisPhonesAutomationSwitch() {
         val off = localConfig(settings = AppSettings(automationAllowed = false))
         val packOn = SettingsExchange.pack(
@@ -103,6 +129,7 @@ class SettingsExchangeTest {
     fun savedSettingsWithoutTheSwitchStayOff() {
         val settings = SettingsExchange.json.decodeFromString(AppSettings.serializer(), "{}")
         assertFalse(settings.automationAllowed)
+        assertFalse(settings.bleHearAdvertisement)
         assertFalse(settings.exportSitOnEnd)
         assertFalse(settings.scanOnBoot)
         assertFalse(settings.alertSoundMuted)
@@ -303,6 +330,7 @@ class SettingsExchangeTest {
         assertFalse(oldFilter.hideRandomizedBle)
         assertFalse(oldFilter.hideNearOwner)
         assertFalse(oldFilter.hideAwayOwner)
+        assertFalse(oldFilter.hideAppleFindMy)
         assertFalse(oldFilter.showWifi)
         assertEquals("plaza -80", pack.presets.last().name)
         assertEquals(setOf("hide-phones"), pack.hiddenPresetIds)
@@ -586,6 +614,35 @@ class SettingsExchangeTest {
         assertFalse(missing.mapRotate)
         assertEquals(-1, missing.mapFrame)
         assertEquals(MapCameraMarks.VIEW, missing.mapCameras)
+        assertEquals(1f, missing.mapBrightness, 0f)
+        assertEquals(1f, missing.mapPictureAlpha(), 0f)
+        assertEquals("100%", mapBrightnessText(1f))
+        assertEquals("100%", mapBrightnessText(Float.NaN))
+        assertEquals("10%", mapBrightnessText(0f))
+        assertEquals("10%", mapBrightnessText(0.14f))
+        assertEquals("20%", mapBrightnessText(0.16f))
+        assertEquals("40%", mapBrightnessText(0.4f))
+        assertEquals("100%", mapBrightnessText(2f))
+        val dim = SettingsExchange.json.decodeFromString(
+            AppSettings.serializer(),
+            """{"mapBrightness":0.4}""",
+        )
+        assertEquals(0.4f, dim.mapPictureAlpha(), 0.001f)
+        val dimBack = SettingsExchange.json.decodeFromString(
+            AppSettings.serializer(),
+            SettingsExchange.json.encodeToString(AppSettings.serializer(), dim),
+        )
+        assertEquals(0.4f, dimBack.mapBrightness, 0.001f)
+        val tooLow = SettingsExchange.json.decodeFromString(
+            AppSettings.serializer(),
+            """{"mapBrightness":0}""",
+        )
+        assertEquals(0.1f, tooLow.mapPictureAlpha(), 0f)
+        val tooHigh = SettingsExchange.json.decodeFromString(
+            AppSettings.serializer(),
+            """{"mapBrightness":2}""",
+        )
+        assertEquals(1f, tooHigh.mapPictureAlpha(), 0f)
         val legacyPath = SettingsExchange.json.decodeFromString(
             AppSettings.serializer(),
             """{"mapCameras":"PATH"}""",

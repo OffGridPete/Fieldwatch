@@ -8,12 +8,18 @@ import java.util.Locale
  */
 object CellPlmn {
     fun country(plmn: String): String? {
-        val iso = CellPlmnData.countryIso[mcc(plmn) ?: return null] ?: return null
+        val code = mcc(plmn) ?: return null
+        if (code == 1) return null
+        if (code == 999) return LanguageText.text("cell.private")
+        val iso = CellPlmnData.countryIso[code] ?: return null
         val name = Locale.Builder().setRegion(iso.uppercase(Locale.US)).build()
             .getDisplayCountry(LanguageText.dateLocale())
         if (name.isBlank() || name.equals(iso, ignoreCase = true)) return null
         return name
     }
+
+    /** MCC 001. Reserved for test equipment. */
+    fun testNetwork(plmn: String): Boolean = mcc(plmn) == 1
 
     fun operator(plmn: String): String? {
         if (mcc(plmn) == null) return null

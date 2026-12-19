@@ -474,6 +474,87 @@ class SitTest {
     }
 
     @Test
+    fun noteAddressChangesKeepsAStrongLinkOnce() {
+        val session = SitSession.start(
+            name = "lot",
+            now = 1_000L,
+            heard = emptyList(),
+            fleets = fleets,
+            watchDeviceKeys = emptySet(),
+            watchedFleetIds = emptySet(),
+        )
+        val link = AddressChange(
+            at = 5_000L,
+            key = "BLE:AA:BB:CC:DD:EE:02",
+            mac = "AA:BB:CC:DD:EE:02",
+            otherKey = "BLE:AA:BB:CC:DD:EE:01",
+            otherMac = "AA:BB:CC:DD:EE:01",
+            reason = "handoff",
+        )
+        session.noteAddressChanges(listOf(link))
+        session.noteAddressChanges(listOf(link.copy(at = 6_000L)))
+        session.noteAddressChanges(listOf(link.copy(at = 500L)))
+        val kept = session.snapshot().addressChanges
+        assertEquals(1, kept.size)
+        assertEquals(5_000L, kept.single().at)
+        val closed = SitSession(SitSummary(id = "c", name = "done", startAt = 1_000L, endAt = 2_000L))
+        closed.noteAddressChanges(listOf(link))
+        assertTrue(closed.snapshot().addressChanges.isEmpty())
+    }
+
+    @Test
+    fun debriefListsAStrongAddressLinkAndKeepsTheRadioCount() {
+        val now = 1_700_000_000_000L
+        val window = DebriefWindow(now - 15 * 60_000L, now, "lot")
+        val oldMac = "AA:BB:CC:DD:EE:01"
+        val newMac = "AA:BB:CC:DD:EE:02"
+        val oldRadio = radio("BLE:$oldMac", mac = oldMac, firstSeen = now - 60_000L, lastSeen = now - 40_000L)
+        val newRadio = radio("BLE:$newMac", mac = newMac, firstSeen = now - 30_000L, lastSeen = now)
+        val doc = DebriefReport.document(
+            devices = listOf(oldRadio, newRadio),
+            fleets = fleets,
+            settings = AppSettings(tagLocation = false),
+            operatorPath = emptyList(),
+            now = now,
+            window = window,
+            addressChanges = listOf(
+                AddressChange(
+                    at = now - 30_000L,
+                    key = newRadio.key,
+                    mac = newMac,
+                    otherKey = oldRadio.key,
+                    otherMac = oldMac,
+                    reason = "handoff",
+                ),
+                AddressChange(
+                    at = now - 30_000L,
+                    key = "BLE:AA:BB:CC:DD:EE:03",
+                    mac = "AA:BB:CC:DD:EE:03",
+                    otherKey = "BLE:AA:BB:CC:DD:EE:04",
+                    otherMac = "AA:BB:CC:DD:EE:04",
+                    reason = "signal",
+                ),
+            ),
+        )
+        val section = doc.sections.single { it.title == "Address changes" }
+        assertFalse(section.alert)
+        assertTrue(section.body.contains("These addresses changed as one radio. Each address stays in the count."))
+        assertTrue(section.body.contains("Handoff continues from $oldMac"))
+        assertFalse(section.body.contains("Closer signal"))
+        assertEquals("2", doc.meta.first { it.first == "Radios" }.second)
+        assertFalse(doc.trackingAlert)
+        val plain = DebriefReport.document(
+            devices = listOf(oldRadio, newRadio),
+            fleets = fleets,
+            settings = AppSettings(tagLocation = false),
+            operatorPath = emptyList(),
+            now = now,
+            window = window,
+        )
+        assertTrue(plain.sections.none { it.title == "Address changes" })
+    }
+
+    @Test
     fun noteFloodsKeepsWifiBesideBluetoothAtTheSameTime() {
         val session = SitSession.start(
             name = "lot",

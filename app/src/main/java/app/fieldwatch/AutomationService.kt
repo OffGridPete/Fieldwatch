@@ -11,6 +11,10 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import app.fieldwatch.domain.Automation
 import app.fieldwatch.domain.AutomationExport
+import app.fieldwatch.domain.BlePcap
+import app.fieldwatch.domain.BlePcapOutcome
+import app.fieldwatch.domain.BlePcapWindow
+import app.fieldwatch.domain.EnglishCopy
 import app.fieldwatch.domain.GeoExport
 import app.fieldwatch.domain.LogExportKind
 import app.fieldwatch.domain.LogExportRadios
@@ -177,6 +181,7 @@ class AutomationService : LifecycleService() {
         val file = app.sits.newestSavedFile()
             ?: return snapshot(app, action, ok = false, format = Automation.formatName(kind), error = Automation.NONE_SAVED)
         val radios = Automation.radios(radiosRaw)
+        if (kind == LogExportKind.BLE_PCAP) return exportSitPcap(app, action, kind, radios, file)
         val now = System.currentTimeMillis()
         val bytes = runCatching {
             AutomationExport.sitBytes(
@@ -225,11 +230,76 @@ class AutomationService : LifecycleService() {
         val out = runCatching { writeLog(app, kind, radios) }.getOrElse { err ->
             return snapshot(app, action, ok = false, format = Automation.formatName(kind), error = err.message.orEmpty())
         }
-        return snapshot(app, action, ok = true, file = out.absolutePath, format = Automation.formatName(kind))
+        return snapshot(
+            app,
+            action,
+            ok = true,
+            file = out.file.absolutePath,
+            format = Automation.formatName(kind),
+            error = out.note,
+        )
     }
 
-    private suspend fun writeLog(app: FieldwatchApp, kind: LogExportKind, radios: LogExportRadios): File {
+    private fun exportSitPcap(
+        app: FieldwatchApp,
+        action: String,
+        kind: LogExportKind,
+        radios: LogExportRadios,
+        file: app.fieldwatch.domain.SitFile,
+    ): Automation.Status {
+        if (radios == LogExportRadios.WIFI) {
+            return snapshot(
+                app,
+                action,
+                ok = false,
+                format = Automation.formatName(kind),
+                error = EnglishCopy.text(BlePcap.EMPTY),
+            )
+        }
+        val outcome = app.adverts.exportSit(file.summary.id, app.config.settings.demoMode)
+        return when (outcome) {
+            is BlePcapOutcome.Refused -> snapshot(
+                app,
+                action,
+                ok = false,
+                format = Automation.formatName(kind),
+                error = EnglishCopy.text(outcome.why),
+            )
+            is BlePcapOutcome.Ready -> {
+                val name = SitExport.suggestedName(kind, file.summary.name, stamp())
+                val out = writeBytes(name, outcome.bytes)
+                snapshot(
+                    app,
+                    action,
+                    ok = true,
+                    file = out.absolutePath,
+                    format = Automation.formatName(kind),
+                    error = pcapNote(outcome),
+                )
+            }
+        }
+    }
+
+    private class Made(val file: File, val note: String = "")
+
+    private suspend fun writeLog(app: FieldwatchApp, kind: LogExportKind, radios: LogExportRadios): Made {
         val omit = RadioBookmarks.exportOmitKeys(app.config.config.value.exportOmitMine, app.config.watchlist)
+        if (kind == LogExportKind.BLE_PCAP) {
+            if (radios == LogExportRadios.WIFI) error(EnglishCopy.text(BlePcap.EMPTY))
+            val now = System.currentTimeMillis()
+            val outcome = app.adverts.exportLog(
+                BlePcapWindow.LAST_15,
+                now,
+                app.config.settings.demoMode,
+            )
+            return when (outcome) {
+                is BlePcapOutcome.Refused -> error(EnglishCopy.text(outcome.why))
+                is BlePcapOutcome.Ready -> Made(
+                    writeBytes(BlePcap.logName(stamp()), outcome.bytes),
+                    pcapNote(outcome),
+                )
+            }
+        }
         if (kind == LogExportKind.LOG_CSV || kind == LogExportKind.LOG_JSONL) {
             val keys = if (omit.isEmpty()) {
                 null
@@ -244,7 +314,7 @@ class AutomationService : LifecycleService() {
             )
             try {
                 val name = app.logs.suggestedExportName(asJsonl = kind == LogExportKind.LOG_JSONL)
-                return writeBytes(name, made.readBytes())
+                return Made(writeBytes(name, made.readBytes()))
             } finally {
                 made.delete()
             }
@@ -255,7 +325,15 @@ class AutomationService : LifecycleService() {
         )
         val text = AutomationExport.logMapText(kind, pins, BuildConfig.VERSION_NAME, deviceInfo())
         val fmt = GeoExport.formatOf(kind) ?: error(Automation.SIT_FORMAT)
-        return writeBytes(GeoExport.suggestedName(fmt, stamp()), text.toByteArray(Charsets.UTF_8))
+        return Made(writeBytes(GeoExport.suggestedName(fmt, stamp()), text.toByteArray(Charsets.UTF_8)))
+    }
+
+    private fun pcapNote(ready: BlePcapOutcome.Ready): String {
+        val parts = ArrayList<String>(3)
+        if (ready.sitTrimmed) parts += EnglishCopy.text("export.ble.pcap.trimmed")
+        if (ready.truncated) parts += EnglishCopy.text("export.ble.pcap.truncated")
+        if (ready.ringShort) parts += EnglishCopy.text("export.ble.pcap.ring.short")
+        return parts.joinToString(" ")
     }
 
     private fun writeBytes(name: String, bytes: ByteArray): File {

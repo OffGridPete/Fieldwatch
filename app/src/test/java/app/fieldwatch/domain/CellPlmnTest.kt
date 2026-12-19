@@ -21,7 +21,7 @@ class CellPlmnTest {
         assertEquals("Verizon Wireless", CellPlmn.operator("311-480"))
         assertEquals("Test Network, Used by GSM test equipment", CellPlmn.operator("001-01"))
         assertNull(CellPlmn.country("001-01"))
-        assertNull(CellPlmn.country("999-99"))
+        assertEquals("Private network", CellPlmn.country("999-99"))
         assertNull(CellPlmn.operator("999-99"))
         assertNull(CellPlmn.country("310410"))
         assertNull(CellPlmn.operator("310410"))

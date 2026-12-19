@@ -19,6 +19,8 @@ object DeviceDetailPrompt {
         demo: Boolean = false,
         phoneLat: Double? = null,
         phoneLon: Double? = null,
+        channelOthers: Int? = null,
+        namedHeard: Set<String> = emptySet(),
     ): String {
         val title = device.listTitle(signatureNames)
         val kind = if (device.kind == RadioKind.WIFI) "Wi-Fi access point" else "Bluetooth LE advertiser"
@@ -65,7 +67,7 @@ object DeviceDetailPrompt {
             append(
                 DeviceDetailText.build(
                     device, signatureNames, now, attentionNotes, signatureNotes, fleets, mine, placeLines,
-                    demo, phoneLat, phoneLon,
+                    demo, phoneLat, phoneLon, channelOthers, namedHeard,
                 ).trimEnd(),
             )
             appendLine()

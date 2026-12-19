@@ -43,4 +43,20 @@ object RadioPermissions {
         }
 
     fun granted(context: Context): Boolean = missing(context).isEmpty()
+
+    fun fineGranted(context: Context): Boolean = held(context, Manifest.permission.ACCESS_FINE_LOCATION)
+
+    /** Allow all the time. Separate from the radio permissions. */
+    fun backgroundGranted(context: Context): Boolean =
+        held(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+
+    /**
+     * Offer Allow all the time when a closed-screen start is in use and
+     * fine location is already granted. Do not ask before that.
+     */
+    fun offerAlways(bootOn: Boolean, otherAppsOn: Boolean, fine: Boolean, always: Boolean): Boolean =
+        (bootOn || otherAppsOn) && fine && !always
+
+    private fun held(context: Context, permission: String): Boolean =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 }

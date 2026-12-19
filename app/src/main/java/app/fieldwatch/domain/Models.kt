@@ -72,6 +72,9 @@ enum class ViewMode {
 
     /** Strength bar on Strength list, Hybrid, and By class. Radar and Timeline show strength another way. */
     fun usesRssiBars(): Boolean = this == LIST || this == HYBRID || this == BY_CLASS
+
+    /** Same-name Wi-Fi can fold on the list, Hybrid, and By class. Radar and Timeline stay rows. */
+    fun groupsAccessPoints(): Boolean = this == LIST || this == HYBRID || this == BY_CLASS
 }
 
 /** A saved Scene choice opens as By class. Scene is no longer a view. */
@@ -745,6 +748,11 @@ data class FilterState(
      * Find Hub normal mode is not this claim. A row with no owner claim stays.
      */
     val hideAwayOwner: Boolean = false,
+    /**
+     * Live hide: a Find My radio whose type bits say Apple device.
+     * A home-made tag can send that value. The sit still keeps the row.
+     */
+    val hideAppleFindMy: Boolean = false,
     /** Hide already-seen radios; Mark seen / Reset seen live with this switch. */
     val arrivalsOnly: Boolean = false,
     /**
@@ -777,7 +785,8 @@ data class FilterState(
     /** Keep or hide row. On when any of its switches is on. */
     fun whoStaysOn(): Boolean =
         namedOnly || customNamesOnly || watchedOnly || hideMine ||
-            hideFastPairAccountKey || hideRandomizedBle || hideNearOwner || hideAwayOwner
+            hideFastPairAccountKey || hideRandomizedBle || hideNearOwner || hideAwayOwner ||
+            hideAppleFindMy
 
     /**
      * Selected signatures is one list.
@@ -852,6 +861,7 @@ data class FilterState(
         hideRandomizedBle = false,
         hideNearOwner = false,
         hideAwayOwner = false,
+        hideAppleFindMy = false,
     )
 
     fun clearClasses(): FilterState = copy(
@@ -1370,9 +1380,10 @@ enum class MapFooter {
 }
 
 /**
- * Compass picture on Show live path and Hunt. Two choices, so four pictures.
- * Tap the button for north-up or direction of travel. Double-tap the map for
- * the whole path or the close view around this phone. Reports stay north-up.
+ * Compass picture on Show live path and Hunt. Tap the button for north-up or
+ * direction of travel. Double-tap the map for the whole path or the last zoomed
+ * view around this phone. The close view is used until one is picked. The slide-out
+ * also has a view twice as close. Reports stay north-up.
  */
 object MapFrame {
     /** Whole path, north up. */
@@ -1383,25 +1394,86 @@ object MapFrame {
     const val CLOSE = 2
     /** Close view, north up. */
     const val CLOSE_NORTH = 3
+    /** Twice as close as [CLOSE], travel up. */
+    const val NEAR = 4
+    /** Twice as close as [CLOSE_NORTH], north up. */
+    const val NEAR_NORTH = 5
+
+    /** Slide-out row. Whole path. */
+    const val ZOOM_PATH = 0
+    /** Slide-out row. The close view. */
+    const val ZOOM_CLOSE = 1
+    /** Slide-out row. Twice as close as [ZOOM_CLOSE]. */
+    const val ZOOM_NEAR = 2
+
+    /**
+     * How much farther out Show live path sits than a sit that has not moved
+     * on Reports, the cell place map, or the places map. 1.25 is a quarter farther.
+     */
+    const val CLOSE_OUT = 1.25f
+
+    /**
+     * Half-width floor of a short Show live path, in meters, before the usual pad.
+     * After that pad the short side matches the close view. A longer path still
+     * zooms out to fit. Other maps keep [SitPathPlot.MIN_HALF_SPAN_M].
+     */
+    val WHOLE_FLOOR_M: Float = SitPathPlot.MIN_HALF_SPAN_M * CLOSE_OUT
 
     /**
      * Half the short side of the close view, in meters.
-     * The same scale as a sit that has not moved yet, about 220 m.
+     * The same scale as a short Show live path, about 275 m.
      */
-    val CLOSE_HALF_M: Float = SitPathPlot.MIN_HALF_SPAN_M * SitPathPlot.FIT_PAD
+    val CLOSE_HALF_M: Float = WHOLE_FLOOR_M * SitPathPlot.FIT_PAD
+
+    /**
+     * Half the short side of the closer view, in meters.
+     * Twice as close as [CLOSE_HALF_M], about 137 m.
+     */
+    val NEAR_HALF_M: Float = CLOSE_HALF_M / 2f
 
     /** Tile window around you while the close view follows. Covers a turned wide band. */
     const val CLOSE_TILE_HALF_M = 560f
 
     /** -1 is an older file. [mapRotate] then picks north-up or travel, zoomed out. */
     fun resolved(saved: Int, mapRotate: Boolean): Int =
-        if (saved in NORTH..CLOSE_NORTH) saved else if (mapRotate) TRAVEL else NORTH
+        if (saved in NORTH..NEAR_NORTH) saved else if (mapRotate) TRAVEL else NORTH
 
-    /** Close view around this phone. The whole path is the other zoom. */
-    fun zoomed(frame: Int): Boolean = frame == CLOSE || frame == CLOSE_NORTH
+    /** A view that stays on this phone. The whole path is the other kind. */
+    fun zoomed(frame: Int): Boolean =
+        frame == CLOSE || frame == CLOSE_NORTH || frame == NEAR || frame == NEAR_NORTH
 
     /** Direction of travel is up. North-up frames stay fixed. */
-    fun turns(frame: Int): Boolean = frame == TRAVEL || frame == CLOSE
+    fun turns(frame: Int): Boolean = frame == TRAVEL || frame == CLOSE || frame == NEAR
+
+    /** Half the short side while following, in meters. 0 is the whole path. */
+    fun followMeters(frame: Int): Float = when (frame) {
+        NEAR, NEAR_NORTH -> NEAR_HALF_M
+        CLOSE, CLOSE_NORTH -> CLOSE_HALF_M
+        else -> 0f
+    }
+
+    /** Which slide-out zoom this picture is. */
+    fun zoomLevel(frame: Int): Int = when (frame) {
+        NEAR, NEAR_NORTH -> ZOOM_NEAR
+        CLOSE, CLOSE_NORTH -> ZOOM_CLOSE
+        else -> ZOOM_PATH
+    }
+
+    fun zoomKey(zoom: Int): String = when (zoom) {
+        ZOOM_NEAR -> "map.zoom.near"
+        ZOOM_CLOSE -> "map.zoom.close"
+        else -> "map.zoom.path"
+    }
+
+    /** Same bearing, the zoom from the slide-out row. */
+    fun withZoom(current: Int, zoom: Int): Int {
+        val travel = turns(current)
+        return when (zoom) {
+            ZOOM_NEAR -> if (travel) NEAR else NEAR_NORTH
+            ZOOM_CLOSE -> if (travel) CLOSE else CLOSE_NORTH
+            else -> if (travel) TRAVEL else NORTH
+        }
+    }
 
     /**
      * Course to draw. A finite held course stays put while the finger has the map.
@@ -1448,16 +1520,19 @@ object MapFrame {
         TRAVEL -> NORTH
         CLOSE -> CLOSE_NORTH
         CLOSE_NORTH -> CLOSE
+        NEAR -> NEAR_NORTH
+        NEAR_NORTH -> NEAR
         else -> NORTH
     }
 
-    /** Double-tap. The whole path and the close view trade places. Bearing stays. */
-    fun zoomToggled(current: Int): Int = when (current) {
-        NORTH -> CLOSE_NORTH
-        CLOSE_NORTH -> NORTH
-        TRAVEL -> CLOSE
-        CLOSE -> TRAVEL
-        else -> NORTH
+    /**
+     * Double-tap. The whole path and the last zoomed view trade places. Bearing stays.
+     * [lastZoom] is that view. A missing one, or the whole path, uses the close view.
+     */
+    fun zoomToggled(current: Int, lastZoom: Int? = null): Int {
+        if (zoomed(current)) return if (turns(current)) TRAVEL else NORTH
+        val zoom = if (lastZoom == ZOOM_NEAR || lastZoom == ZOOM_CLOSE) lastZoom else ZOOM_CLOSE
+        return withZoom(current, zoom)
     }
 }
 
@@ -1513,6 +1588,12 @@ data class AppSettings(
     val darkTheme: Boolean = true,
     val keepScreenOn: Boolean = true,
     val intensity: ScanIntensity = ScanIntensity.PERFORMANCE,
+    /**
+     * Ask Android to deliver a Bluetooth advertisement without waiting for the scan response.
+     * Off until chosen. A settings pack cannot change it.
+     * A phone that does not offer the scan type keeps today's scan.
+     */
+    val bleHearAdvertisement: Boolean = false,
     val loggingEnabled: Boolean = true,
     val logFormat: LogFormat = LogFormat.CSV,
     val logRotateKb: Int = 1024,
@@ -1639,8 +1720,8 @@ data class AppSettings(
     val mapRotate: Boolean = false,
     /**
      * Compass picture. [MapFrame.NORTH], [MapFrame.TRAVEL], [MapFrame.CLOSE],
-     * or [MapFrame.CLOSE_NORTH]. -1 is an older file: [mapRotate] chooses
-     * north-up or travel, zoomed out.
+     * [MapFrame.CLOSE_NORTH], [MapFrame.NEAR], or [MapFrame.NEAR_NORTH].
+     * -1 is an older file: [mapRotate] chooses north-up or travel, zoomed out.
      */
     val mapFrame: Int = -1,
     /**
@@ -1648,12 +1729,28 @@ data class AppSettings(
      * Missing JSON shows every camera in the picture.
      */
     val mapCameras: MapCameraMarks = MapCameraMarks.VIEW,
+    /**
+     * How solid the pictures are on the live path and the report path.
+     * 1 is solid. Missing JSON is 1. A saved value outside 0.1 to 1 draws inside that range.
+     */
+    val mapBrightness: Float = 1f,
     /** Kept so an older file still decodes. The double-tap no longer reads it. */
     val mapHome: Int = MapFrame.NORTH,
     val viewMode: ViewMode = ViewMode.BY_CLASS,
     val strengthSort: StrengthSort = StrengthSort.AVERAGE,
     val averageWindowSec: Int = 30,
     val listSort: ListSort = ListSort.STRENGTH,
+    /**
+     * Fold Wi-Fi radios that advertise the same name on the list, Hybrid, and By class.
+     * Off until chosen. The switch stays visible. Radar and Timeline leave it gray.
+     * Hidden and blank names stay their own rows. Members keep the selected sort.
+     */
+    val groupAccessPoints: Boolean = false,
+    /**
+     * Link a new random address to the one it replaced. Off until chosen.
+     * Each address stays its own radio. The link is a best guess.
+     */
+    val linkEarlierAddress: Boolean = false,
     val showRssiBar: Boolean = true,
     /** Map of this phone's walk above the live list. Off until chosen. Radar leaves the saved value and does not show the map. */
     val showLivePath: Boolean = false,
@@ -1748,6 +1845,11 @@ data class AppSettings(
      * [nightMode] stays the saved manual choice.
      */
     val nightFollowPhone: Boolean = false,
+    /**
+     * Which night colors to use while Night mode is on. 1 is the earlier red screen.
+     * 2 is the redder words and the red map. This does not turn Night mode on.
+     */
+    val nightLook: Int = 2,
     /** First-run click-through. Scanning does not start until [disclaimerRev] matches [DISCLAIMER_REV]. */
     val disclaimerAccepted: Boolean = false,
     val disclaimerRev: Int = 0,
@@ -1899,6 +2001,9 @@ fun AppSettings.disclaimerOk(): Boolean = disclaimerRev >= DISCLAIMER_REV
 fun AppSettings.nightAppearance(darkOut: Boolean): Boolean =
     if (nightFollowPhone) darkOut else nightMode
 
+/** Night mode 1 or 2. Any other saved value stays on 2. */
+fun AppSettings.nightLookChoice(): Int = if (nightLook == 1) 1 else 2
+
 /**
  * USGS retired Imagery Topo. A saved choice becomes USGS Imagery.
  * The old name still decodes, then this rewrites it.
@@ -1931,6 +2036,21 @@ fun AppSettings.offerLiveTourOnce(): AppSettings {
 
 /** The path band sits over a list. Radar has no list, so the switch stays as saved and the band stays off. */
 fun AppSettings.livePathOnScreen(): Boolean = showLivePath && viewMode != ViewMode.RADAR
+
+/** Path-map picture opacity. 1 is solid. Tenths from 0.1 to 1. An unreadable value is 1. */
+fun mapPictureAlpha(saved: Float): Float {
+    if (!saved.isFinite()) return 1f
+    val tenth = Math.round(saved.toDouble() * 10.0).toInt().coerceIn(1, 10)
+    return tenth / 10f
+}
+
+fun AppSettings.mapPictureAlpha(): Float = mapPictureAlpha(mapBrightness)
+
+/** 10% through 100%. The saved value stays 0.1 to 1. */
+fun mapBrightnessText(alpha: Float): String {
+    val tenth = Math.round(mapPictureAlpha(alpha).toDouble() * 10.0).toInt()
+    return "${tenth * 10}%"
+}
 
 data class DetectionPolicy(
     val ssidKeywords: Boolean = true,
@@ -2031,7 +2151,7 @@ data class GpsSample(
 
 data class PresenceSpan(
     val start: Long,
-    var end: Long?,
+    val end: Long?,
 )
 
 data class Sighting(
@@ -2265,6 +2385,8 @@ data class ScanStats(
     val bleRetrying: Boolean = false,
     val bleStarting: Boolean = false,
     val bleHitsLastMin: Int = 0,
+    /** False when the scan is up without the location type. */
+    val hearing: Boolean = true,
 )
 
 object MacUtil {

@@ -783,7 +783,7 @@ object SitPathPlot {
 
         /**
          * Segments that meet [box], in order, or null when walking the line is cheaper.
-         * The live map does not call this. Reports builds it off the main thread.
+         * The first call builds the index. A long live sit and Reports do that off the main thread.
          */
         internal fun segmentHits(box: DoubleArray): IntArray? {
             if (dx.size < GRID_MIN_SAMPLES) return null
@@ -839,7 +839,7 @@ object SitPathPlot {
          * [padPx] keeps a margin outside the picture while a finger or a turn is moving it.
          * Zero leaves the caps where they land today. A close view skips the rest of a long line.
          * [window] is that clip in this picture's pixels. Reports uses it for the section on screen.
-         * [index] visits the segments that meet the clip. The live map leaves it off.
+         * [index] visits the segments that meet the clip. A long live sit and Reports turn it on.
          */
         fun stroke(
             blue: DriveSink,
@@ -1360,6 +1360,63 @@ object SitPathPlot {
     /** Ground cells for a long sit. A short sit walks the line. */
     private const val GRID_CELL_M = 400.0
     private const val GRID_MIN_SAMPLES = 400
+
+    /** A sit this long keeps a segment index. A shorter sit walks the line. */
+    internal fun indexesSegments(sampleCount: Int): Boolean = sampleCount >= GRID_MIN_SAMPLES
+
+    /**
+     * Index of the sample nearest [want]. The list is in time order.
+     * The earlier index wins when two are equally close, the same sample a full scan keeps.
+     */
+    internal fun nearestSample(samples: List<GpsSample>, want: Long): Int {
+        val n = samples.size
+        if (n <= 1) return 0
+        var lo = 0
+        var hi = n
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (samples[mid].at < want) lo = mid + 1 else hi = mid
+        }
+        if (lo <= 0) return 0
+        if (lo >= n) return firstWithTime(samples, n - 1)
+        val before = lo - 1
+        val earlier = timeApart(samples[before].at, want)
+        val later = timeApart(samples[lo].at, want)
+        return if (earlier <= later) firstWithTime(samples, before) else lo
+    }
+
+    /** Earliest index that shares [index]'s time. The list is in time order. */
+    private fun firstWithTime(samples: List<GpsSample>, index: Int): Int {
+        val at = samples[index].at
+        var i = index
+        while (i > 0 && samples[i - 1].at == at) i -= 1
+        return i
+    }
+
+    /**
+     * Quarter, half, and three-quarter samples, skipping the start and the end.
+     * The same samples the path marks and the printed path use.
+     */
+    internal fun quarterSamples(samples: List<GpsSample>): IntArray {
+        if (samples.size < 2) return IntArray(0)
+        val dur = (samples.last().at - samples.first().at).coerceAtLeast(1L)
+        val start = samples.first().at
+        val out = IntArray(3)
+        var n = 0
+        for (frac in doubleArrayOf(0.25, 0.5, 0.75)) {
+            val want = start + (dur * frac).toLong()
+            val idx = nearestSample(samples, want)
+            if (idx == 0 || idx == samples.lastIndex) continue
+            out[n] = idx
+            n += 1
+        }
+        return if (n == out.size) out else out.copyOf(n)
+    }
+
+    private fun timeApart(at: Long, want: Long): Long {
+        val delta = at - want
+        return if (delta < 0L) -delta else delta
+    }
     private const val GRID_MAX_SIDE = 48
     private const val GRID_MAX_CELLS = 400
     private const val GRID_SEG_SIDE = 8

@@ -51,6 +51,7 @@ import app.fieldwatch.domain.SitPathPlot
 import app.fieldwatch.ui.component.MapCreditChip
 import app.fieldwatch.ui.component.MapGapNote
 import app.fieldwatch.ui.component.drawMapTiles
+import app.fieldwatch.ui.theme.LocalNightLook
 import app.fieldwatch.ui.theme.LocalNightMode
 import app.fieldwatch.ui.theme.PhosphorActive
 import app.fieldwatch.ui.theme.nightIf
@@ -106,7 +107,9 @@ internal fun CellPlaceMap(
     val shown = remember(places, phoneLat, phoneLon) { CellWatch.mapPlaces(places, phoneLat, phoneLon) }
     if (shown.isEmpty()) return
     val density = LocalDensity.current
-    val hereInk = PhosphorActive.nightIf(LocalNightMode.current)
+    val night = LocalNightMode.current
+    val nightLook = LocalNightLook.current
+    val hereInk = PhosphorActive.nightIf(night)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val widthPx = constraints.maxWidth.toFloat()
         val heightPx = with(density) { 200.dp.toPx() }
@@ -269,7 +272,7 @@ internal fun CellPlaceMap(
                         }
                     },
             ) {
-                drawMapTiles(tiles, layout.project, alpha = 1f)
+                drawMapTiles(tiles, layout.project, alpha = 1f, night = night, nightLook = nightLook)
                 for (place in shown) {
                     val point = layout.project(place.lat, place.lon)
                     if (!layout.nearPicture(point.x, point.y)) continue

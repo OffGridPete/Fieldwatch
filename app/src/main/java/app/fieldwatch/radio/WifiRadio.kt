@@ -207,7 +207,7 @@ class WifiRadio(
         val ssid = result.ssidClean()
         val hidden = ssid.isBlank()
         val freq = result.frequency
-        val ies = WifiIeParser.parse(result)
+        val ies = WifiIeParser.parse(result, ssid)
         val channel = ies.channelFromDs ?: channelOf(freq)
         val facts = app.fieldwatch.domain.RadioFacts(
             wifiStandard = WifiIeParser.wifiStandardLabel(result),
@@ -219,6 +219,11 @@ class WifiRadio(
             security = ies.security,
             vendorIes = ies.vendorIes,
             interworking = ies.interworking,
+            wps = ies.wps,
+            bssLoad = ies.bssLoad,
+            apRadios = ies.apRadios,
+            country = ies.country,
+            ciscoName = ies.ciscoName,
         )
         return Observation(
             kind = RadioKind.WIFI,
@@ -281,7 +286,7 @@ class WifiRadio(
         }
 
         fun channelOf(freq: Int): Int = when {
-            freq in 2412..2484 -> (freq - 2407) / 5
+            freq in 2412..2472 -> (freq - 2407) / 5
             freq == 2484 -> 14
             freq in 5000..5895 -> (freq - 5000) / 5
             freq in 5955..7115 -> (freq - 5955) / 5 + 1

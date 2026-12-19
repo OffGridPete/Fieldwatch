@@ -55,6 +55,11 @@ data class ScanRadioFacts(
     val bleRetrying: Boolean = false,
     val bleStarting: Boolean = false,
     val bleHitsLastMin: Int = 0,
+    /**
+     * False when the scan is up without the location type, so Android
+     * delivers no Wi-Fi or Bluetooth results. True until that happens.
+     */
+    val hearing: Boolean = true,
 )
 
 data class ScanPhoneFacts(
@@ -78,6 +83,7 @@ data class ScanPhoneFacts(
     val seenAtPlaces: Boolean = false,
     val hideNearOwner: Boolean = false,
     val hideAwayOwner: Boolean = false,
+    val hideAppleFindMy: Boolean = false,
     val showWifi: Boolean = true,
     val showBle: Boolean = true,
     val nameFilter: Boolean = false,
@@ -106,6 +112,7 @@ data class ScanStatusReport(
     val checks: List<String>,
     val text: String,
     val blocked: Boolean,
+    val notes: List<String> = emptyList(),
 )
 
 object ScanStatus {
@@ -118,6 +125,8 @@ object ScanStatus {
         tak: TakDiagFacts = TakDiagFacts(),
         cellRows: List<Pair<String, String>> = emptyList(),
         extraChecks: List<String> = emptyList(),
+        advertRows: List<Pair<String, String>> = emptyList(),
+        advertNotes: List<String> = emptyList(),
     ): ScanStatusReport {
         val rows = listOf(
             LanguageText.text("ui.app.label") to "${phone.versionName} (${phone.versionCode})",
@@ -137,22 +146,24 @@ object ScanStatus {
             LanguageText.text("ui.location.permission") to if (phone.locationPermission) LanguageText.text("diag.granted") else LanguageText.text("diag.missing"),
             LanguageText.text("ui.gps.fix") to ageLabel(phone.gpsFixAgeMs),
             LanguageText.text("tab.filters") to filtersLabel(phone),
-        ) + takRows(tak) + gnssRows + cellRows
+        ) + takRows(tak) + gnssRows + cellRows + advertRows
         val verdict = verdict(radio, phone, radiosOnAir)
         val checks = checks(radio, phone, radiosOnAir) + extraChecks
         val blocked = isBlocked(radio, phone.locationOn, phone.locationPermission)
         val text = buildString {
             rows.forEach { (k, v) -> append(k).append(": ").append(v).append('\n') }
+            advertNotes.forEach { append(it).append('\n') }
             append((LanguageText.text("ui.verdict.label") + " ")).append(verdict).append('\n')
             append((LanguageText.text("ui.check.label") + "\n"))
             checks.forEach { append("- ").append(it).append('\n') }
         }
-        return ScanStatusReport(rows, verdict, checks, text, blocked)
+        return ScanStatusReport(rows, verdict, checks, text, blocked, advertNotes)
     }
 
     fun isBlocked(radio: ScanRadioFacts, locationOn: Boolean, locationPermission: Boolean): Boolean {
         if (!radio.scanning) return true
         if (!locationOn || !locationPermission) return true
+        if (!radio.hearing) return true
         if (radio.bleStarting && !radio.bleRunning) return false
         return !wifiUsable(radio) && !bleUsable(radio)
     }
@@ -211,6 +222,7 @@ object ScanStatus {
             !radio.scanning -> LanguageText.text("ui.scanning.not.running")
             !phone.locationOn -> LanguageText.text("ui.location.off.android.will.2")
             !phone.locationPermission -> LanguageText.text("ui.location.permission.off")
+            !radio.hearing -> LanguageText.text("ui.scan.deaf")
             !radio.wifiOn && !radio.bleOn -> LanguageText.text("ui.wi.fi.bluetooth.off")
             radio.bleStarting && !radio.bleRunning && !radio.wifiWaitingOnOs -> LanguageText.text("ui.scanning.starting")
             !wifiOk && !bleOk && radio.wifiWaitingOnOs && radio.bleParked ->
@@ -247,6 +259,9 @@ object ScanStatus {
         }
         if (!phone.locationPermission) {
             lines += LanguageText.text("ui.allow.location.fieldwatch.phone")
+        }
+        if (radio.scanning && !radio.hearing && phone.locationOn && phone.locationPermission) {
+            lines += LanguageText.text("ui.scan.deaf")
         }
         val wifiOk = wifiUsable(radio)
         val bleOk = bleUsable(radio)
@@ -292,6 +307,7 @@ object ScanStatus {
     private fun filterHiding(phone: ScanPhoneFacts): Boolean =
         phone.arrivalsOnly || phone.watchedOnly || phone.customNamesOnly || phone.showOnly ||
             phone.movingWithYou || phone.seenAtPlaces || phone.hideNearOwner || phone.hideAwayOwner ||
+            phone.hideAppleFindMy ||
             !phone.showWifi || !phone.showBle ||
             phone.nameFilter || phone.ouiFilter
 
@@ -305,6 +321,7 @@ object ScanStatus {
             if (phone.seenAtPlaces) add(LanguageText.text("ui.seen.more.than.one"))
             if (phone.hideNearOwner) add(LanguageText.text("ui.hide.near.owner"))
             if (phone.hideAwayOwner) add(LanguageText.text("ui.hide.away.owner"))
+            if (phone.hideAppleFindMy) add(LanguageText.text("ui.hide.apple.findmy"))
             if (!phone.showWifi) add(LanguageText.text("ui.wi.fi.hidden"))
             if (!phone.showBle) add(LanguageText.text("ui.ble.hidden"))
             if (phone.nameFilter) add(LanguageText.text("ui.name.filter"))

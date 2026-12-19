@@ -197,4 +197,37 @@ class RadioFactsTest {
         assertEquals(shut.bthome, shut.merge(empty).bthome)
         assertEquals(shut.bthome, shut.merge(RadioFacts()).bthome)
     }
+
+    @Test
+    fun aLaterBeaconKeepsLoadAndNamedRadiosUntilItSendsThemAgain() {
+        val radio = ApRadio("AA:BB:CC:DD:EE:11", name = "Guest")
+        val kept = RadioFacts(bssLoad = BssLoad(14, 50), apRadios = listOf(radio))
+        val again = kept.merge(RadioFacts())
+        assertEquals(BssLoad(14, 50), again.bssLoad)
+        assertEquals(listOf(radio), again.apRadios)
+        val cleared = kept.merge(RadioFacts(bssLoad = BssLoad(0, 0), apRadios = emptyList()))
+        assertEquals(0, cleared.bssLoad!!.stations)
+        assertEquals(0, cleared.bssLoad!!.busyPercent)
+        assertEquals(emptyList<ApRadio>(), cleared.apRadios)
+        assertEquals(
+            listOf("Devices it reports" to "0", "Channel busy" to "0%"),
+            RadioFacts.claims("", false, cleared).takeLast(2),
+        )
+    }
+
+    @Test
+    fun aLaterBeaconKeepsCountryAndCiscoNameUntilItSendsThemAgain() {
+        LanguageText.clear()
+        val kept = RadioFacts(country = "US", ciscoName = "Lobby")
+        val again = kept.merge(RadioFacts())
+        assertEquals("US", again.country)
+        assertEquals("Lobby", again.ciscoName)
+        val replaced = kept.merge(RadioFacts(country = "DE", ciscoName = "Hall"))
+        assertEquals("DE", replaced.country)
+        assertEquals("Hall", replaced.ciscoName)
+        assertEquals(
+            listOf("Country" to "DE", "AP name" to "Hall"),
+            RadioFacts.claims("", false, replaced),
+        )
+    }
 }

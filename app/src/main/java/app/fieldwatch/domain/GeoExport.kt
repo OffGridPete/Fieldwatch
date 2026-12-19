@@ -18,6 +18,7 @@ enum class LogExportKind(val titleKey: String, val sitOnly: Boolean = false) {
     KML("export.kml"),
     GEOJSON("export.geojson", sitOnly = true),
     WIGLE("export.wigle"),
+    BLE_PCAP("export.ble.pcap"),
     ATAK("export.atak", sitOnly = true),
     COLLECTION("export.collection", sitOnly = true),
     ;
@@ -30,6 +31,14 @@ enum class LogExportKind(val titleKey: String, val sitOnly: Boolean = false) {
             val kind = entries.firstOrNull { it.name == name } ?: LOG_CSV
             return if (!allowSitOnly && kind.sitOnly) LOG_CSV else kind
         }
+
+        /** Wi-Fi only has no Bluetooth advertisements, so that format is left out. */
+        fun forExport(includeSitOnly: Boolean, radios: LogExportRadios): List<LogExportKind> =
+            entries.filter { (includeSitOnly || !it.sitOnly) && (it != BLE_PCAP || radios != LogExportRadios.WIFI) }
+
+        /** A selected pcap falls back to CSV when the radios are Wi-Fi only. */
+        fun forRadios(kind: LogExportKind, radios: LogExportRadios): LogExportKind =
+            if (kind == BLE_PCAP && radios == LogExportRadios.WIFI) LOG_CSV else kind
     }
 }
 
@@ -61,7 +70,9 @@ object GeoExport {
     }
 
     fun formatOf(kind: LogExportKind): Format? = when (kind) {
-        LogExportKind.LOG_CSV, LogExportKind.LOG_JSONL, LogExportKind.ATAK, LogExportKind.COLLECTION -> null
+        LogExportKind.LOG_CSV, LogExportKind.LOG_JSONL, LogExportKind.ATAK,
+        LogExportKind.COLLECTION, LogExportKind.BLE_PCAP,
+        -> null
         LogExportKind.GPX -> Format.GPX
         LogExportKind.KML -> Format.KML
         LogExportKind.GEOJSON -> Format.GEOJSON

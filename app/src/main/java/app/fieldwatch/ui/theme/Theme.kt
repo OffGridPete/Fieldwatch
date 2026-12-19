@@ -43,10 +43,10 @@ private val DarkColors = darkColorScheme(
 )
 
 /**
- * Red-on-black field display. Background stays dark; chrome and accents
- * are red ramps. Used only while Settings → Night mode is on.
+ * Night mode 1. The red screen from before the redder words and red map.
+ * Used only while Settings → Night mode is on.
  */
-private val NightColors = darkColorScheme(
+private val NightColorsEarly = darkColorScheme(
     primary = Color(0xFFFF5A5A),
     onPrimary = Color(0xFF2A0808),
     primaryContainer = Color(0xFF3A1212),
@@ -60,6 +60,28 @@ private val NightColors = darkColorScheme(
     onSurface = Color(0xFFFFC9C9),
     surfaceVariant = Color(0xFF1E1414),
     onSurfaceVariant = Color(0xFFC48A8A),
+    outline = Color(0xFF5A3030),
+    error = Color(0xFFFF7A7A),
+)
+
+/**
+ * Night mode 2. Words are a clear red. Pale pink reads as white on this black.
+ * Used only while Settings → Night mode is on.
+ */
+private val NightColors = darkColorScheme(
+    primary = Color(0xFFFF5A5A),
+    onPrimary = Color(0xFF2A0808),
+    primaryContainer = Color(0xFF3A1212),
+    onPrimaryContainer = Color(0xFFFF4A3A),
+    secondary = Color(0xFFE07070),
+    onSecondary = Color(0xFF2A0808),
+    tertiary = Color(0xFFCC6666),
+    background = Color(0xFF0B0808),
+    onBackground = Color(0xFFFF3626),
+    surface = Color(0xFF161010),
+    onSurface = Color(0xFFFF3626),
+    surfaceVariant = Color(0xFF1E1414),
+    onSurfaceVariant = Color(0xFFE23C30),
     outline = Color(0xFF5A3030),
     error = Color(0xFFFF7A7A),
 )
@@ -90,14 +112,20 @@ val Mono = TextStyle(
 fun FieldwatchTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     nightMode: Boolean = false,
+    nightLook: Int = 2,
     content: @Composable () -> Unit,
 ) {
+    val look = if (nightLook == 1) 1 else 2
     val scheme = when {
+        nightMode && look == 1 -> NightColorsEarly
         nightMode -> NightColors
         darkTheme -> DarkColors
         else -> LightColors
     }
-    CompositionLocalProvider(LocalNightMode provides nightMode) {
+    CompositionLocalProvider(
+        LocalNightMode provides nightMode,
+        LocalNightLook provides look,
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             content = content,

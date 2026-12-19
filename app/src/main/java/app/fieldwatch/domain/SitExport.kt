@@ -160,7 +160,7 @@ object SitExport {
             .trim('-')
             .take(24)
             .ifBlank { "sit" }
-        val pick = ExportPick.slugOf(pickSlug)
+        val pick = if (kind == LogExportKind.BLE_PCAP) "" else ExportPick.slugOf(pickSlug)
         val body = if (pick.isBlank()) slug else "$slug-$pick"
         val prefix = when (kind) {
             LogExportKind.WIGLE -> "fieldwatch-sit-wigle"
@@ -174,6 +174,7 @@ object SitExport {
             LogExportKind.KML -> "kml"
             LogExportKind.GEOJSON -> "geojson"
             LogExportKind.ATAK -> "zip"
+            LogExportKind.BLE_PCAP -> "pcap"
         }
         return "$prefix-$body-$stamp.$ext"
     }
@@ -184,6 +185,7 @@ object SitExport {
         LogExportKind.LOG_JSONL, LogExportKind.COLLECTION -> "application/x-ndjson"
         LogExportKind.GPX, LogExportKind.KML, LogExportKind.GEOJSON -> GeoExport.formatOf(kind)!!.mime
         LogExportKind.ATAK -> "application/zip"
+        LogExportKind.BLE_PCAP -> "application/vnd.tcpdump.pcap"
     }
 
     fun subject(kind: LogExportKind, sitName: String): String = when (kind) {
@@ -195,6 +197,7 @@ object SitExport {
         LogExportKind.WIGLE -> "Fieldwatch sit $sitName (WiGLE CSV)"
         LogExportKind.ATAK -> "Fieldwatch sit $sitName (ATAK)"
         LogExportKind.COLLECTION -> "Fieldwatch sit $sitName (Collection)"
+        LogExportKind.BLE_PCAP -> "Fieldwatch sit $sitName (BLE pcap)"
     }
 
     fun emptyHint(kind: LogExportKind, radios: LogExportRadios): String {
@@ -208,6 +211,7 @@ object SitExport {
             LogExportKind.ATAK ->
                 "Nothing to map in this sit. Tag detections with GPS, or keep a radio that advertised a position."
             LogExportKind.COLLECTION -> "No collection lines in this window."
+            LogExportKind.BLE_PCAP -> LanguageText.text("export.ble.pcap.empty")
             else -> "No GPS-tagged $which in this sit. Settings → Tag detections with GPS."
         }
     }

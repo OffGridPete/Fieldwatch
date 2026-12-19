@@ -26,19 +26,22 @@ class AppUpdateTest {
     @Test
     fun thePublishedNotesFileIsThisVersion() {
         val published = listOf(
-            "Plug Fieldwatch into your own setup. Name an app you already run, like Tasker, and Fieldwatch hands it an alert the moment a warning fires, with the signature, its class, the time, and signal strength. That app can also start or stop a scan, ask what watched radios are on the air, and save a sit or the log. It all stays on the phone and nothing goes over the network. If you use Tasker, turn on Let other apps control Fieldwatch in the new Automation menu under Settings.",
-            "NOTE: If you are using Tasker, turn on Let other apps control Fieldwatch. It is in the new Automation menu under Settings, and it stays off until you turn it on.",
-            "Bring your own map. Load a map you made before you left, like USGS topo sheets, and see real terrain under your path even with no signal.",
-            "Auto night mode turns the red display on at dusk and off at dawn.",
-            "Tracker sensitivity lets you choose how early tracker warnings speak up, and like all of these warnings, it's a guide, not proof.",
-            "A new mute on the live map quiets a watched radio without hiding it.",
-            "Longest heard puts the radio that's been with you the longest at the top.",
-            "Camera cards now show when a known camera was last checked, who runs it, and what it watches.",
-            "Exports can leave out the radios you marked Mine, so the file you share doesn't list your own gear.",
-            "508 signatures, up from 460, including a FlightWall display, bikes, hearing aids, locks, printers, speakers, and mowers.",
+            "Link rotating Bluetooth addresses. When a radio switches to a new random address, Fieldwatch looks for a clear match to the earlier one and links them on the live list and sit report. If the only Find My tag with you rotates, the tracking warning stays on it and keeps the time counted.",
+            "Faster live map controls. Adds two close-in views that follow your position plus the full path. Double-tap to toggle views, and tap outside a button to close the menu.",
+            "Two night mode options. Night mode 1 keeps map colors under a red overlay. Night mode 2 goes all red with a black path to better protect night vision.",
+            "Independent map brightness. Adjust map brightness on its own for comfortable viewing.",
+            "Deeper Bluetooth decoding. Reads battery, temperature, humidity, tire pressure, and paired Fast Pair earbud case battery from broadcasts. Car keys and Bluetooth mesh setup devices now show on the live list.",
+            "Cleaner Wi-Fi list. Access points sharing a name fold into one row with the count and strongest signal. Tap to expand.",
+            "More Wi-Fi beacon details. Shows maker, model, device name, backhaul status, connected device count, channel load, and other radios in the same box when broadcast. Tap any heard radio to open it.",
+            "Smarter background and boot scans. Auto-started scans now flag in the notification when they aren't hearing, with Start listening to resume without opening the app. Turn on Allow all the time under Settings, Automation so they hear on their own.",
+            "Expanded cell warnings. Warns when your phone camps on a test network or reserved area code, and labels private networks.",
+            "Wireshark Bluetooth export. Save heard Bluetooth broadcasts as a Wireshark file from a sit or log export.",
+            "Clearer Find My rows. Shows whether a radio claims to be an AirTag, Find My accessory, AirPods, or an Apple device locating itself, with an option to hide Apple devices.",
+            "Smoother on long runs. Improved performance, especially on long drives and sits.",
+            "51 new radio signatures (559 total, up from 508).",
         ).joinToString("\n\n")
         val file = listOf(File("dist/app-update.json"), File("../dist/app-update.json")).first { it.isFile }
-        assertEquals(AppUpdateNote(61, "1.2.6", published), AppUpdate.parse(file.readText()))
+        assertEquals(AppUpdateNote(62, "1.2.7", published), AppUpdate.parse(file.readText()))
     }
 
     @Test

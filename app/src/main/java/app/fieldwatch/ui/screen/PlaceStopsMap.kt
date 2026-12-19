@@ -52,6 +52,8 @@ import app.fieldwatch.domain.SitPathPlot
 import app.fieldwatch.ui.component.MapCreditChip
 import app.fieldwatch.ui.component.MapGapNote
 import app.fieldwatch.ui.component.drawMapTiles
+import app.fieldwatch.ui.theme.LocalNightLook
+import app.fieldwatch.ui.theme.LocalNightMode
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -96,6 +98,8 @@ internal fun PlaceStopsMap(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp)
+    val night = LocalNightMode.current
+    val nightLook = LocalNightLook.current
     val ink = MaterialTheme.colorScheme.onSurface
     val backing = MaterialTheme.colorScheme.surface
     val pinKey = remember(pins) { pins.joinToString(";") { "${it.lat},${it.lon},${it.color}" } }
@@ -255,7 +259,7 @@ internal fun PlaceStopsMap(
                             }
                         },
                 ) {
-                    drawMapTiles(tiles, layout.project, alpha = 1f)
+                    drawMapTiles(tiles, layout.project, alpha = 1f, night = night, nightLook = nightLook)
                     pins.forEachIndexed { index, pin ->
                         val at = placed.getOrNull(index) ?: return@forEachIndexed
                         if (!layout.nearPicture(at.x, at.y)) return@forEachIndexed

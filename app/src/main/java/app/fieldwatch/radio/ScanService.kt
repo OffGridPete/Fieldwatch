@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import app.fieldwatch.MainActivity
 import app.fieldwatch.R
 import app.fieldwatch.FieldwatchApp
+import app.fieldwatch.domain.AddressChange
 import app.fieldwatch.domain.AlertFeed
 import app.fieldwatch.domain.MacUtil
 import app.fieldwatch.domain.Observation
@@ -68,6 +69,7 @@ class ScanService : LifecycleService() {
     private val locationQuiet = LocationQuietWindow(nowMs = SystemClock::elapsedRealtime)
     private var locationWatching = false
     private var lastIntensity: ScanIntensity? = null
+    private var lastHearAdvertisement: Boolean? = null
     @Volatile private var batterySample: BatterySample? = null
     private var batterySlowed = false
     private var batteryStopping = false
@@ -75,6 +77,8 @@ class ScanService : LifecycleService() {
     private var lastNotifAt = 0L
     private var lastNotifText = ""
     private var locationTypeOn = false
+    /** False after a connected-device start that could not take the location type. */
+    private var hearing = true
     private var foregroundRefusal: SecurityException? = null
     private val inbound = Channel<Observation>(512, BufferOverflow.DROP_OLDEST)
     private val publishGate = Any()
@@ -103,6 +107,8 @@ class ScanService : LifecycleService() {
                 app.devices.setRadioHold(ble = true)
                 app.devices.setScanning(true, msg)
             },
+            onAdvert = { app.adverts.record(it) },
+            onSession = { app.adverts.noteSession(it) },
         )
         registerBatteryWatch()
         startAsForeground()
@@ -148,6 +154,9 @@ class ScanService : LifecycleService() {
                     val settings = app.config.settings
                     val effective = decision.effective
                     if (lastIntensity != effective) restartRadios()
+                    else if (lastHearAdvertisement != settings.bleHearAdvertisement) {
+                        restartRadios(includeWifi = false)
+                    }
                     val unthrottled = !WifiRadio.osScanThrottled(this@ScanService)
                     val ownPace = effective == settings.intensity
                     val wifiMin = if (unthrottled && ownPace) {
@@ -174,7 +183,7 @@ class ScanService : LifecycleService() {
                                 resumeRadios = true
                                 restartRadios()
                             }
-                            else -> ble.start(decision.effective)
+                            else -> startBle(decision.effective)
                         }
                     }
                 }
@@ -263,15 +272,15 @@ class ScanService : LifecycleService() {
         if (::wifi.isInitialized) wifi.stop()
     }
 
-    private fun restartRadios() {
+    private fun restartRadios(includeWifi: Boolean = true) {
         val app = application as FieldwatchApp
         if (locationQuiet.radiosHeld()) return
         if (!runCatching { app.systemLocationOn() }.getOrDefault(false)) return
         val intensity = effectiveIntensity()
         lastIntensity = intensity
-        wifi.start()
+        if (includeWifi) wifi.start()
         if (ble.isRunning()) {
-            ble.start(intensity)
+            startBle(intensity)
             return
         }
         if (bleStartJob?.isActive == true) return
@@ -282,11 +291,17 @@ class ScanService : LifecycleService() {
             if (!isActive || locationQuiet.radiosHeld()) return@launch
             val app = application as FieldwatchApp
             if (!runCatching { app.systemLocationOn() }.getOrDefault(false)) return@launch
-            ble.start(effectiveIntensity())
+            startBle(effectiveIntensity())
             if (locationQuiet.radiosHeld() || !runCatching { app.systemLocationOn() }.getOrDefault(false)) {
                 ble.stop()
             }
         }
+    }
+
+    private fun startBle(intensity: ScanIntensity) {
+        val hear = (application as FieldwatchApp).config.settings.bleHearAdvertisement
+        lastHearAdvertisement = hear
+        ble.start(intensity, hear)
     }
 
     private fun bleStartPending(): Boolean =
@@ -363,6 +378,17 @@ class ScanService : LifecycleService() {
                 val fleets = app.config.fleets
                 val settings = app.config.settings
                 val seen = app.devices.ingestBatch(tagged, fleets, settings.staleSec)
+                if (!settings.linkEarlierAddress) {
+                    if (app.addressLink.hasState()) app.addressLink.clear()
+                } else {
+                    val count = minOf(tagged.size, seen.size)
+                    for (i in 0 until count) {
+                        val obs = tagged[i]
+                        val row = seen[i]
+                        if (obs.kind != RadioKind.BLE || !row.randomBleAddress()) continue
+                        app.addressLink.hearHex(row.key, row.mac, obs.rawHex, obs.rssi, obs.at)
+                    }
+                }
                 for (i in seen.indices) {
                     val row = seen[i]
                     if (row.kind != RadioKind.BLE || row.hitCount != 1) continue
@@ -447,6 +473,7 @@ class ScanService : LifecycleService() {
             if (hits.isNotEmpty()) app.noteTrackerPass(hits, now)
         }
         val before = app.tracker.notice.value?.id
+        val carries = settledCarries(app, now)
         val raised = app.tracker.hear(
             hears = hears,
             mine = mine,
@@ -458,6 +485,7 @@ class ScanService : LifecycleService() {
             placeFresh = placeFresh,
             pass = passRule(app, now),
             bar = bar,
+            carries = carries,
         )
         val after = app.tracker.notice.value
         if (raised != null || (before != null && after?.id != before)) {
@@ -468,13 +496,14 @@ class ScanService : LifecycleService() {
 
     /** Lets a separated clock finish, or drop, between advertisements. */
     private fun ageTrackers(app: FieldwatchApp) {
+        val now = System.currentTimeMillis()
+        val carries = settledCarries(app, now)
         val settings = app.config.settings
         val followOn = settings.trackerFollow && settings.tagLocation
         val showing = app.tracker.notice.value
         if (!followOn && showing == null) return
         val before = showing?.id
         val placesOn = settings.trackerPlaces && settings.placeWatch && settings.tagLocation
-        val now = System.currentTimeMillis()
         val raised = app.tracker.hear(
             hears = emptyList(),
             mine = RadioBookmarks.mineKeys(app.config.watchlist),
@@ -486,12 +515,48 @@ class ScanService : LifecycleService() {
             placeFresh = emptyList(),
             pass = passRule(app, now),
             bar = settings.trackerSensitivity.bar(),
+            carries = carries,
         )
         val after = app.tracker.notice.value
         if (raised != null || (before != null && after?.id != before)) {
             app.syncTrackerShade(after)
         }
         if (raised != null) app.announceTracker(raised)
+    }
+
+    /**
+     * Strong links for the sit, and the one Find My clock that can move.
+     * The list on screen still reads the stored line. This does not redraw it.
+     */
+    private fun settledCarries(app: FieldwatchApp, now: Long): List<TrackerWatch.AddressCarry> {
+        if (!app.config.settings.linkEarlierAddress) return emptyList()
+        app.addressLink.settle(now)
+        val settled = app.addressLink.takeSettled()
+        if (settled.isEmpty()) return emptyList()
+        val changes = ArrayList<AddressChange>()
+        val carries = ArrayList<TrackerWatch.AddressCarry>()
+        for (row in settled) {
+            if (row.report) {
+                changes += AddressChange(
+                    at = row.at,
+                    key = row.key,
+                    mac = row.mac,
+                    otherKey = row.otherKey,
+                    otherMac = row.otherMac,
+                    reason = row.reason.wire(),
+                )
+            }
+            if (row.carry) {
+                carries += TrackerWatch.AddressCarry(
+                    fromKey = row.otherKey,
+                    fromMac = row.otherMac,
+                    toKey = row.key,
+                    toMac = row.mac,
+                )
+            }
+        }
+        if (changes.isNotEmpty()) app.sits.noteAddressChanges(changes)
+        return carries
     }
 
     /**
@@ -707,9 +772,17 @@ class ScanService : LifecycleService() {
             ForegroundChoice.UNTYPED -> {
                 startForeground(NOTIF_ID, notification)
                 locationTypeOn = false
+                publishHearing(true)
             }
-            ForegroundChoice.LOCATION -> locationTypeOn = true
-            ForegroundChoice.RADIOS -> locationTypeOn = false
+            ForegroundChoice.LOCATION -> {
+                locationTypeOn = true
+                publishHearing(true)
+            }
+            ForegroundChoice.RADIOS -> {
+                locationTypeOn = false
+                publishHearing(false)
+                showNotice(force = true)
+            }
             ForegroundChoice.REFUSED -> throw foregroundRefusal
                 ?: IllegalStateException("foreground start refused")
         }
@@ -726,6 +799,8 @@ class ScanService : LifecycleService() {
         val text = lastNotifText.ifBlank { LanguageText.text("ui.starting.radios") }
         if (!postForeground(buildNotification(text), types)) return
         locationTypeOn = true
+        publishHearing(true)
+        showNotice(force = true)
         val app = application as FieldwatchApp
         runCatching { app.syncLocationUpdates() }
         if (gnssReady) runCatching { app.syncGnss() }
@@ -743,11 +818,24 @@ class ScanService : LifecycleService() {
         }
 
     private fun updateNotification() {
+        showNotice(force = false)
+    }
+
+    private fun publishHearing(on: Boolean) {
+        hearing = on
+        (application as FieldwatchApp).devices.setHearing(on)
+    }
+
+    private fun showNotice(force: Boolean) {
         val now = System.currentTimeMillis()
-        if (now - lastNotifAt < 2_500L) return
+        if (!force && now - lastNotifAt < 2_500L) return
         lastNotifAt = now
-        val stats = (application as FieldwatchApp).devices.stats.value
-        val text = "${stats.wifiNow} Wi-Fi · ${stats.bleNow} BLE · ${stats.namedNow} signatures"
+        val text = if (hearing) {
+            val stats = (application as FieldwatchApp).devices.stats.value
+            "${stats.wifiNow} Wi-Fi · ${stats.bleNow} BLE · ${stats.namedNow} signatures"
+        } else {
+            LanguageText.text("ui.scan.deaf")
+        }
         lastNotifText = text
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(NOTIF_ID, buildNotification(text))
@@ -766,16 +854,25 @@ class ScanService : LifecycleService() {
             Intent(this, ScanService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Builder(this, CHANNEL)
+        val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_fieldwatch)
             .setContentTitle(LanguageText.text("ui.fieldwatch.scanning"))
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(launch)
-            .addAction(0, "Stop", stop)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
+        if (!hearing) {
+            val listen = PendingIntent.getService(
+                this,
+                3,
+                Intent(this, ScanService::class.java).setAction(ACTION_INCLUDE_LOCATION),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.addAction(0, LanguageText.text("ui.scan.listen"), listen)
+        }
+        builder.addAction(0, "Stop", stop)
+        return builder.build()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

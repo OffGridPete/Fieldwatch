@@ -2517,3 +2517,821 @@ class Catalog155MigrationTest {
         assertFalse(noteKept.builtIn)
     }
 }
+
+class Catalog156MigrationTest {
+    @Test
+    fun addsThreeRowsAndRefreshesUneditedNotes() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 156)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val oldLogi = stock.getValue("fleet-logitech").copy(notes = LOGITECH_NOTES_BEFORE_V156)
+        val oldSenn = stock.getValue("fleet-sennheiser").copy(notes = SENNHEISER_NOTES_BEFORE_V156)
+        val oldMarsh = stock.getValue("fleet-marshall").copy(notes = MARSHALL_NOTES_BEFORE_V156)
+        val editedLogi = oldLogi.copy(notes = "My mouse note")
+        val editedSenn = oldSenn.copy(notes = "My headphone note")
+        val editedMarsh = oldMarsh.copy(notes = "My speaker note")
+        val added = catalog156Migrate(
+            listOf(other, oldLogi, oldSenn, oldMarsh, editedLogi, editedSenn, editedMarsh),
+            stock,
+        )
+        assertEquals(10, added.size)
+        assertEquals(
+            listOf(
+                "Lime",
+                "Logitech",
+                "Logitech",
+                "Marshall",
+                "Marshall",
+                "Mazda",
+                "Miofive",
+                "PowerDrive",
+                "Sennheiser",
+                "Sennheiser",
+            ),
+            added.map { it.name },
+        )
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V156.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+        }
+        assertEquals(stock.getValue("fleet-logitech").notes, added.single { it.id == "fleet-logitech" && it.notes != "My mouse note" }.notes)
+        assertEquals(stock.getValue("fleet-sennheiser").notes, added.single { it.id == "fleet-sennheiser" && it.notes != "My headphone note" }.notes)
+        assertEquals(stock.getValue("fleet-marshall").notes, added.single { it.id == "fleet-marshall" && it.notes != "My speaker note" }.notes)
+        assertEquals("My mouse note", added.single { it.notes == "My mouse note" }.notes)
+        assertEquals("My headphone note", added.single { it.notes == "My headphone note" }.notes)
+        assertEquals("My speaker note", added.single { it.notes == "My speaker note" }.notes)
+
+        val again = catalog156Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-powerdrive").copy(builtIn = false, name = "Mine")
+        val kept = catalog156Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-powerdrive" }.name)
+        assertFalse(kept.single { it.id == "fleet-powerdrive" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-powerdrive" })
+        assertTrue(kept.any { it.id == "fleet-lime" && it.builtIn })
+        assertTrue(kept.any { it.id == "fleet-miofive" && it.builtIn })
+
+        val customLogi = oldLogi.copy(builtIn = false)
+        val noteKept = catalog156Migrate(listOf(customLogi), stock).single { it.id == "fleet-logitech" }
+        assertEquals(LOGITECH_NOTES_BEFORE_V156, noteKept.notes)
+        assertFalse(noteKept.builtIn)
+    }
+}
+
+class Catalog157MigrationTest {
+    @Test
+    fun copiesGoodyearDecodeWhileTheRowHasNone() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 157)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val fresh = stock.getValue("fleet-goodyear")
+        assertTrue(fresh.decode != null)
+        assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(fresh.notes))
+        val old = fresh.copy(decode = null, notes = GOODYEAR_NOTES_BEFORE_V157)
+        val edited = old.copy(notes = "My tire note")
+        val custom = old.copy(builtIn = false)
+        val other = stock.getValue("fleet-mazda")
+        val added = catalog157Migrate(listOf(old, edited, custom, other), stock)
+        val updated = added.single { it.id == "fleet-goodyear" && it.builtIn && it.notes != "My tire note" }
+        assertEquals(fresh.decode, updated.decode)
+        assertEquals(fresh.notes, updated.notes)
+        val noteKept = added.single { it.notes == "My tire note" }
+        assertEquals(fresh.decode, noteKept.decode)
+        assertEquals("My tire note", noteKept.notes)
+        val customKept = added.single { it.id == "fleet-goodyear" && !it.builtIn }
+        assertTrue(customKept.decode == null)
+        assertEquals(GOODYEAR_NOTES_BEFORE_V157, customKept.notes)
+
+        val ownDecode = fresh.decode!!.copy(fields = emptyList())
+        val keptDecode = catalog157Migrate(
+            listOf(old.copy(decode = ownDecode)),
+            stock,
+        ).single()
+        assertEquals(ownDecode, keptDecode.decode)
+        assertEquals(fresh.notes, keptDecode.notes)
+
+        val again = catalog157Migrate(added, stock)
+        assertEquals(
+            added.map { it.id to it.notes to it.decode },
+            again.map { it.id to it.notes to it.decode },
+        )
+    }
+}
+
+class Catalog158MigrationTest {
+    @Test
+    fun updatesSwitchBotAndTpmsNotesWithoutTouchingTheDecode() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 158)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val bot = stock.getValue("fleet-switchbot")
+        val tire = stock.getValue("fleet-tpms-service")
+        assertTrue(bot.decode != null)
+        assertTrue(tire.decode == null)
+        assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(bot.notes))
+        assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(tire.notes))
+        val oldBot = bot.copy(notes = SWITCHBOT_NOTES_BEFORE_V158)
+        val oldTire = tire.copy(notes = TPMS_SERVICE_NOTES_BEFORE_V158)
+        val edited = oldBot.copy(notes = "My switch note")
+        val custom = oldBot.copy(builtIn = false)
+        val other = stock.getValue("fleet-mazda")
+        val added = catalog158Migrate(listOf(oldBot, oldTire, edited, custom, other), stock)
+        val updatedBot = added.single { it.id == "fleet-switchbot" && it.builtIn && it.notes != "My switch note" }
+        assertEquals(bot.notes, updatedBot.notes)
+        assertEquals(bot.decode, updatedBot.decode)
+        val updatedTire = added.single { it.id == "fleet-tpms-service" }
+        assertEquals(tire.notes, updatedTire.notes)
+        assertTrue(updatedTire.decode == null)
+        val noteKept = added.single { it.notes == "My switch note" }
+        assertEquals("My switch note", noteKept.notes)
+        assertEquals(bot.decode, noteKept.decode)
+        val customKept = added.single { it.id == "fleet-switchbot" && !it.builtIn }
+        assertEquals(SWITCHBOT_NOTES_BEFORE_V158, customKept.notes)
+        assertEquals(bot.decode, customKept.decode)
+        val again = catalog158Migrate(added, stock)
+        assertEquals(
+            added.map { it.id to it.notes to it.decode },
+            again.map { it.id to it.notes to it.decode },
+        )
+    }
+}
+
+class Catalog159MigrationTest {
+    @Test
+    fun updatesVictronAndXiaomiNotesWithoutTouchingTheDecode() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 159)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val victron = stock.getValue("fleet-victron")
+        val xiaomi = stock.getValue("fleet-xiaomi-mihome")
+        assertTrue(victron.decode == null)
+        assertTrue(xiaomi.decode == null)
+        assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(victron.notes))
+        assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(xiaomi.notes))
+        assertTrue(victron.notes.contains("names the model"))
+        assertTrue(xiaomi.notes.contains("names the model"))
+        val oldVictron = victron.copy(notes = VICTRON_NOTES_BEFORE_V159)
+        val oldXiaomi = xiaomi.copy(notes = XIAOMI_NOTES_BEFORE_V159)
+        val edited = oldVictron.copy(notes = "My victron note")
+        val custom = oldVictron.copy(builtIn = false)
+        val other = stock.getValue("fleet-mazda")
+        val added = catalog159Migrate(listOf(oldVictron, oldXiaomi, edited, custom, other), stock)
+        val updatedVictron = added.single { it.id == "fleet-victron" && it.builtIn && it.notes != "My victron note" }
+        assertEquals(victron.notes, updatedVictron.notes)
+        assertTrue(updatedVictron.decode == null)
+        val updatedXiaomi = added.single { it.id == "fleet-xiaomi-mihome" }
+        assertEquals(xiaomi.notes, updatedXiaomi.notes)
+        assertTrue(updatedXiaomi.decode == null)
+        val noteKept = added.single { it.notes == "My victron note" }
+        assertEquals("My victron note", noteKept.notes)
+        val customKept = added.single { it.id == "fleet-victron" && !it.builtIn }
+        assertEquals(VICTRON_NOTES_BEFORE_V159, customKept.notes)
+        val again = catalog159Migrate(added, stock)
+        assertEquals(
+            added.map { it.id to it.notes to it.decode },
+            again.map { it.id to it.notes to it.decode },
+        )
+    }
+}
+
+class Catalog160MigrationTest {
+    @Test
+    fun addsSixRowsAndRefreshesUneditedNotes() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 160)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val oldDrive = stock.getValue("fleet-powerdrive").copy(notes = POWERDRIVE_NOTES_BEFORE_V160)
+        val oldSolix = stock.getValue("fleet-anker-solix").copy(notes = ANKER_SOLIX_NOTES_BEFORE_V160)
+        val editedDrive = oldDrive.copy(notes = "My inverter note")
+        val editedSolix = oldSolix.copy(notes = "My power station note")
+        val added = catalog160Migrate(
+            listOf(other, oldDrive, oldSolix, editedDrive, editedSolix),
+            stock,
+        )
+        assertEquals(11, added.size)
+        assertEquals(
+            listOf(
+                "Anker SOLIX",
+                "Anker SOLIX",
+                "Apple Pencil",
+                "Aura S4T Pro",
+                "CoolLED",
+                "Go Power",
+                "Mazda",
+                "PowerDrive",
+                "PowerDrive",
+                "Raycon",
+                "SP110E",
+            ),
+            added.map { it.name },
+        )
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V160.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+            assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        }
+        val drive = added.single { it.id == "fleet-powerdrive" && it.notes != "My inverter note" }
+        assertEquals(stock.getValue("fleet-powerdrive").notes, drive.notes)
+        assertEquals(oldDrive.rules, drive.rules)
+        val solix = added.single { it.id == "fleet-anker-solix" && it.notes != "My power station note" }
+        assertEquals(stock.getValue("fleet-anker-solix").notes, solix.notes)
+        assertEquals(oldSolix.rules, solix.rules)
+        assertEquals("My inverter note", added.single { it.notes == "My inverter note" }.notes)
+        assertEquals("My power station note", added.single { it.notes == "My power station note" }.notes)
+
+        val again = catalog160Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-go-power").copy(builtIn = false, name = "Mine")
+        val kept = catalog160Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-go-power" }.name)
+        assertFalse(kept.single { it.id == "fleet-go-power" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-go-power" })
+        assertTrue(kept.any { it.id == "fleet-aura-s4t" && it.builtIn })
+
+        val customDrive = oldDrive.copy(builtIn = false)
+        val noteKept = catalog160Migrate(listOf(customDrive), stock).single { it.id == "fleet-powerdrive" }
+        assertEquals(POWERDRIVE_NOTES_BEFORE_V160, noteKept.notes)
+        assertFalse(noteKept.builtIn)
+    }
+}
+
+class Catalog161MigrationTest {
+    @Test
+    fun addsFourRowsAndRefreshesUneditedNotes() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 161)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val oldSnap = stock.getValue("fleet-scansnap").copy(notes = SCANSNAP_NOTES_BEFORE_V161)
+        val oldSleep = stock.getValue("fleet-sleeptracker").copy(notes = SLEEPTRACKER_NOTES_BEFORE_V161)
+        val oldNissan = stock.getValue("fleet-nissan").copy(notes = NISSAN_NOTES_BEFORE_V161)
+        val editedSnap = oldSnap.copy(notes = "My scanner note")
+        val editedSleep = oldSleep.copy(notes = "My bed note")
+        val editedNissan = oldNissan.copy(notes = "My car note")
+        val added = catalog161Migrate(
+            listOf(other, oldSnap, oldSleep, oldNissan, editedSnap, editedSleep, editedNissan),
+            stock,
+        )
+        assertEquals(11, added.size)
+        assertEquals(
+            listOf(
+                "Hunter Douglas",
+                "Mazda",
+                "Nanoleaf",
+                "Nexar",
+                "Nissan",
+                "Nissan",
+                "ScanSnap",
+                "ScanSnap",
+                "SleepTracker",
+                "SleepTracker",
+                "Thinkware",
+            ),
+            added.map { it.name },
+        )
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V161.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+            assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        }
+        val snap = added.single { it.id == "fleet-scansnap" && it.notes != "My scanner note" }
+        assertEquals(stock.getValue("fleet-scansnap").notes, snap.notes)
+        assertEquals(oldSnap.rules, snap.rules)
+        val sleep = added.single { it.id == "fleet-sleeptracker" && it.notes != "My bed note" }
+        assertEquals(stock.getValue("fleet-sleeptracker").notes, sleep.notes)
+        assertEquals(oldSleep.rules, sleep.rules)
+        val nissan = added.single { it.id == "fleet-nissan" && it.notes != "My car note" }
+        assertEquals(stock.getValue("fleet-nissan").notes, nissan.notes)
+        assertEquals(oldNissan.rules, nissan.rules)
+        assertEquals("My scanner note", added.single { it.notes == "My scanner note" }.notes)
+        assertEquals("My bed note", added.single { it.notes == "My bed note" }.notes)
+        assertEquals("My car note", added.single { it.notes == "My car note" }.notes)
+
+        val again = catalog161Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-nanoleaf").copy(builtIn = false, name = "Mine")
+        val kept = catalog161Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-nanoleaf" }.name)
+        assertFalse(kept.single { it.id == "fleet-nanoleaf" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-nanoleaf" })
+        assertTrue(kept.any { it.id == "fleet-thinkware" && it.builtIn })
+
+        val customSnap = oldSnap.copy(builtIn = false)
+        val noteKept = catalog161Migrate(listOf(customSnap), stock).single { it.id == "fleet-scansnap" }
+        assertEquals(SCANSNAP_NOTES_BEFORE_V161, noteKept.notes)
+        assertFalse(noteKept.builtIn)
+    }
+}
+
+class Catalog162MigrationTest {
+    @Test
+    fun addsThreeRowsAndRefreshesUneditedNotes() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 162)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val oldLight = stock.getValue("fleet-triones").copy(notes = TRIONES_NOTES_BEFORE_V162)
+        val oldSenn = stock.getValue("fleet-sennheiser").copy(notes = SENNHEISER_NOTES_BEFORE_V162)
+        val editedLight = oldLight.copy(notes = "My light note")
+        val editedSenn = oldSenn.copy(notes = "My headphone note")
+        val added = catalog162Migrate(
+            listOf(other, oldLight, oldSenn, editedLight, editedSenn),
+            stock,
+        )
+        assertEquals(8, added.size)
+        assertEquals(
+            listOf(
+                "Ecovacs",
+                "Mazda",
+                "Sennheiser",
+                "Sennheiser",
+                "SP548E",
+                "SpeedCheck",
+                "Triones",
+                "Triones",
+            ),
+            added.map { it.name },
+        )
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V162.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+            assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        }
+        val light = added.single { it.id == "fleet-triones" && it.notes != "My light note" }
+        assertEquals(stock.getValue("fleet-triones").notes, light.notes)
+        assertEquals(oldLight.rules, light.rules)
+        val senn = added.single { it.id == "fleet-sennheiser" && it.notes != "My headphone note" }
+        assertEquals(stock.getValue("fleet-sennheiser").notes, senn.notes)
+        assertEquals(oldSenn.rules, senn.rules)
+        assertEquals("My light note", added.single { it.notes == "My light note" }.notes)
+        assertEquals("My headphone note", added.single { it.notes == "My headphone note" }.notes)
+
+        val again = catalog162Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-ecovacs").copy(builtIn = false, name = "Mine")
+        val kept = catalog162Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-ecovacs" }.name)
+        assertFalse(kept.single { it.id == "fleet-ecovacs" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-ecovacs" })
+        assertTrue(kept.any { it.id == "fleet-sp548e" && it.builtIn })
+
+        val customLight = oldLight.copy(builtIn = false)
+        val noteKept = catalog162Migrate(listOf(customLight), stock).single { it.id == "fleet-triones" }
+        assertEquals(TRIONES_NOTES_BEFORE_V162, noteKept.notes)
+        assertFalse(noteKept.builtIn)
+    }
+}
+
+class Catalog163MigrationTest {
+    @Test
+    fun addsThreeRowsAndRefreshesUneditedBrotherNote() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 163)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val oldPrinter = stock.getValue("fleet-brother").copy(notes = BROTHER_NOTES_BEFORE_V163)
+        val editedPrinter = oldPrinter.copy(notes = "My printer note")
+        val added = catalog163Migrate(
+            listOf(other, oldPrinter, editedPrinter),
+            stock,
+        )
+        assertEquals(6, added.size)
+        assertEquals(
+            listOf(
+                "Aquanta",
+                "Brother",
+                "Brother",
+                "EKG",
+                "Mazda",
+                "Ring Chime",
+            ),
+            added.map { it.name },
+        )
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V163.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+            assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        }
+        val printer = added.single { it.id == "fleet-brother" && it.notes != "My printer note" }
+        assertEquals(stock.getValue("fleet-brother").notes, printer.notes)
+        assertEquals(oldPrinter.rules, printer.rules)
+        assertEquals("My printer note", added.single { it.notes == "My printer note" }.notes)
+
+        val again = catalog163Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-aquanta").copy(builtIn = false, name = "Mine")
+        val kept = catalog163Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-aquanta" }.name)
+        assertFalse(kept.single { it.id == "fleet-aquanta" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-aquanta" })
+        assertTrue(kept.any { it.id == "fleet-ring-chime" && it.builtIn })
+
+        val customPrinter = oldPrinter.copy(builtIn = false)
+        val noteKept = catalog163Migrate(listOf(customPrinter), stock).single { it.id == "fleet-brother" }
+        assertEquals(BROTHER_NOTES_BEFORE_V163, noteKept.notes)
+        assertFalse(noteKept.builtIn)
+    }
+}
+
+class Catalog164MigrationTest {
+    @Test
+    fun addsSixRowsAndRefreshesUneditedNotes() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 164)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val oldGoogleRules = stock.getValue("fleet-google").rules.filter { it.text != "Chromecast????" }
+        val oldGoogle = stock.getValue("fleet-google").copy(
+            notes = GOOGLE_NOTES_BEFORE_V164,
+            rules = oldGoogleRules,
+        )
+        val editedGoogle = oldGoogle.copy(notes = "My google note")
+        val customRule = MatchRule(RuleKind.NAME_CONTAINS, text = "Mine")
+        val editedRules = oldGoogle.copy(rules = oldGoogleRules + customRule)
+        val oldVizio = stock.getValue("fleet-vizio").copy(notes = VIZIO_NOTES_BEFORE_V164)
+        val editedVizio = oldVizio.copy(notes = "My vizio note")
+        val added = catalog164Migrate(
+            listOf(other, oldGoogle, editedGoogle, editedRules, oldVizio, editedVizio),
+            stock,
+        )
+        assertEquals(12, added.size)
+        assertEquals(
+            listOf(
+                "ANCEL",
+                "Bond",
+                "Botslab",
+                "EarFun",
+                "GlocalMe",
+                "Google",
+                "Google",
+                "Google",
+                "Mazda",
+                "SmartBox",
+                "Vizio",
+                "Vizio",
+            ),
+            added.map { it.name },
+        )
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V164.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+            assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        }
+        val pixel = added.single { it.id == "fleet-google" && it.notes != "My google note" && it.rules.none { rule -> rule.text == "Mine" } }
+        assertEquals(stock.getValue("fleet-google").notes, pixel.notes)
+        assertEquals(oldGoogleRules, pixel.rules)
+        assertEquals("My google note", added.single { it.notes == "My google note" }.notes)
+        val keptRules = added.single { it.id == "fleet-google" && it.rules.any { rule -> rule.text == "Mine" } }
+        assertEquals(oldGoogleRules + customRule, keptRules.rules)
+        assertEquals(stock.getValue("fleet-google").notes, keptRules.notes)
+        val speaker = added.single { it.id == "fleet-vizio" && it.notes != "My vizio note" }
+        assertEquals(stock.getValue("fleet-vizio").notes, speaker.notes)
+        assertEquals(oldVizio.rules, speaker.rules)
+        assertEquals("My vizio note", added.single { it.notes == "My vizio note" }.notes)
+
+        val again = catalog164Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-bond").copy(builtIn = false, name = "Mine")
+        val kept = catalog164Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-bond" }.name)
+        assertFalse(kept.single { it.id == "fleet-bond" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-bond" })
+        assertTrue(kept.any { it.id == "fleet-botslab" && it.builtIn })
+
+        val customPixel = oldGoogle.copy(builtIn = false)
+        val noteKept = catalog164Migrate(listOf(customPixel), stock).single { it.id == "fleet-google" }
+        assertEquals(GOOGLE_NOTES_BEFORE_V164, noteKept.notes)
+        assertFalse(noteKept.builtIn)
+    }
+}
+
+class Catalog165MigrationTest {
+    @Test
+    fun addsSixRowsAndRefreshesUneditedNotes() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 165)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val oldJblRules = stock.getValue("fleet-jbl").rules.filter { it.text != "HK Onyx Studio 4" }
+        val oldJbl = stock.getValue("fleet-jbl").copy(notes = JBL_NOTES_BEFORE_V165, rules = oldJblRules)
+        val editedJbl = oldJbl.copy(notes = "My jbl note")
+        val customRule = MatchRule(RuleKind.NAME_CONTAINS, text = "Mine")
+        val editedRules = oldJbl.copy(rules = oldJblRules + customRule)
+        val oldCanonRules = stock.getValue("fleet-canon-printer").rules.filter {
+            it.text != "DIRECT-????-TR4700series" && it.text != "DIRECT-????-G6000series"
+        }
+        val oldCanon = stock.getValue("fleet-canon-printer").copy(
+            notes = CANON_PRINTER_NOTES_BEFORE_V165,
+            rules = oldCanonRules,
+        )
+        val editedCanon = oldCanon.copy(notes = "My canon note")
+        val oldGlRules = stock.getValue("fleet-glinet").rules.filter { it.text != "GL-XE3000-???" }
+        val oldGl = stock.getValue("fleet-glinet").copy(notes = GLINET_NOTES_BEFORE_V165, rules = oldGlRules)
+        val editedGl = oldGl.copy(notes = "My glinet note")
+        val oldHpRules = stock.getValue("fleet-hp").rules.filter { it.text != "HP U27 4K W????" }
+        val oldHp = stock.getValue("fleet-hp").copy(notes = HP_NOTES_BEFORE_V165, rules = oldHpRules)
+        val editedHp = oldHp.copy(notes = "My hp note")
+        val added = catalog165Migrate(
+            listOf(other, oldJbl, editedJbl, editedRules, oldCanon, editedCanon, oldGl, editedGl, oldHp, editedHp),
+            stock,
+        )
+        assertEquals(16, added.size)
+        assertEquals(
+            listOf(
+                "Canon printer",
+                "Canon printer",
+                "Fellow Aiden",
+                "GL.iNet",
+                "GL.iNet",
+                "HAVIT",
+                "HP",
+                "HP",
+                "Jabra",
+                "JBL / Harman",
+                "JBL / Harman",
+                "JBL / Harman",
+                "Mazda",
+                "onn.",
+                "SOUNDPEATS",
+                "Twinkly",
+            ),
+            added.map { it.name },
+        )
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V165.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+            assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        }
+        val speaker = added.single {
+            it.id == "fleet-jbl" && it.notes != "My jbl note" && it.rules.none { rule -> rule.text == "Mine" }
+        }
+        assertEquals(stock.getValue("fleet-jbl").notes, speaker.notes)
+        assertEquals(oldJblRules, speaker.rules)
+        assertEquals("My jbl note", added.single { it.notes == "My jbl note" }.notes)
+        val keptRules = added.single { it.id == "fleet-jbl" && it.rules.any { rule -> rule.text == "Mine" } }
+        assertEquals(oldJblRules + customRule, keptRules.rules)
+        assertEquals(stock.getValue("fleet-jbl").notes, keptRules.notes)
+        val printer = added.single { it.id == "fleet-canon-printer" && it.notes != "My canon note" }
+        assertEquals(stock.getValue("fleet-canon-printer").notes, printer.notes)
+        assertEquals(oldCanonRules, printer.rules)
+        assertEquals("My canon note", added.single { it.notes == "My canon note" }.notes)
+        val travel = added.single { it.id == "fleet-glinet" && it.notes != "My glinet note" }
+        assertEquals(stock.getValue("fleet-glinet").notes, travel.notes)
+        assertEquals(oldGlRules, travel.rules)
+        assertEquals("My glinet note", added.single { it.notes == "My glinet note" }.notes)
+        val desk = added.single { it.id == "fleet-hp" && it.notes != "My hp note" }
+        assertEquals(stock.getValue("fleet-hp").notes, desk.notes)
+        assertEquals(oldHpRules, desk.rules)
+        assertEquals("My hp note", added.single { it.notes == "My hp note" }.notes)
+
+        val again = catalog165Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-fellow").copy(builtIn = false, name = "Mine")
+        val kept = catalog165Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-fellow" }.name)
+        assertFalse(kept.single { it.id == "fleet-fellow" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-fellow" })
+        assertTrue(kept.any { it.id == "fleet-jabra" && it.builtIn })
+
+        val customSpeaker = oldJbl.copy(builtIn = false)
+        val noteKept = catalog165Migrate(listOf(customSpeaker), stock).single { it.id == "fleet-jbl" }
+        assertEquals(JBL_NOTES_BEFORE_V165, noteKept.notes)
+        assertFalse(noteKept.builtIn)
+    }
+}
+
+class Catalog166MigrationTest {
+    @Test
+    fun addsFiveRowsAndRefreshesUneditedJblNote() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 166)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val oldJblRules = stock.getValue("fleet-jbl").rules.filter { it.text != "Onyx Studio 9" }
+        val oldJbl = stock.getValue("fleet-jbl").copy(notes = JBL_NOTES_BEFORE_V166, rules = oldJblRules)
+        val editedJbl = oldJbl.copy(notes = "My jbl note")
+        val customRule = MatchRule(RuleKind.NAME_CONTAINS, text = "Mine")
+        val editedRules = oldJbl.copy(rules = oldJblRules + customRule)
+        val added = catalog166Migrate(
+            listOf(other, oldJbl, editedJbl, editedRules),
+            stock,
+        )
+        assertEquals(9, added.size)
+        assertEquals(
+            listOf(
+                "CMF",
+                "DDPAI",
+                "JBL / Harman",
+                "JBL / Harman",
+                "JBL / Harman",
+                "Mazda",
+                "RT270",
+                "Shelly Plus 1",
+                "Sump Alarm",
+            ),
+            added.map { it.name },
+        )
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V166.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+            assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        }
+        val speaker = added.single {
+            it.id == "fleet-jbl" && it.notes != "My jbl note" && it.rules.none { rule -> rule.text == "Mine" }
+        }
+        assertEquals(stock.getValue("fleet-jbl").notes, speaker.notes)
+        assertEquals(oldJblRules, speaker.rules)
+        assertEquals("My jbl note", added.single { it.notes == "My jbl note" }.notes)
+        val keptRules = added.single { it.id == "fleet-jbl" && it.rules.any { rule -> rule.text == "Mine" } }
+        assertEquals(oldJblRules + customRule, keptRules.rules)
+        assertEquals(stock.getValue("fleet-jbl").notes, keptRules.notes)
+
+        val again = catalog166Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-cmf").copy(builtIn = false, name = "Mine")
+        val kept = catalog166Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-cmf" }.name)
+        assertFalse(kept.single { it.id == "fleet-cmf" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-cmf" })
+        assertTrue(kept.any { it.id == "fleet-rt270" && it.builtIn })
+
+        val customSpeaker = oldJbl.copy(builtIn = false)
+        val noteKept = catalog166Migrate(listOf(customSpeaker), stock).single { it.id == "fleet-jbl" }
+        assertEquals(JBL_NOTES_BEFORE_V166, noteKept.notes)
+        assertFalse(noteKept.builtIn)
+    }
+}
+
+class Catalog167MigrationTest {
+    @Test
+    fun addsTwoRowsAndLeavesACustomRow() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 167)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val added = catalog167Migrate(listOf(other), stock)
+        assertEquals(3, added.size)
+        assertEquals(listOf("Heavys", "Mazda", "SeaConnect 370"), added.map { it.name })
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V167.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertEquals(stock.getValue(id).notes, row.notes)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+            assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        }
+        val again = catalog167Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-heavys").copy(builtIn = false, name = "Mine")
+        val kept = catalog167Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-heavys" }.name)
+        assertFalse(kept.single { it.id == "fleet-heavys" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-heavys" })
+        assertTrue(kept.any { it.id == "fleet-seaconnect" && it.builtIn })
+    }
+}
+
+class Catalog168MigrationTest {
+    @Test
+    fun addsSevenRowsAndLeavesACustomRow() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 168)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val added = catalog168Migrate(listOf(other), stock)
+        assertEquals(8, added.size)
+        assertEquals(
+            listOf("Cync", "EasyStart", "HP Tuners", "Mazda", "SiteSage", "TARAMPS", "uFi", "VM-207"),
+            added.map { it.name },
+        )
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V168.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertEquals(stock.getValue(id).notes, row.notes)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+            assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        }
+        val again = catalog168Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-cync").copy(builtIn = false, name = "Mine")
+        val kept = catalog168Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-cync" }.name)
+        assertFalse(kept.single { it.id == "fleet-cync" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-cync" })
+        assertTrue(kept.any { it.id == "fleet-hptuners" && it.builtIn })
+    }
+}
+
+class Catalog169MigrationTest {
+    @Test
+    fun addsTwoRowsAndLeavesACustomRow() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 169)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val added = catalog169Migrate(listOf(other), stock)
+        assertEquals(3, added.size)
+        assertEquals(
+            listOf("Mazda", "Shelly 1PM Mini Gen4", "WiZ"),
+            added.map { it.name },
+        )
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V169.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertEquals(stock.getValue(id).notes, row.notes)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+            assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        }
+        val again = catalog169Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-wiz").copy(builtIn = false, name = "Mine")
+        val kept = catalog169Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-wiz" }.name)
+        assertFalse(kept.single { it.id == "fleet-wiz" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-wiz" })
+        assertTrue(kept.any { it.id == "fleet-shelly-1pm-mini" && it.builtIn })
+    }
+}
+
+class Catalog170MigrationTest {
+    @Test
+    fun addsThreeRowsAndRefreshesUneditedNissanNotes() {
+        assertTrue(ConfigStore.CATALOG_VERSION >= 170)
+        val stock = DefaultCatalog.fleets().associateBy { it.id }
+        val other = stock.getValue("fleet-mazda")
+        val oldNissan = stock.getValue("fleet-nissan").copy(notes = NISSAN_NOTES_BEFORE_V170)
+        val added = catalog170Migrate(listOf(other, oldNissan), stock)
+        assertEquals(5, added.size)
+        assertEquals(
+            listOf("Mazda", "Nissan", "PowerStep", "SRAM", "Trek CarBack"),
+            added.map { it.name },
+        )
+        val watched = DefaultCatalog.defaultWatchlist().mapNotNull { it.fleetId }.toSet()
+        ADDED_IN_V170.forEach { id ->
+            val row = added.single { it.id == id }
+            assertEquals(stock.getValue(id).rules, row.rules)
+            assertEquals(stock.getValue(id).notes, row.notes)
+            assertTrue(id, row.builtIn)
+            assertTrue(id, row.attentionNote.isBlank())
+            assertFalse(id, id in watched)
+            assertFalse(Regex("""0x[0-9A-Fa-f]{2,}""").containsMatchIn(row.notes))
+        }
+        val nissan = added.single { it.id == "fleet-nissan" }
+        assertEquals(stock.getValue("fleet-nissan").notes, nissan.notes)
+        assertEquals(oldNissan.rules, nissan.rules)
+        val again = catalog170Migrate(added, stock)
+        assertEquals(added.map { it.id to it.notes }, again.map { it.id to it.notes })
+
+        val custom = stock.getValue("fleet-sram").copy(builtIn = false, name = "Mine")
+        val kept = catalog170Migrate(listOf(custom, other), stock)
+        assertEquals("Mine", kept.single { it.id == "fleet-sram" }.name)
+        assertFalse(kept.single { it.id == "fleet-sram" }.builtIn)
+        assertEquals(1, kept.count { it.id == "fleet-sram" })
+        assertTrue(kept.any { it.id == "fleet-powerstep" && it.builtIn })
+        assertTrue(kept.any { it.id == "fleet-carback" && it.builtIn })
+
+        val edited = oldNissan.copy(notes = "My car note")
+        val noteKept = catalog170Migrate(listOf(edited), stock).single { it.id == "fleet-nissan" }
+        assertEquals("My car note", noteKept.notes)
+        assertEquals(edited.rules, noteKept.rules)
+    }
+}

@@ -7,6 +7,8 @@ import android.bluetooth.le.ScanResult
 import android.os.Build
 import android.util.SparseArray
 import app.fieldwatch.domain.AdvPayloadDecoder
+import app.fieldwatch.domain.BleAdvert
+import app.fieldwatch.domain.BlePcap
 import app.fieldwatch.domain.Bthome
 import app.fieldwatch.domain.Matter
 import app.fieldwatch.domain.MfgRecord
@@ -154,8 +156,8 @@ object BleAdParser {
         if (isEmpty()) add("0x%02X".format(flags))
     }.joinToString(", ")
 
-    fun mfgDecodedFields(record: MfgRecord): List<Pair<String, String>> =
-        app.fieldwatch.domain.AdvPayloadDecoder.decodeManufacturer(record).map { it.label to it.value }
+    fun mfgDecodedFields(record: MfgRecord, demo: Boolean = false): List<Pair<String, String>> =
+        app.fieldwatch.domain.AdvPayloadDecoder.decodeManufacturer(record, demo).map { it.label to it.value }
 
     private fun manufacturerRecords(record: ScanRecord?): List<MfgRecord> {
         val data: SparseArray<ByteArray> = record?.manufacturerSpecificData ?: return emptyList()
@@ -265,7 +267,35 @@ object BleAdParser {
         else -> "PHY $phy"
     }
 
-    private fun addressTypeOf(device: BluetoothDevice?): String? {
+    /**
+     * One scan callback, before the live row merges connectable.
+     * Null when the address is blank. Empty ScanRecord bytes are still a hear.
+     */
+    internal fun advert(result: ScanResult, at: Long): BleAdvert? {
+        val mac = result.device?.address?.trim().orEmpty()
+        if (mac.isEmpty()) return null
+        val raw = result.scanRecord?.bytes
+        val bytes = when {
+            raw == null -> ByteArray(0)
+            raw.size > BlePcap.MAX_AD_BYTES -> raw.copyOf(BlePcap.MAX_AD_BYTES)
+            else -> raw.copyOf()
+        }
+        val api26 = Build.VERSION.SDK_INT >= 26
+        return BleAdvert(
+            at = at,
+            mac = mac,
+            rssi = result.rssi,
+            connectable = if (api26) result.isConnectable else false,
+            legacy = if (api26) result.isLegacy else true,
+            primaryPhy = if (api26) result.primaryPhy else 1,
+            secondaryPhy = if (api26) result.secondaryPhy else 0,
+            addressType = addressTypeOf(result.device),
+            localBit = BlePcap.localBit(mac),
+            bytes = bytes,
+        )
+    }
+
+    internal fun addressTypeOf(device: BluetoothDevice?): String? {
         if (device == null) return null
         // BluetoothDevice.getAddressType() is API 35. The ADDRESS_TYPE_*
         // constants exist earlier; calling the getter on 12–14 is a

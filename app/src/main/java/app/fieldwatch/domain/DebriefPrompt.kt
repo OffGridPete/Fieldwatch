@@ -40,6 +40,7 @@ object DebriefPrompt {
         quiet: List<QuietMark> = emptyList(),
         collection: List<CollectionSpan> = emptyList(),
         collectionFull: Boolean = false,
+        addressChanges: List<AddressChange> = emptyList(),
     ): String {
         val names = fleets.associate { it.id to it.name }
         val win = window ?: DebriefWindow(now - WINDOW_MS, now)
@@ -88,6 +89,7 @@ object DebriefPrompt {
             quiet = quiet,
             collection = collection,
             collectionFull = collectionFull,
+            addressChanges = addressChanges,
         )
         val iso = utc(windowEnd)
         val start = utc(windowStart)

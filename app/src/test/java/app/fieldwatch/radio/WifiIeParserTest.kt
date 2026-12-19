@@ -73,6 +73,27 @@ class WifiIeParserTest {
     }
 
     @Test
+    fun wpsNamesTheMakerAndLeavesTheSerialOutOfTheRecord() {
+        val maker = byteArrayOf(0x10, 0x21, 0x00, 0x04, 0x41, 0x53, 0x55, 0x53)
+        val serial = byteArrayOf(0x10, 0x42, 0x00, 0x04, 0x39, 0x39, 0x39, 0x39)
+        val ie = ie(221, 0x00, 0x50, 0xF2, 0x04, *(maker + serial).map { it.toInt() and 0xFF }.toIntArray())
+        val p = WifiIeParser.parseIes(listOf(ie), "")
+        assertEquals("ASUS", p.wps!!.maker)
+        assertEquals("00:50:F2", p.vendorIes.single().oui)
+        assertEquals(4, p.vendorIes.single().type)
+        assertFalse(p.wps!!.lines("").any { it.second == "9999" })
+    }
+
+    @Test
+    fun easyMeshBackhaulBitStaysInTheVendorRecord() {
+        val ie = ie(221, 0x50, 0x6F, 0x9A, 0x1B, 0x06, 0x01, 0x40)
+        val p = WifiIeParser.parseIes(listOf(ie), "")
+        assertEquals("50:6F:9A", p.vendorIes.single().oui)
+        assertEquals(0x1B, p.vendorIes.single().type)
+        assertEquals("Backhaul", app.fieldwatch.domain.EasyMesh.line(p.vendorIes)!!.second)
+    }
+
+    @Test
     fun vendorIeExtractsOuiTypeAndPayload() {
         val p = WifiIeParser.parseIes(
             listOf(ie(221, 0x00, 0x17, 0xF2, 0x0A, 0x01, 0x02)),
@@ -172,5 +193,86 @@ class WifiIeParserTest {
         assertEquals(10, both.venueGroup)
         assertEquals("02:00:00:00:00:01", both.hessid)
         assertFalse(both.internet)
+    }
+
+    @Test
+    fun loadAndNamedRadiosSurviveTheParse() {
+        val load = ie(11, 0x0E, 0x00, 0x80, 0x00, 0x00)
+        val profile = ie(
+            71,
+            4, 0, 12, 0, 0,
+            0, 5, 'G'.code, 'u'.code, 'e'.code, 's'.code, 't'.code,
+            85, 1, 1,
+        )
+        val neighbor = ie(
+            201,
+            0x00, 0x08, 115, 36,
+            0x00, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0x22, 0x40,
+        )
+        val parsed = WifiIeParser.parseIes(
+            listOf(neighbor, load, profile),
+            "",
+            "AA:BB:CC:DD:EE:10",
+            "Cafe",
+        )
+        assertEquals(14, parsed.bssLoad!!.stations)
+        assertEquals(50, parsed.bssLoad!!.busyPercent)
+        assertEquals(listOf("AA:BB:CC:DD:EE:11", "AA:BB:CC:DD:EE:22"), parsed.apRadios!!.map { it.mac })
+        assertEquals("Guest", parsed.apRadios!![0].name)
+    }
+
+    @Test
+    fun aBeaconWithoutThoseElementsLeavesThemUnset() {
+        val parsed = WifiIeParser.parseIes(listOf(ie(3, 0x06)), "")
+        assertNull(parsed.bssLoad)
+        assertNull(parsed.apRadios)
+        val namedNone = WifiIeParser.parseIes(listOf(ie(71, 4)), "", "AA:BB:CC:DD:EE:10", "Cafe")
+        assertEquals(emptyList<app.fieldwatch.domain.ApRadio>(), namedNone.apRadios)
+        assertNull(WifiIeParser.parseIes(listOf(ie(71, 0)), "").apRadios)
+        assertNull(WifiIeParser.parseIes(listOf(ie(11, 1, 2, 3, 4)), "").bssLoad)
+    }
+
+    @Test
+    fun countryAndCiscoNameKeepTheLastUsableElement() {
+        val parsed = WifiIeParser.parseIes(
+            listOf(
+                ie(7, 'u'.code, 's'.code, ' '.code),
+                ie(7, 'x'.code),
+                ie(7, 'd'.code, 'e'.code, 'I'.code),
+            ),
+            "",
+        )
+        assertEquals("DE", parsed.country)
+        assertNull(parsed.interworking)
+        assertNull(WifiIeParser.parseIes(listOf(ie(7, 'U'.code)), "").country)
+        assertNull(WifiIeParser.parseIes(listOf(ie(7, '1'.code, '2'.code)), "").country)
+
+        fun name(vararg data: Int) = ie(133, *data)
+        val lobby = "Lobby".map { it.code }
+        val hall = "Hall".map { it.code }
+        val named = WifiIeParser.parseIes(
+            listOf(name(*lobby.toIntArray()), name(0x01), name(*hall.toIntArray())),
+            "",
+        )
+        assertEquals("Hall", named.ciscoName)
+        assertNull(WifiIeParser.parseIes(listOf(name(0x0A)), "").ciscoName)
+        assertNull(WifiIeParser.parseIes(listOf(name(0xFF)), "").ciscoName)
+        assertNull(WifiIeParser.parseIes(listOf(name(*IntArray(33) { 'A'.code })), "").ciscoName)
+        val mac = "00:11:22:33:44:55".map { it.code }
+        assertEquals(
+            "00:11:22:33:44:55",
+            WifiIeParser.parseIes(listOf(name(*mac.toIntArray())), "").ciscoName,
+        )
+    }
+
+    @Test
+    fun channel14IsReadFrom2484() {
+        assertEquals(1, WifiRadio.channelOf(2412))
+        assertEquals(6, WifiRadio.channelOf(2437))
+        assertEquals(13, WifiRadio.channelOf(2472))
+        assertEquals(14, WifiRadio.channelOf(2484))
+        assertEquals(0, WifiRadio.channelOf(2477))
+        assertEquals(36, WifiRadio.channelOf(5180))
+        assertEquals(1, WifiRadio.channelOf(5955))
     }
 }

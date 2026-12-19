@@ -102,6 +102,23 @@ object ClassOutline {
     }
 
     /**
+     * Name-fold key when [deviceKey] shares its Wi-Fi name with another radio
+     * in the same class bucket. A match in another class does not count.
+     */
+    fun wifiGroupKey(slices: List<ClassSlice>, deviceKey: String): String? {
+        for (slice in slices) {
+            if (slice.kind == null) {
+                WifiNameFold.groupKey(slice.radios, deviceKey)?.let { return it }
+            } else {
+                for (sig in slice.signatures) {
+                    WifiNameFold.groupKey(sig.radios, deviceKey)?.let { return it }
+                }
+            }
+        }
+        return null
+    }
+
+    /**
      * LazyColumn index of the first radio row for [deviceKey], or null if that
      * branch is closed. [leadingItems] is the count of rows before the first
      * class header (chips + summary).
@@ -112,11 +129,16 @@ object ClassOutline {
         openSigs: Set<String>,
         deviceKey: String,
         leadingItems: Int = 1,
-    ): Int? = outlineSnap(slices, openClasses, openSigs, deviceKey, leadingItems)?.radioIndex
+        groupWifi: Boolean = false,
+        wifiOpen: Set<String> = emptySet(),
+    ): Int? = outlineSnap(
+        slices, openClasses, openSigs, deviceKey, leadingItems, groupWifi, wifiOpen,
+    )?.radioIndex
 
     /**
      * Class header, signature header (null for Unmatched), and radio row
      * indices so a watchlist jump can keep the tree in view when it fits.
+     * A closed Wi-Fi name group has no member row.
      */
     fun outlineSnap(
         slices: List<ClassSlice>,
@@ -124,31 +146,45 @@ object ClassOutline {
         openSigs: Set<String>,
         deviceKey: String,
         leadingItems: Int = 1,
+        groupWifi: Boolean = false,
+        wifiOpen: Set<String> = emptySet(),
     ): OutlineSnap? {
         var idx = leadingItems.coerceAtLeast(0)
+        fun walk(radios: List<Sighting>, classIndex: Int, signatureIndex: Int?): OutlineSnap? {
+            val rows = if (groupWifi) WifiNameFold.lay(radios, wifiOpen) else null
+            if (rows == null) {
+                for (radio in radios) {
+                    if (radio.key == deviceKey) {
+                        return OutlineSnap(classIndex, signatureIndex, radioIndex = idx)
+                    }
+                    idx += 1
+                }
+                return null
+            }
+            for (row in rows) {
+                val match = when (row) {
+                    is WifiNameFold.Row.Single -> row.device.key == deviceKey
+                    is WifiNameFold.Row.Member -> row.device.key == deviceKey
+                    is WifiNameFold.Row.Head -> false
+                }
+                if (match) return OutlineSnap(classIndex, signatureIndex, radioIndex = idx)
+                idx += 1
+            }
+            return null
+        }
         for (slice in slices) {
             val classIndex = idx
             idx += 1
             if (slice.id !in openClasses) continue
             if (slice.kind == null) {
-                for (radio in slice.radios) {
-                    if (radio.key == deviceKey) {
-                        return OutlineSnap(classIndex, signatureIndex = null, radioIndex = idx)
-                    }
-                    idx += 1
-                }
+                walk(slice.radios, classIndex, signatureIndex = null)?.let { return it }
             } else {
                 for (sig in slice.signatures) {
                     val sigKey = "${slice.id}/${sig.fleetId}"
                     val signatureIndex = idx
                     idx += 1
                     if (sigKey !in openSigs) continue
-                    for (radio in sig.radios) {
-                        if (radio.key == deviceKey) {
-                            return OutlineSnap(classIndex, signatureIndex, radioIndex = idx)
-                        }
-                        idx += 1
-                    }
+                    walk(sig.radios, classIndex, signatureIndex)?.let { return it }
                 }
             }
         }

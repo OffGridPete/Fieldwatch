@@ -11,6 +11,7 @@ import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import app.fieldwatch.domain.BleAdvert
 import app.fieldwatch.domain.Observation
 import app.fieldwatch.domain.RadioKind
 import app.fieldwatch.domain.ScanIntensity
@@ -22,6 +23,8 @@ class BleRadio(
     private val context: Context,
     private val onObservation: (Observation) -> Unit,
     private val onError: (String) -> Unit,
+    private val onAdvert: (BleAdvert) -> Unit = {},
+    private val onSession: (Long) -> Unit = {},
 ) {
     private val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
     private var scanner: BluetoothLeScanner? = null
@@ -87,7 +90,7 @@ class BleRadio(
     }
 
     @SuppressLint("MissingPermission")
-    fun start(intensity: ScanIntensity) {
+    fun start(intensity: ScanIntensity, hearAdvertisement: Boolean) {
         val now = System.currentTimeMillis()
         if (now < nextRetryAt.get()) return
         val adapter = manager.adapter
@@ -114,7 +117,7 @@ class BleRadio(
             running.set(false)
         }
         scanner = next
-        startWith(next, settingsFor(intensity))
+        startWith(next, settingsFor(intensity, hearAdvertisement))
     }
 
     @SuppressLint("MissingPermission")
@@ -123,7 +126,9 @@ class BleRadio(
             target.startScan(matchAll, settings, callback)
         }
         if (ok.isSuccess) {
-            startedAt.set(System.currentTimeMillis())
+            val at = System.currentTimeMillis()
+            startedAt.set(at)
+            runCatching { onSession(at) }
             lastCallbackAt.set(0L)
             running.set(true)
             lastError = null
@@ -208,7 +213,7 @@ class BleRadio(
         return false
     }
 
-    private fun settingsFor(intensity: ScanIntensity): ScanSettings {
+    private fun settingsFor(intensity: ScanIntensity, hearAdvertisement: Boolean): ScanSettings {
         val mode = when {
             demoted && intensity == ScanIntensity.PERFORMANCE -> ScanSettings.SCAN_MODE_BALANCED
             else -> scanMode(intensity)
@@ -224,6 +229,7 @@ class BleRadio(
                     setLegacy(false)
                     setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
                 }
+                BleScanType.apply(this, hearAdvertisement)
             }
             .build()
     }
@@ -235,8 +241,10 @@ class BleRadio(
     }
 
     private fun emit(result: ScanResult) {
+        val at = System.currentTimeMillis()
+        runCatching { BleAdParser.advert(result, at)?.let(onAdvert) }
         try {
-            onObservation(toObservation(result))
+            onObservation(toObservation(result, at))
         } catch (t: Throwable) {
             Log.e(TAG, "scan result failed", t)
         }
@@ -250,7 +258,7 @@ class BleRadio(
         }
     }
 
-    private fun toObservation(result: ScanResult): Observation {
+    private fun toObservation(result: ScanResult, at: Long): Observation {
         val record = result.scanRecord
         val parsed = BleAdParser.parse(record?.bytes)
         // Advertised name only. BluetoothDevice.getName() is a binder call to
@@ -281,7 +289,7 @@ class BleRadio(
             manufacturerDataHex = mfg?.dataHex.orEmpty(),
             rawHex = raw.take(1024),
             extras = "",
-            at = System.currentTimeMillis(),
+            at = at,
             facts = facts,
         )
     }

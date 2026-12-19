@@ -121,6 +121,8 @@ object TrackerWatch {
         val stops: List<Spot> = emptyList(),
         /** The bar that raised this warning. An older notice is Standard. */
         val sensitivity: TrackerSensitivity = TrackerSensitivity.STANDARD,
+        /** Find My chip text. Blank when that hear did not name a type. */
+        val findMyType: String = "",
     )
 
     data class Episode(
@@ -140,6 +142,8 @@ object TrackerWatch {
         val lastCreditAt: Long = 0,
         /** Separated hears collapsed into runs. Used for the recent hole. */
         val runs: List<HearRun> = emptyList(),
+        /** Chip text from the latest separated Find My hear. Blank when that hear did not name a type. */
+        val findMyType: String = "",
     )
 
     data class HearRun(val start: Long, val end: Long)
@@ -171,6 +175,17 @@ object TrackerWatch {
         val ready: List<Notice>,
     )
 
+    /**
+     * Move a separated clock from the earlier Find My address onto the new one.
+     * The old address is [fromMac]. Samsung stays on its privacy id and is not listed here.
+     */
+    data class AddressCarry(
+        val fromKey: String,
+        val fromMac: String,
+        val toKey: String,
+        val toMac: String,
+    )
+
     data class PlaceRow(
         val id: String,
         val deviceKey: String,
@@ -179,6 +194,8 @@ object TrackerWatch {
         val rssi: Int,
         val count: Int,
         val stops: List<Spot> = emptyList(),
+        /** Chip text from the radio stored now. Blank when the type was not read. */
+        val findMyType: String = "",
     )
 
     data class PlaceResult(
@@ -196,9 +213,11 @@ object TrackerWatch {
         enabled: Boolean,
         pass: PassRule = PassRule(),
         bar: Bar = Bar.STANDARD,
+        carries: List<AddressCarry> = emptyList(),
     ): FollowResult {
         if (!enabled) return FollowResult(emptyList(), emptyList())
         val open = episodes.filter { now - it.lastHeard <= bar.gapMs }.associateBy { it.id }.toMutableMap()
+        applyCarries(open, carries)
         for (hear in hears) {
             if (hear.device.kind != RadioKind.BLE) continue
             if (hear.device.key in mine) {
@@ -230,6 +249,7 @@ object TrackerWatch {
                         coveredMs = (prev?.coveredMs ?: 0L) + credit,
                         lastCreditAt = now,
                         runs = noteRun(prev?.runs.orEmpty(), now),
+                        findMyType = findMyLabel(hear),
                     )
                 }
                 else -> {
@@ -273,11 +293,48 @@ object TrackerWatch {
                     places = episode.spots.size,
                     stops = episode.spots,
                     sensitivity = bar.sensitivity,
+                    findMyType = episode.findMyType,
                 )
                 episode.copy(raised = true)
             }
         }
         return FollowResult(next, ready)
+    }
+
+    /**
+     * The clock already running on the earlier address keeps its start.
+     * No clock there means this does not open one. A young clock on the new
+     * address is folded in. It does not start a second warning.
+     */
+    private fun applyCarries(open: MutableMap<String, Episode>, carries: List<AddressCarry>) {
+        for (carry in carries) {
+            val fromId = "ble:${carry.fromMac}"
+            val toId = "ble:${carry.toMac}"
+            val old = open.remove(fromId) ?: continue
+            val young = open[toId]
+            open[toId] = if (young == null) {
+                old.copy(id = toId, deviceKey = carry.toKey, mac = carry.toMac)
+            } else {
+                var spots = old.spots
+                for (spot in young.spots) spots = addSpot(spots, spot.lat, spot.lon)
+                Episode(
+                    id = toId,
+                    deviceKey = carry.toKey,
+                    name = young.name.ifBlank { old.name },
+                    mac = carry.toMac,
+                    rssi = young.rssi,
+                    startedAt = old.startedAt,
+                    lastHeard = maxOf(old.lastHeard, young.lastHeard),
+                    spots = spots,
+                    seen = old.seen || young.seen,
+                    raised = old.raised || young.raised,
+                    coveredMs = old.coveredMs + young.coveredMs,
+                    lastCreditAt = maxOf(old.lastCreditAt, young.lastCreditAt),
+                    runs = (old.runs + young.runs).sortedBy { it.start },
+                    findMyType = young.findMyType.ifBlank { old.findMyType },
+                )
+            }
+        }
     }
 
     /** Separated reads in this batch. Mine stays out. Near-owner stays out. */
@@ -319,6 +376,7 @@ object TrackerWatch {
                 places = row.count,
                 stops = row.stops,
                 sensitivity = sensitivity,
+                findMyType = row.findMyType,
             )
         }
         return PlaceResult(ids, fresh)
@@ -373,6 +431,12 @@ object TrackerWatch {
             else -> return null
         }
         return Read("ble:${device.mac}", state)
+    }
+
+    /** Blank unless this hear is a separated Find My frame with a readable type. */
+    private fun findMyLabel(hear: Hear): String {
+        if (findMy(hear.device, hear.packet) != Sep.SEPARATED) return ""
+        return FindMyType.warningLabel(hear.packet.mfgRecords)
     }
 
     private fun label(hear: Hear): String {

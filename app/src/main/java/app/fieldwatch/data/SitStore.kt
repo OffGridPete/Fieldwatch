@@ -2,6 +2,7 @@ package app.fieldwatch.data
 
 import android.app.ActivityManager
 import android.content.Context
+import app.fieldwatch.domain.AddressChange
 import app.fieldwatch.domain.Automation
 import app.fieldwatch.domain.BatteryMark
 import app.fieldwatch.domain.DroneNearMark
@@ -46,6 +47,9 @@ import java.io.File
 class SitStore(
     context: Context,
     private val scope: CoroutineScope,
+    private val onSitStarted: (String, Long) -> Unit = { _, _ -> },
+    private val onSitEnded: (String) -> Unit = {},
+    private val onSitDeleted: (List<String>) -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val dir = File(context.filesDir, "sits").apply { mkdirs() }
@@ -90,14 +94,17 @@ class SitStore(
                 else closedAcc += parsed.summary
             }
             val keepOpen = opened.maxByOrNull { it.summary.startAt }
+            val extraIds = ArrayList<String>()
             for (extra in opened.filter { it.summary.id != keepOpen?.summary?.id }) {
                 runCatching { File(dir, "${extra.summary.id}.json").delete() }
+                extraIds += extra.summary.id
             }
+            if (extraIds.isNotEmpty()) onSitDeleted(extraIds)
             open = keepOpen?.let {
                 SitSession(
                     it.summary, it.radios, it.operatorPath, it.floods, it.gnss, it.cells,
                     it.pathCameras, it.cameraKept, it.swarms, it.battery, it.droneNear, it.quiet,
-                    it.collection,
+                    it.collection, it.addressChanges,
                     heard = it.heardCount,
                 )
             }
@@ -134,6 +141,14 @@ class SitStore(
         if (incoming.isEmpty()) return
         synchronized(lock) {
             open?.noteFloods(incoming)
+        }
+    }
+
+    /** Strong links that just settled. No open sit leaves the file alone. */
+    fun noteAddressChanges(incoming: List<AddressChange>) {
+        if (incoming.isEmpty()) return
+        synchronized(lock) {
+            open?.noteAddressChanges(incoming)
         }
     }
 
@@ -221,6 +236,7 @@ class SitStore(
                 publishLocked()
             }
             writeSession(session, fleets)
+            onSitStarted(session.summary.id, session.summary.startAt)
             return session.summary
         }
     }
@@ -241,6 +257,7 @@ class SitStore(
             }
             val notice = dropped?.let { "Dropped oldest sit “$it” (keep ${Sit.CLOSED_CAP})." }
             publishLocked(notice)
+            onSitEnded(file.summary.id)
             return file.summary
         }
     }
@@ -276,6 +293,7 @@ class SitStore(
             withContext(Dispatchers.IO) {
                 File(dir, "$id.json").delete()
             }
+            onSitDeleted(listOf(id))
             synchronized(lock) {
                 closed = closed.filterNot { it.id == id }
                 if (selectedId == id) selectedId = null
@@ -290,6 +308,7 @@ class SitStore(
             withContext(Dispatchers.IO) {
                 ids.forEach { File(dir, "$it.json").delete() }
             }
+            if (ids.isNotEmpty()) onSitDeleted(ids)
             synchronized(lock) {
                 closed = emptyList()
                 if (selectedId != null && open?.summary?.id != selectedId) selectedId = null
@@ -332,6 +351,9 @@ class SitStore(
     }
 
     fun openSitId(): String? = synchronized(lock) { open?.summary?.id }
+
+    /** Open sit, or the selected closed sit. Null when Reports has no sit to export. */
+    fun debriefSitId(): String? = synchronized(lock) { open?.summary?.id ?: selectedId }
 
     /** A radio still held by the open sit. Closed sits stay on disk. */
     fun sighting(deviceKey: String): Sighting? = synchronized(lock) {
@@ -389,6 +411,7 @@ class SitStore(
                     droneNear = snap.droneNear,
                     quiet = snap.quiet,
                     collection = snap.collection,
+                    addressChanges = snap.addressChanges,
                 )
             }
         }
@@ -410,6 +433,7 @@ class SitStore(
             droneNear = file.droneNear,
             quiet = file.quiet,
             collection = file.collection,
+            addressChanges = file.addressChanges,
         )
     }
 
@@ -503,10 +527,13 @@ class SitStore(
         if (closed.size <= Sit.CLOSED_CAP) return null
         val drop = closed.drop(Sit.CLOSED_CAP)
         closed = closed.take(Sit.CLOSED_CAP)
+        val ids = ArrayList<String>(drop.size)
         drop.forEach { row ->
             runCatching { File(dir, "${row.id}.json").delete() }
             if (selectedId == row.id) selectedId = null
+            ids += row.id
         }
+        if (ids.isNotEmpty()) onSitDeleted(ids)
         return drop.lastOrNull()?.name
     }
 

@@ -1,10 +1,14 @@
 package app.fieldwatch.data
 
 import app.fieldwatch.domain.DefaultCatalog
+import app.fieldwatch.domain.Fleet
+import app.fieldwatch.domain.MatchRule
+import app.fieldwatch.domain.MfgRecord
 import app.fieldwatch.domain.Observation
 import app.fieldwatch.domain.OperatorLoc
 import app.fieldwatch.domain.RadioFacts
 import app.fieldwatch.domain.RadioKind
+import app.fieldwatch.domain.RuleKind
 import app.fieldwatch.domain.ServiceDataRecord
 import app.fieldwatch.domain.VendorIeRecord
 import app.fieldwatch.domain.toHexUpper
@@ -700,6 +704,140 @@ class DeviceStoreTest {
         store.refresh(fleets, 15)
         assertTrue(store.takeQuietEdges().isEmpty())
     }
+
+    @Test
+    fun rotatingTailKeepsTheSignatureAndRefreshesTheOwnerChip() {
+        val id = "fleet-test-findmy"
+        val rows = listOf(mfgFleet(id, "12"))
+        val store = DeviceStore()
+        val mac = "AA:BB:CC:DD:EE:42"
+        store.ingest(ble(mac, "", facts = appleFacts(findMyPayload("00", "AB"))), rows, 30)
+        val away = store.find("BLE:$mac")!!
+        assertTrue(id in away.fleetIds)
+        assertTrue(away.liveDecode.any { it.text == "Owner not seen in the current key window" })
+
+        store.ingest(ble(mac, "", facts = appleFacts(findMyPayload("04", "AB"))), rows, 30)
+        val seen = store.find("BLE:$mac")!!
+        assertTrue(id in seen.fleetIds)
+        assertTrue(seen.liveDecode.any { it.text == "Owner seen recently" })
+        assertFalse(seen.liveDecode.any { it.text == "Owner not seen in the current key window" })
+
+        store.ingest(ble(mac, "", facts = appleFacts(findMyPayload("04", "CD"))), rows, 30)
+        val rotated = store.find("BLE:$mac")!!
+        assertTrue(id in rotated.fleetIds)
+        assertTrue(rotated.liveDecode.any { it.text == "Owner seen recently" })
+    }
+
+    @Test
+    fun changedPrefixDropsTheSignature() {
+        val id = "fleet-test-prefix"
+        val rows = listOf(mfgFleet(id, "99AB"))
+        val store = DeviceStore()
+        val mac = "AA:BB:CC:DD:EE:43"
+        val tail = "00".repeat(8)
+        store.ingest(ble(mac, "", facts = appleFacts("99AB$tail")), rows, 30)
+        assertTrue(id in store.find("BLE:$mac")!!.fleetIds)
+        // First two hex characters stay, so this replaces the stored record.
+        store.ingest(ble(mac, "", facts = appleFacts("99FF$tail")), rows, 30)
+        assertFalse(id in store.find("BLE:$mac")!!.fleetIds)
+    }
+
+    @Test
+    fun longerPayloadGainsASignatureItGrewInto() {
+        val id = "fleet-test-long"
+        val rows = listOf(mfgFleet(id, "1200AABB"))
+        val store = DeviceStore()
+        val mac = "AA:BB:CC:DD:EE:44"
+        store.ingest(ble(mac, "", facts = appleFacts("1200AA")), rows, 30)
+        assertFalse(id in store.find("BLE:$mac")!!.fleetIds)
+        store.ingest(ble(mac, "", facts = appleFacts("1200AABBCC")), rows, 30)
+        assertTrue(id in store.find("BLE:$mac")!!.fleetIds)
+    }
+
+    @Test
+    fun aNewManufacturerRecordRematches() {
+        val rows = listOf(mfgFleet("fleet-find", "12"), mfgFleet("fleet-cont", "10"))
+        val store = DeviceStore()
+        val mac = "AA:BB:CC:DD:EE:45"
+        val findMy = "121900" + "AA".repeat(8)
+        store.ingest(ble(mac, "", facts = appleFacts(findMy)), rows, 30)
+        val first = store.find("BLE:$mac")!!
+        assertTrue("fleet-find" in first.fleetIds)
+        assertFalse("fleet-cont" in first.fleetIds)
+        store.ingest(
+            ble(
+                mac,
+                "",
+                facts = RadioFacts(
+                    mfgRecords = listOf(
+                        MfgRecord(0x004C, findMy),
+                        MfgRecord(0x004C, "1005"),
+                    ),
+                ),
+            ),
+            rows,
+            30,
+        )
+        val next = store.find("BLE:$mac")!!
+        assertTrue("fleet-find" in next.fleetIds)
+        assertTrue("fleet-cont" in next.fleetIds)
+    }
+
+    @Test
+    fun serviceBytesPastThePrefixStillMatchAContainsRule() {
+        val id = "fleet-test-contains"
+        val rows = listOf(
+            Fleet(
+                id = id,
+                name = id,
+                rules = listOf(MatchRule(RuleKind.SERVICE_DATA, dataPrefixHex = "C0FFEE")),
+            ),
+        )
+        val store = DeviceStore()
+        val mac = "AA:BB:CC:DD:EE:46"
+        fun facts(hex: String) = RadioFacts(serviceData = listOf(ServiceDataRecord("FEF3", hex)))
+        store.ingest(ble(mac, "", facts = facts("00112233445566778899")), rows, 30)
+        assertFalse(id in store.find("BLE:$mac")!!.fleetIds)
+        store.ingest(ble(mac, "", facts = facts("001122C0FFEE66778899")), rows, 30)
+        assertTrue(id in store.find("BLE:$mac")!!.fleetIds)
+    }
+
+    @Test
+    fun closingASpanLeavesTheOpenSpanOpen() {
+        val clock = longArrayOf(1_700_000_000_000L)
+        val store = DeviceStore()
+        store.wallClock = { clock[0] }
+        val mac = "AA:BB:CC:DD:EE:90"
+        store.ingest(ble(mac, "bag", at = clock[0]), fleets, 15)
+        val held = store.find("BLE:$mac")!!
+        val open = held.presence.last()
+        assertNull(open.end)
+        clock[0] = clock[0] + 120_000L
+        store.refresh(fleets, 15)
+        assertNull(open.end)
+        assertFalse(held.gone)
+        val gone = store.find("BLE:$mac")!!
+        assertTrue(gone.gone)
+        assertEquals(held.lastSeen, gone.presence.last().end)
+    }
+
+    private fun mfgFleet(id: String, prefix: String) = Fleet(
+        id = id,
+        name = id,
+        rules = listOf(
+            MatchRule(
+                kind = RuleKind.MANUFACTURER_DATA,
+                companyId = 0x004C,
+                dataPrefixHex = prefix,
+            ),
+        ),
+    )
+
+    private fun appleFacts(hex: String) = RadioFacts(mfgRecords = listOf(MfgRecord(0x004C, hex)))
+
+    /** Find My type 0x12, 25 data bytes. [statusHex] sits past a 2-character type prefix. */
+    private fun findMyPayload(statusHex: String, tailByte: String): String =
+        "1219$statusHex" + tailByte.repeat(24)
 
     private fun armedQuietStore(): Pair<DeviceStore, LongArray> {
         val clock = longArrayOf(1_700_000_000_000L)

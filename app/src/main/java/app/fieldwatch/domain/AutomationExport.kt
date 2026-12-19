@@ -23,6 +23,7 @@ object AutomationExport {
         endAt: Long = now,
         omitKeys: Set<String> = emptySet(),
     ): ByteArray {
+        if (kind == LogExportKind.BLE_PCAP) error(Automation.SIT_FORMAT)
         if (kind == LogExportKind.COLLECTION) {
             return CollectionHealth.jsonl(collection, startAt, endAt).toByteArray(Charsets.UTF_8)
         }

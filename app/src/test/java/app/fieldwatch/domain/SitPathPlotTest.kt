@@ -1,5 +1,6 @@
 package app.fieldwatch.domain
 
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1398,7 +1399,7 @@ class SitPathPlotTest {
     }
 
     @Test
-    fun closeZoomMatchesASitThatHasNotMoved() {
+    fun closeZoomSitsAQuarterPastASitThatHasNotMoved() {
         val here = GpsSample(1L, 36.0, -115.0)
         val still = SitPathPlot.Model(listOf(here), emptyList(), 0.0, 0.0, "still")
         val fitted = SitPathPlot.layout(still, 400f, 220f)!!
@@ -1408,12 +1409,64 @@ class SitPathPlotTest {
             220f,
             followHalfM = MapFrame.CLOSE_HALF_M,
         )!!
-        assertEquals(fitted.metersPerPx, close.metersPerPx, 0.01f)
+        assertEquals(fitted.metersPerPx * MapFrame.CLOSE_OUT, close.metersPerPx, 0.01f)
+    }
+
+    @Test
+    fun aShortWholePathMatchesTheCloseView() {
+        val here = GpsSample(1L, 36.0, -115.0)
+        val live = SitPathPlot.Model(
+            samples = listOf(here),
+            dots = emptyList(),
+            lengthM = 0.0,
+            spanM = 0.0,
+            title = "live",
+            live = true,
+            minHalfSpanM = MapFrame.WHOLE_FLOOR_M,
+        )
+        val whole = SitPathPlot.layout(live, 400f, 800f)!!
+        val close = SitPathPlot.layout(
+            live,
+            400f,
+            800f,
+            followHalfM = MapFrame.CLOSE_HALF_M,
+        )!!
+        assertEquals(close.metersPerPx, whole.metersPerPx, 0.01f)
+        val nearer = SitPathPlot.layout(
+            live,
+            400f,
+            800f,
+            followHalfM = MapFrame.NEAR_HALF_M,
+        )!!
+        assertEquals(close.metersPerPx / 2f, nearer.metersPerPx, 0.01f)
+        assertEquals(
+            SitPathPlot.MIN_HALF_SPAN_M * MapFrame.CLOSE_OUT,
+            MapFrame.WHOLE_FLOOR_M,
+            0.01f,
+        )
+        assertEquals(
+            MapFrame.WHOLE_FLOOR_M * SitPathPlot.FIT_PAD,
+            MapFrame.CLOSE_HALF_M,
+            0.01f,
+        )
+        val report = SitPathPlot.layout(
+            SitPathPlot.Model(listOf(here), emptyList(), 0.0, 0.0, "report"),
+            400f,
+            800f,
+        )!!
+        assertTrue(report.metersPerPx < whole.metersPerPx)
+        val far = GpsSample(2L, 36.02, -115.0)
+        val wide = SitPathPlot.layout(live.copy(samples = listOf(here, far)), 400f, 800f)!!
+        assertTrue(wide.metersPerPx > whole.metersPerPx)
     }
 
     @Test
     fun closeFollowSitsOnYouABitPastANearbyRadio() {
-        assertEquals(SitPathPlot.MIN_HALF_SPAN_M * SitPathPlot.FIT_PAD, MapFrame.CLOSE_HALF_M, 0.01f)
+        assertEquals(
+            SitPathPlot.MIN_HALF_SPAN_M * SitPathPlot.FIT_PAD * MapFrame.CLOSE_OUT,
+            MapFrame.CLOSE_HALF_M,
+            0.01f,
+        )
         assertTrue(MapFrame.CLOSE_HALF_M > CoTravel.NEAR_M.toFloat())
         val start = GpsSample(1L, 36.0, -115.0)
         val here = GpsSample(2L, 36.01, -115.0)
@@ -1550,15 +1603,38 @@ class SitPathPlotTest {
         assertEquals(MapFrame.NORTH, MapFrame.bearingToggled(MapFrame.TRAVEL))
         assertEquals(MapFrame.CLOSE_NORTH, MapFrame.bearingToggled(MapFrame.CLOSE))
         assertEquals(MapFrame.CLOSE, MapFrame.bearingToggled(MapFrame.CLOSE_NORTH))
-        assertEquals(MapFrame.CLOSE_NORTH, MapFrame.zoomToggled(MapFrame.NORTH))
-        assertEquals(MapFrame.NORTH, MapFrame.zoomToggled(MapFrame.CLOSE_NORTH))
-        assertEquals(MapFrame.CLOSE, MapFrame.zoomToggled(MapFrame.TRAVEL))
-        assertEquals(MapFrame.TRAVEL, MapFrame.zoomToggled(MapFrame.CLOSE))
+        assertEquals(MapFrame.NEAR_NORTH, MapFrame.bearingToggled(MapFrame.NEAR))
+        assertEquals(MapFrame.NEAR, MapFrame.bearingToggled(MapFrame.NEAR_NORTH))
+        assertEquals(MapFrame.CLOSE_NORTH, MapFrame.zoomToggled(MapFrame.NORTH, null))
+        assertEquals(MapFrame.CLOSE, MapFrame.zoomToggled(MapFrame.TRAVEL, null))
+        assertEquals(MapFrame.CLOSE_NORTH, MapFrame.zoomToggled(MapFrame.NORTH, MapFrame.ZOOM_PATH))
+        assertEquals(MapFrame.NORTH, MapFrame.zoomToggled(MapFrame.CLOSE_NORTH, MapFrame.ZOOM_NEAR))
+        assertEquals(MapFrame.TRAVEL, MapFrame.zoomToggled(MapFrame.CLOSE, null))
+        assertEquals(MapFrame.TRAVEL, MapFrame.zoomToggled(MapFrame.NEAR, null))
+        assertEquals(MapFrame.NORTH, MapFrame.zoomToggled(MapFrame.NEAR_NORTH, null))
+        assertEquals(MapFrame.NEAR_NORTH, MapFrame.zoomToggled(MapFrame.NORTH, MapFrame.ZOOM_NEAR))
+        assertEquals(MapFrame.NEAR, MapFrame.zoomToggled(MapFrame.TRAVEL, MapFrame.ZOOM_NEAR))
+        assertEquals(MapFrame.CLOSE, MapFrame.zoomToggled(MapFrame.TRAVEL, MapFrame.ZOOM_CLOSE))
+        assertEquals(MapFrame.NEAR, MapFrame.withZoom(MapFrame.TRAVEL, MapFrame.ZOOM_NEAR))
+        assertEquals(MapFrame.NEAR_NORTH, MapFrame.withZoom(MapFrame.NORTH, MapFrame.ZOOM_NEAR))
+        assertEquals(MapFrame.CLOSE, MapFrame.withZoom(MapFrame.NEAR, MapFrame.ZOOM_CLOSE))
+        assertEquals(MapFrame.TRAVEL, MapFrame.withZoom(MapFrame.NEAR, MapFrame.ZOOM_PATH))
+        assertEquals(MapFrame.NEAR, MapFrame.resolved(MapFrame.NEAR, false))
+        assertEquals(MapFrame.ZOOM_NEAR, MapFrame.zoomLevel(MapFrame.NEAR_NORTH))
+        assertEquals(MapFrame.ZOOM_PATH, MapFrame.zoomLevel(MapFrame.TRAVEL))
+        assertEquals(MapFrame.CLOSE_HALF_M / 2f, MapFrame.NEAR_HALF_M, 0.01f)
+        assertEquals(MapFrame.NEAR_HALF_M, MapFrame.followMeters(MapFrame.NEAR), 0.01f)
+        assertEquals(MapFrame.CLOSE_HALF_M, MapFrame.followMeters(MapFrame.CLOSE_NORTH), 0.01f)
+        assertEquals(0f, MapFrame.followMeters(MapFrame.NORTH), 0.01f)
         assertTrue(MapFrame.zoomed(MapFrame.CLOSE))
         assertTrue(MapFrame.zoomed(MapFrame.CLOSE_NORTH))
+        assertTrue(MapFrame.zoomed(MapFrame.NEAR))
+        assertTrue(MapFrame.zoomed(MapFrame.NEAR_NORTH))
         assertFalse(MapFrame.zoomed(MapFrame.NORTH))
         assertTrue(MapFrame.turns(MapFrame.CLOSE))
+        assertTrue(MapFrame.turns(MapFrame.NEAR))
         assertFalse(MapFrame.turns(MapFrame.CLOSE_NORTH))
+        assertFalse(MapFrame.turns(MapFrame.NEAR_NORTH))
     }
 
     @Test
@@ -2006,6 +2082,33 @@ class SitPathPlotTest {
         )
         assertEquals(other.x, turnedBack.x, 0.05f)
         assertEquals(other.y, turnedBack.y, 0.05f)
+    }
+
+    @Test
+    fun nearestSampleMatchesTheFullScan() {
+        val times = longArrayOf(0, 10, 10, 30, 40, 40, 80)
+        val samples = times.map { GpsSample(it, 0.0, 0.0) }
+        for (want in -5L..90L) {
+            val scan = samples.indices.minByOrNull { abs(samples[it].at - want) }!!
+            assertEquals(scan, SitPathPlot.nearestSample(samples, want))
+        }
+        val drive = longDrive().first
+        val dur = (drive.last().at - drive.first().at).coerceAtLeast(1L)
+        for (frac in doubleArrayOf(0.25, 0.5, 0.75)) {
+            val want = drive.first().at + (dur * frac).toLong()
+            val scan = drive.indices.minByOrNull { abs(drive[it].at - want) }!!
+            assertEquals(scan, SitPathPlot.nearestSample(drive, want))
+        }
+        val marks = SitPathPlot.quarterSamples(drive)
+        assertEquals(3, marks.size)
+        var prev = 0
+        for (idx in marks) {
+            assertTrue(idx > prev)
+            assertTrue(idx < drive.lastIndex)
+            prev = idx
+        }
+        val tied = listOf(GpsSample(0L, 0.0, 0.0), GpsSample(0L, 0.0, 0.0))
+        assertEquals(0, SitPathPlot.quarterSamples(tied).size)
     }
 
     @Test

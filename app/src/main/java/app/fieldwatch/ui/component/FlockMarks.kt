@@ -33,6 +33,8 @@ fun DrawScope.drawFlockMarks(
     bold: Boolean = false,
     /** Marks already chosen for this picture. Null asks the index for the same set. */
     prepared: List<FlockMark>? = null,
+    /** Night mode 2 turns the white count numbers red. Night mode 1 leaves them white. */
+    redWords: Boolean = false,
 ) {
     val marks = prepared ?: flockMarksOn(lay, index)
     val metersPerPx = lay.metersPerPx.coerceAtLeast(0.05f)
@@ -45,7 +47,7 @@ fun DrawScope.drawFlockMarks(
             continue
         }
         if (mark.count > 1) {
-            drawFlockCount(at, mark, night, measurer, countStyle, bold)
+            drawFlockCount(at, mark, night, redWords, measurer, countStyle, bold)
         } else {
             drawFlockSight(at, mark, lay, metersPerPx, bold)
         }
@@ -143,12 +145,12 @@ private data class SightPaint(
     val dotM: Double,
 )
 
-private fun countPaint(kind: SensorKind, night: Boolean): Pair<Color, Color> = when (kind) {
+private fun countPaint(kind: SensorKind, night: Boolean, redWords: Boolean): Pair<Color, Color> = when (kind) {
     SensorKind.PLATE -> Color.White.nightIf(night) to Color.Black.nightIf(night)
-    SensorKind.SPEED -> Color(0xFF14B8A6) to Color.White
-    SensorKind.RED -> Color(0xFFEF4444) to Color.White
-    SensorKind.GUNSHOT -> Color(0xFF7C3AED) to Color.White
-    SensorKind.CAMERA -> Color(0xFF475569) to Color.White
+    SensorKind.SPEED -> Color(0xFF14B8A6) to Color.White.nightIf(redWords)
+    SensorKind.RED -> Color(0xFFEF4444) to Color.White.nightIf(redWords)
+    SensorKind.GUNSHOT -> Color(0xFF7C3AED) to Color.White.nightIf(redWords)
+    SensorKind.CAMERA -> Color(0xFF475569) to Color.White.nightIf(redWords)
 }
 
 private fun sightPaint(mark: FlockMark): SightPaint = when (mark.kind) {
@@ -185,11 +187,12 @@ private fun DrawScope.drawFlockCount(
     at: Offset,
     mark: FlockMark,
     night: Boolean,
+    redWords: Boolean,
     measurer: TextMeasurer,
     countStyle: TextStyle,
     bold: Boolean,
 ) {
-    val (fill, ink) = countPaint(mark.kind, night)
+    val (fill, ink) = countPaint(mark.kind, night, redWords)
     val measured = measurer.measure(mark.count.toString(), countStyle)
     val radius = max(if (bold) 14f else 8f, measured.size.width / 2f + if (bold) 5f else 3f)
     if (bold) {
@@ -267,8 +270,9 @@ internal fun recordFlockMarks(
     countStyle: TextStyle,
     bold: Boolean,
     measurer: TextMeasurer,
+    redWords: Boolean = false,
 ): CameraStamp {
-    val plan = planFlockMarks(lay, marks, night, bold) { text ->
+    val plan = planFlockMarks(lay, marks, night, bold, redWords) { text ->
         measurer.measure(text, countStyle)
     }
     val shapes = ArrayList<StampShape>(plan.shapes.size)
@@ -296,6 +300,7 @@ internal fun planFlockMarks(
     marks: List<FlockMark>,
     night: Boolean,
     bold: Boolean,
+    redWords: Boolean = false,
     measure: (String) -> TextLayoutResult = { error("count") },
 ): StampPlan {
     val metersPerPx = lay.metersPerPx.coerceAtLeast(0.05f)
@@ -316,7 +321,7 @@ internal fun planFlockMarks(
             continue
         }
         if (mark.count > 1) {
-            val (fill, ink) = countPaint(mark.kind, night)
+            val (fill, ink) = countPaint(mark.kind, night, redWords)
             val measured = measure(mark.count.toString())
             val radius = max(if (bold) 14f else 8f, measured.size.width / 2f + if (bold) 5f else 3f)
             if (bold) {

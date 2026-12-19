@@ -260,11 +260,12 @@ object DebriefReport {
         quiet: List<QuietMark> = emptyList(),
         collection: List<CollectionSpan> = emptyList(),
         collectionFull: Boolean = false,
+        addressChanges: List<AddressChange> = emptyList(),
     ): String = document(
         devices, fleets, settings, operatorPath, now, places, window,
         customNames, observerNotes, bookmarkedKeys, watchedFleetIds, mineKeys,
         floods, gnss, placeRecords, cameras, trusted, cells, savedCameras, swarms, battery,
-        droneNear, quiet, collection, collectionFull,
+        droneNear, quiet, collection, collectionFull, addressChanges,
     ).toPlainText()
 
     fun document(
@@ -293,6 +294,7 @@ object DebriefReport {
         quiet: List<QuietMark> = emptyList(),
         collection: List<CollectionSpan> = emptyList(),
         collectionFull: Boolean = false,
+        addressChanges: List<AddressChange> = emptyList(),
     ): DebriefDoc {
         val names = fleets.associate { it.id to it.name }
         val win = window ?: DebriefWindow(now - WINDOW_MS, now)
@@ -675,6 +677,9 @@ object DebriefReport {
             ))
             add(DebriefSection(next(), LanguageText.text("ui.bluetooth.le"), bleBody.trimEnd(), after = bleAfter.trimEnd()))
             add(DebriefSection(next(), LanguageText.text("ui.signature.hits"), sigBody.trimEnd(), chart = sigChart, after = sigAfter.trimEnd()))
+            unlabeledBody(inWin)?.let { body ->
+                add(DebriefSection(next(), LanguageText.text("report.unlabeled.names"), body))
+            }
             add(DebriefSection(next(), LanguageText.text("ui.persistence.label"), persistBody.trimEnd(), after = persistAfter.trimEnd()))
             if (attentionHits.isNotEmpty()) {
                 add(
@@ -706,6 +711,9 @@ object DebriefReport {
             }
             quietBody(quiet, windowStart, windowEnd)?.let { body ->
                 add(DebriefSection(next(), LanguageText.text("report.quiet.section"), body))
+            }
+            addressBody(addressChanges, windowStart, windowEnd)?.let { body ->
+                add(DebriefSection(next(), LanguageText.text("report.address.changes"), body))
             }
             batteryBody(battery, windowStart, windowEnd)?.let { body ->
                 add(DebriefSection(next(), LanguageText.text("ui.battery.label"), body))
@@ -1630,6 +1638,42 @@ object DebriefReport {
         val rows = marks.filter { it.at in start..end }.sortedBy { it.at }
         if (rows.isEmpty()) return null
         return rows.joinToString("\n") { BatteryFloor.debriefLine(it) }
+    }
+
+    private fun unlabeledBody(devices: List<Sighting>): String? {
+        val list = UnlabeledNames.of(devices)
+        if (list.rows.isEmpty()) return null
+        return buildString {
+            appendLine(LanguageText.text("report.unlabeled.names.note"))
+            list.rows.forEach { row ->
+                val kind = LanguageText.text(if (row.kind == RadioKind.WIFI) "radio.wifi" else "radio.ble")
+                appendLine("  · ${row.name}  ·  $kind  ·  ${row.hits}")
+            }
+            if (list.more > 0) {
+                appendLine(LanguageText.text("report.unlabeled.more", mapOf("n" to list.more.toString())))
+            }
+        }.trimEnd()
+    }
+
+    private fun addressBody(changes: List<AddressChange>, start: Long, end: Long): String? {
+        val rows = changes.filter { it.at in start..end }.sortedBy { it.at }
+        if (rows.isEmpty()) return null
+        val lines = ArrayList<String>()
+        for (row in rows) {
+            val key = when (row.reason) {
+                "earlier" -> "related.earlier"
+                "handoff" -> "related.handoff"
+                "same-handoff" -> "related.same.handoff"
+                "rotated" -> "related.rotated"
+                else -> continue
+            }
+            lines += clock(row.at) + " UTC  " + LanguageText.text(key, mapOf("mac" to row.otherMac))
+        }
+        if (lines.isEmpty()) return null
+        return buildString {
+            appendLine(LanguageText.text("report.address.changes.note"))
+            lines.forEach { appendLine(it) }
+        }.trimEnd()
     }
 
     private fun quietBody(marks: List<QuietMark>, start: Long, end: Long): String? {

@@ -2,6 +2,7 @@ package app.fieldwatch.ui.component
 
 import app.fieldwatch.domain.LanguageText
 import app.fieldwatch.domain.MapCameraMarks
+import app.fieldwatch.domain.mapPictureAlpha
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -70,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -105,9 +107,13 @@ import app.fieldwatch.domain.cardAnchor
 import app.fieldwatch.ui.ClassGlyphs
 import app.fieldwatch.ui.RadioClassBadge
 import app.fieldwatch.ui.theme.Cyan
+import app.fieldwatch.ui.theme.LocalNightLook
 import app.fieldwatch.ui.theme.LocalNightMode
 import app.fieldwatch.ui.theme.PhosphorActive
 import app.fieldwatch.ui.theme.nightIf
+import app.fieldwatch.ui.theme.nightRouteInk
+import app.fieldwatch.ui.theme.nightStartRing
+import app.fieldwatch.ui.theme.nightYouRing
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -195,6 +201,11 @@ fun SitPathCanvas(
     onToggleAlertSound: (() -> Unit)? = null,
     /** Bright speaker when watched-radio sound plays. Dim, with no sound arcs, when it is covered. */
     alertSoundOn: Boolean = true,
+    /**
+     * Show live path. The second slide-out row. Null on Reports → Path.
+     * [MapFrame.ZOOM_NEAR], [MapFrame.ZOOM_CLOSE], or [MapFrame.ZOOM_PATH].
+     */
+    onChooseZoom: ((Int) -> Unit)? = null,
     /** Under the compass. True only when a camera list is on and loaded. */
     camerasReady: Boolean = false,
     /** South, north, west, east of this picture, including a finger-held view. */
@@ -219,9 +230,16 @@ fun SitPathCanvas(
      * slides those paths. The live map leaves this off.
      */
     recordCameras: Boolean = false,
+    /**
+     * How solid the map pictures are. 1 draws them solid.
+     * The drive line, stops, and marks stay solid.
+     */
+    mapAlpha: Float = 1f,
 ) {
     val track = MaterialTheme.colorScheme.onSurface
     val night = LocalNightMode.current
+    val nightLook = LocalNightLook.current
+    val redNight = night && nightLook != 1
     val you = Cyan.nightIf(night)
     val glyphs = classGlyphPainters()
     val pilotPainter = rememberVectorPainter(Icons.Outlined.Person)
@@ -259,15 +277,25 @@ fun SitPathCanvas(
             courseDeg,
         )
     }
-    val followHalfM = if (
-        onRotate != null && MapFrame.zoomed(mapFrame) && viewport == null
-    ) {
-        MapFrame.CLOSE_HALF_M
+    val followHalfM = if (onRotate != null && viewport == null) {
+        MapFrame.followMeters(mapFrame)
     } else {
         0f
     }
+    // A long sit keeps the picture already drawn until the next one is ready.
+    // The turn stays on that picture's heading, so an old line is not spun twice.
+    val liveHeld = remember { mutableStateOf<LiveStroke?>(null) }
+    val longSit = !recordCameras && SitPathPlot.indexesSegments(model.samples.size)
+    val syncCourse = remember { doubleArrayOf(Double.NaN) }
+    val motionCourse = when {
+        !longSit -> appliedCourse
+        liveHeld.value != null -> liveHeld.value!!.course
+        syncCourse[0].isFinite() -> syncCourse[0]
+        else -> appliedCourse
+    }
+    if (!longSit) syncCourse[0] = appliedCourse
     // Laid out at the settled heading. A turn rotates that picture instead of rebuilding it.
-    val motion = rememberCourseMotion(appliedCourse, boxSize.width.toFloat(), boxSize.height.toFloat())
+    val motion = rememberCourseMotion(motionCourse, boxSize.width.toFloat(), boxSize.height.toFloat())
     val gesture = remember { LiveGesture() }
     val camerasShown = onCycleCameras != null && camerasReady
     val mapControl = liveMapControl(
@@ -278,20 +306,30 @@ fun SitPathCanvas(
     )
     // Reports keeps that layout and slides it. A long sit draws the section on
     // screen while the finger is down. The live map lays the line out again as
-    // the view moves, which is how that map worked before.
+    // the view moves, including while a finger is down. A long live line is
+    // built off the main thread, and the picture already drawn stays up until
+    // that line is ready.
     val pathFrame = if (recordCameras) {
         reportsPathFrame(model, boxSize, viewport, appliedCourse, followHalfM, gesture, motion.padPx.floatValue)
     } else {
-        livePathFrame(model, boxSize, viewport, appliedCourse, followHalfM, gesture, motion.padPx.floatValue)
+        livePathFrame(
+            model, boxSize, viewport, appliedCourse, followHalfM, gesture, motion.padPx.floatValue,
+            longSit, liveHeld,
+        )
     }
     val drawn = pathFrame.prepared
     val layout = drawn?.layout
     val tileLayout = layout
     val pendingView = gesture.pending
-    // Reports lays the new picture out after the finger lifts. The viewport
-    // changes first. Leave the slid picture alone until that new picture is
-    // the one on screen, or the map snaps back and then jumps.
-    val pictureReady = !recordCameras || sameView(pathFrame.laidFor, pendingView)
+    // Reports lays the new picture out after the finger lifts. A long live sit
+    // does the same wait while its line is built. The viewport changes first.
+    // Leave the slid picture alone until that new picture is the one on screen,
+    // or the map snaps back and then jumps.
+    val pictureReady = if (pathFrame.waitsForLayout || recordCameras) {
+        sameView(pathFrame.laidFor, pendingView)
+    } else {
+        true
+    }
     if (pendingView != null && layout != null && pictureReady && sameView(viewport, pendingView)) {
         gesture.pending = null
         val working = gesture.working
@@ -338,12 +376,12 @@ fun SitPathCanvas(
         }
     }
     val cameraBold = onCycleCameras != null || expand
-    val cameraStamp = remember(recordCameras, cameraMarks, layout, night, cameraBold, measurer) {
+    val cameraStamp = remember(recordCameras, cameraMarks, layout, night, redNight, cameraBold, measurer) {
         val lay = layout
         if (!recordCameras || lay == null || cameraMarks.isEmpty()) {
             null
         } else {
-            recordFlockMarks(lay, cameraMarks, night, flockCountStyle, cameraBold, measurer)
+            recordFlockMarks(lay, cameraMarks, night, flockCountStyle, cameraBold, measurer, redNight)
         }
     }
     val clusters = remember(layout, model) {
@@ -362,6 +400,23 @@ fun SitPathCanvas(
     val markers = remember(layout, model.live, boxSize.width) {
         pathMarkers(layout, model.live, boxSize.width.toFloat(), measurer, labelStyle)
     }
+    val startWord = LanguageText.text("ui.start.label")
+    val endWord = if (model.live) LanguageText.text("ui.now.label") else LanguageText.text("ui.end.label")
+    val traceSamples = layout?.samples
+    val pathWords = remember(traceSamples, startWord, endWord, labelStyle) {
+        val trace = traceSamples
+        if (trace == null || trace.size < 2) {
+            null
+        } else {
+            PathWords(
+                marks = SitPathPlot.quarterSamples(trace).map { idx ->
+                    TimedMark(idx, measurer.measure(TIME_FMT.format(Date(trace[idx].at)), labelStyle))
+                },
+                start = measurer.measure(startWord, labelStyle),
+                end = measurer.measure(endWord, labelStyle),
+            )
+        }
+    }
     val layoutRef = remember { mutableStateOf(layout) }
     val viewportRef = remember { mutableStateOf(viewport) }
     val onViewportRef = remember { mutableStateOf(onViewport) }
@@ -371,6 +426,10 @@ fun SitPathCanvas(
     val onToggleRef = remember { mutableStateOf(onToggleClose) }
     val tapRef = remember { mutableStateOf<(Offset) -> Unit>({ }) }
     val lastTapMs = remember { mutableLongStateOf(0L) }
+    val choicesOpen = remember { mutableStateOf(false) }
+    LaunchedEffect(mapControl) {
+        if (mapControl != LiveMapControl.CHOICES) choicesOpen.value = false
+    }
     layoutRef.value = layout
     viewportRef.value = viewport
     onViewportRef.value = onViewport
@@ -391,8 +450,13 @@ fun SitPathCanvas(
         } else {
             8.dp
         }
+        val menuDrop = if (choicesOpen.value && mapControl == LiveMapControl.CHOICES) {
+            (CAMERA_BUTTON_DP + CAMERA_CHOICE_GAP_DP).dp
+        } else {
+            0.dp
+        }
         return if (onRight && mapControl != LiveMapControl.NONE) {
-            maxOf(chrome, cameraCardClearDp(compass).dp)
+            maxOf(chrome, cameraCardClearDp(compass).dp + menuDrop)
         } else {
             chrome
         }
@@ -483,7 +547,11 @@ fun SitPathCanvas(
             }
         }
     }
-    tapRef.value = { handleTap(it) }
+    tapRef.value = { pos ->
+        // The choice plates and the compass sit above the map, so their taps do not arrive here.
+        if (choicesOpen.value) choicesOpen.value = false
+        handleTap(pos)
+    }
     val frame = if (expand) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(pictureHeight)
     val gestures = if (onViewport == null) {
         Modifier.pointerInput(Unit) {
@@ -651,9 +719,9 @@ fun SitPathCanvas(
                 if (screenProject != null) {
                     // On the screen, not in the slid picture, so a new section is visible
                     // before the drive line is laid out again.
-                    drawMapTiles(tiles, screenProject, alpha = 0.55f)
+                    drawMapTiles(tiles, screenProject, alpha = mapPictureAlpha(mapAlpha), night = night, nightLook = nightLook)
                 } else {
-                    drawMoved { drawMapTiles(tiles, lay.project, alpha = 0.55f) }
+                    drawMoved { drawMapTiles(tiles, lay.project, alpha = mapPictureAlpha(mapAlpha), night = night, nightLook = nightLook) }
                 }
             }
             clipRect(lay.pictureLeft, lay.pictureTop, lay.pictureRight, lay.pictureBottom) {
@@ -664,12 +732,13 @@ fun SitPathCanvas(
                         join = StrokeJoin.Round,
                     )
                     val trace = lay.samples
+                    val words = pathWords
                     drawMoved {
                         val blue = routeBlue
                         val green = routeGreen
                         if (blue != null && green != null) {
-                            drawPath(blue, RouteBlue, style = route)
-                            drawPath(green, PhosphorActive.copy(alpha = 0.9f), style = route)
+                            drawPath(blue, nightRouteInk(redNight, RouteBlue), style = route)
+                            drawPath(green, nightRouteInk(redNight, PhosphorActive.copy(alpha = 0.9f)), style = route)
                         }
                         drawn?.stopCenters?.forEach { pt ->
                             if (!seen(pt.x, pt.y)) return@forEach
@@ -679,92 +748,76 @@ fun SitPathCanvas(
                                 center = Offset(pt.x, pt.y),
                             )
                         }
-                        val dur = (trace.last().at - trace.first().at).coerceAtLeast(1L)
-                        listOf(0.25, 0.5, 0.75).forEach { frac ->
-                            val want = trace.first().at + (dur * frac).toLong()
-                            val idx = trace.indices.minByOrNull { abs(trace[it].at - want) } ?: return@forEach
-                            if (idx == 0 || idx == trace.lastIndex) return@forEach
-                            val pt = lay.project(trace[idx].lat, trace[idx].lon)
-                            if (!onScreen(pt.x, pt.y)) return@forEach
-                            drawCircle(muted, radius = 3f, center = Offset(pt.x, pt.y))
-                            if (!moving) {
-                                val label = TIME_FMT.format(Date(trace[idx].at))
-                                val measured = measurer.measure(label, labelStyle)
+                        if (words != null) {
+                            for (mark in words.marks) {
+                                val sample = trace[mark.index]
+                                val pt = lay.project(sample.lat, sample.lon)
+                                if (!onScreen(pt.x, pt.y)) continue
+                                drawCircle(muted, radius = 3f, center = Offset(pt.x, pt.y))
+                                if (!moving) {
+                                    drawText(
+                                        mark.text,
+                                        topLeft = labelAt(
+                                            pt.x, pt.y, mark.text.size.width, mark.text.size.height,
+                                            6f, -mark.text.size.height - 2f,
+                                        ),
+                                    )
+                                }
+                            }
+                            val start = lay.project(trace.first().lat, trace.first().lon)
+                            if (onScreen(start.x, start.y)) {
+                                drawStartDot(start.x, start.y, nightStartRing(redNight))
+                                if (!moving) {
+                                    drawText(
+                                        words.start,
+                                        topLeft = labelAt(
+                                            start.x, start.y, words.start.size.width, words.start.size.height, 8f, -6f,
+                                        ),
+                                    )
+                                }
+                            }
+                            val end = lay.project(trace.last().lat, trace.last().lon)
+                            if (onScreen(end.x, end.y) && !moving) {
                                 drawText(
-                                    measured,
+                                    words.end,
                                     topLeft = labelAt(
-                                        pt.x, pt.y, measured.size.width, measured.size.height, 6f, -measured.size.height - 2f,
+                                        end.x, end.y, words.end.size.width, words.end.size.height,
+                                        10f, -words.end.size.height - 4f,
                                     ),
                                 )
                             }
                         }
-                        val start = lay.project(trace.first().lat, trace.first().lon)
-                        if (onScreen(start.x, start.y)) {
-                            drawStartDot(start.x, start.y)
-                            if (!moving) {
-                                val startT = measurer.measure(LanguageText.text("ui.start.label"), labelStyle)
-                                drawText(
-                                    startT,
-                                    topLeft = labelAt(start.x, start.y, startT.size.width, startT.size.height, 8f, -6f),
-                                )
-                            }
-                        }
-                        val end = lay.project(trace.last().lat, trace.last().lon)
-                        if (onScreen(end.x, end.y) && !moving) {
-                            val endLabel = if (model.live) {
-                                LanguageText.text("ui.now.label")
-                            } else {
-                                LanguageText.text("ui.end.label")
-                            }
-                            val endT = measurer.measure(endLabel, labelStyle)
-                            drawText(
-                                endT,
-                                topLeft = labelAt(
-                                    end.x, end.y, endT.size.width, endT.size.height, 10f, -endT.size.height - 4f,
-                                ),
-                            )
-                        }
                     }
-                    if (moving) {
-                        val dur = (trace.last().at - trace.first().at).coerceAtLeast(1L)
-                        listOf(0.25, 0.5, 0.75).forEach { frac ->
-                            val want = trace.first().at + (dur * frac).toLong()
-                            val idx = trace.indices.minByOrNull { abs(trace[it].at - want) } ?: return@forEach
-                            if (idx == 0 || idx == trace.lastIndex) return@forEach
-                            val pt = lay.project(trace[idx].lat, trace[idx].lon)
-                            if (!onScreen(pt.x, pt.y)) return@forEach
+                    if (moving && words != null) {
+                        for (mark in words.marks) {
+                            val sample = trace[mark.index]
+                            val pt = lay.project(sample.lat, sample.lon)
+                            if (!onScreen(pt.x, pt.y)) continue
                             val at = placed(pt.x, pt.y)
-                            val label = TIME_FMT.format(Date(trace[idx].at))
-                            val measured = measurer.measure(label, labelStyle)
                             drawText(
-                                measured,
+                                mark.text,
                                 topLeft = labelAt(
-                                    at.x, at.y, measured.size.width, measured.size.height, 6f, -measured.size.height - 2f,
+                                    at.x, at.y, mark.text.size.width, mark.text.size.height,
+                                    6f, -mark.text.size.height - 2f,
                                 ),
                             )
                         }
                         val start = lay.project(trace.first().lat, trace.first().lon)
                         if (onScreen(start.x, start.y)) {
                             val at = placed(start.x, start.y)
-                            val startT = measurer.measure(LanguageText.text("ui.start.label"), labelStyle)
                             drawText(
-                                startT,
-                                topLeft = labelAt(at.x, at.y, startT.size.width, startT.size.height, 8f, -6f),
+                                words.start,
+                                topLeft = labelAt(at.x, at.y, words.start.size.width, words.start.size.height, 8f, -6f),
                             )
                         }
                         val end = lay.project(trace.last().lat, trace.last().lon)
                         if (onScreen(end.x, end.y)) {
                             val at = placed(end.x, end.y)
-                            val endLabel = if (model.live) {
-                                LanguageText.text("ui.now.label")
-                            } else {
-                                LanguageText.text("ui.end.label")
-                            }
-                            val endT = measurer.measure(endLabel, labelStyle)
                             drawText(
-                                endT,
+                                words.end,
                                 topLeft = labelAt(
-                                    at.x, at.y, endT.size.width, endT.size.height, 10f, -endT.size.height - 4f,
+                                    at.x, at.y, words.end.size.width, words.end.size.height,
+                                    10f, -words.end.size.height - 4f,
                                 ),
                             )
                         }
@@ -787,6 +840,7 @@ fun SitPathCanvas(
                                 flockCountStyle,
                                 bold = cameraBold,
                                 prepared = cameraMarks,
+                                redWords = redNight,
                             )
                         }
                     }
@@ -804,7 +858,7 @@ fun SitPathCanvas(
                         if (cluster.stacked) {
                             val hot = selected?.id == cluster.id
                             val radius = if (hot) 18f else 15f
-                            if (moving) drawCountPlate(pt, radius) else drawCountBadge(pt, cluster.members.size, radius, measurer)
+                            if (moving) drawCountPlate(pt, radius) else drawCountBadge(pt, cluster.members.size, radius, measurer, redNight)
                         } else {
                             val m = cluster.members.single()
                             val fill = discColor(m.dot, night)
@@ -814,7 +868,7 @@ fun SitPathCanvas(
                     }
                     if (lay.samples.isNotEmpty()) {
                         val end = lay.project(lay.samples.last().lat, lay.samples.last().lon)
-                        if (seen(end.x, end.y)) drawYouDot(end.x, end.y, 6.2f, you)
+                        if (seen(end.x, end.y)) drawYouDot(end.x, end.y, 6.2f, you, nightYouRing(redNight))
                     }
                     model.gnss.forEach { pin ->
                         val pt = lay.project(pin.lat, pin.lon)
@@ -825,7 +879,7 @@ fun SitPathCanvas(
                 if (moving) {
                     clusters.forEach { cluster ->
                         if (!cluster.stacked || !seen(cluster.center.x, cluster.center.y)) return@forEach
-                        drawCountNumber(placed(cluster.center.x, cluster.center.y), cluster.members.size, measurer)
+                        drawCountNumber(placed(cluster.center.x, cluster.center.y), cluster.members.size, measurer, redNight)
                     }
                 }
             }
@@ -873,8 +927,8 @@ fun SitPathCanvas(
         val layForCredit = layout
         if (layForCredit != null && boxSize.height > 0 && (mapTile != null || sensorCredit)) {
             val mapCredit = mapTile?.basemap
-            val bottomPad = with(density) { (boxSize.height - layForCredit.plotBottom).toDp() + 2.dp }
-            val endPad = with(density) { (boxSize.width - layForCredit.plotRight).toDp() + 2.dp }
+            val bottomPad = with(density) { mapEdgePad(boxSize.height - layForCredit.plotBottom) }
+            val endPad = with(density) { mapEdgePad(boxSize.width - layForCredit.plotRight) }
             val half = with(density) {
                 ((layForCredit.plotRight - layForCredit.plotLeft) / 2f).toDp() - 4.dp
             }.coerceAtLeast(0.dp)
@@ -908,8 +962,8 @@ fun SitPathCanvas(
         }
         val here = position
         if (!here.isNullOrBlank() && layForCredit != null && boxSize.height > 0) {
-            val bottomPad = with(density) { (boxSize.height - layForCredit.plotBottom).toDp() + 2.dp }
-            val startPad = with(density) { layForCredit.plotLeft.toDp() + 2.dp }
+            val bottomPad = with(density) { mapEdgePad(boxSize.height - layForCredit.plotBottom) }
+            val startPad = with(density) { mapEdgePad(layForCredit.plotLeft) }
             val half = with(density) {
                 ((layForCredit.plotRight - layForCredit.plotLeft) / 2f).toDp() - 4.dp
             }.coerceAtLeast(0.dp)
@@ -929,7 +983,7 @@ fun SitPathCanvas(
         }
         if (tiles.isEmpty() && uncovered) {
             val aboveNotices = if (layForCredit != null && boxSize.height > 0) {
-                val bottomPad = with(density) { (boxSize.height - layForCredit.plotBottom).toDp() + 2.dp }
+                val bottomPad = with(density) { mapEdgePad(boxSize.height - layForCredit.plotBottom) }
                 bottomPad + with(density) { 11.sp.toDp() } + 6.dp
             } else {
                 20.dp
@@ -1163,6 +1217,13 @@ fun SitPathCanvas(
                     onToggleSound = soundTap!!,
                     leftPx = placed.left,
                     topPx = placed.top,
+                    open = choicesOpen.value,
+                    onOpenChange = { choicesOpen.value = it },
+                    mapFrame = mapFrame,
+                    onPickZoom = { zoom ->
+                        if (viewport != null) onViewport?.invoke(null)
+                        onChooseZoom?.invoke(zoom)
+                    },
                 )
                 LiveMapControl.SOUND -> MapAlertSoundButton(
                     soundOn = alertSoundOn,
@@ -1217,6 +1278,95 @@ internal const val CAMERA_CHOICE_GAP_DP = 4f
 internal fun cameraChoiceShiftDp(index: Int, shown: Float): Float {
     if (index < 0 || shown <= 0f) return 0f
     return (index + 1) * (CAMERA_BUTTON_DP + CAMERA_CHOICE_GAP_DP) * shown.coerceIn(0f, 1f)
+}
+
+/**
+ * How far the zoom row sits below the choice row, in dp.
+ * [shown] is 0 while the row is stacked on the opener and 1 when it is open.
+ */
+internal fun zoomRowDropDp(shown: Float): Float {
+    if (shown <= 0f) return 0f
+    return (CAMERA_BUTTON_DP + CAMERA_CHOICE_GAP_DP) * shown.coerceIn(0f, 1f)
+}
+
+/**
+ * Column under the choice row. 2 is under mute, the twice-as-close view.
+ * 1 is the close view. 0 is the whole path, beside the opener.
+ */
+internal fun zoomChoiceIndex(zoom: Int): Int = when (zoom) {
+    MapFrame.ZOOM_NEAR -> 2
+    MapFrame.ZOOM_CLOSE -> 1
+    else -> 0
+}
+
+/** Smallest share of the live list area the path map keeps. */
+internal const val LIVE_PATH_SPLIT_MIN = 0.22f
+
+/** Largest share of the live list area the path map takes. The list keeps the rest. */
+internal const val LIVE_PATH_SPLIT_MAX = 0.78f
+
+/**
+ * On a very short pane the zoom row can need more than [LIVE_PATH_SPLIT_MAX].
+ * The map stops here so a sliver of the list remains.
+ */
+internal const val LIVE_PATH_SPLIT_CAP = 0.92f
+
+/** Drag bar between the live path map and the list, in dp. */
+internal const val LIVE_PATH_HANDLE_DP = 22f
+
+/**
+ * Bottom of the open zoom row, from the top of the map, in dp.
+ */
+internal fun liveMapZoomRowHeightDp(): Float {
+    val openerTop = COMPASS_PAD_DP + COMPASS_SIZE_DP + CAMERA_UNDER_GAP_DP
+    return openerTop + zoomRowDropDp(1f) + CAMERA_BUTTON_DP
+}
+
+/**
+ * Space under the map picture. Matches the live layout pad (16 px) and the
+ * scale-bar reserve (44 px). The credit sits just above that.
+ */
+internal const val MAP_CREDIT_INSET_PX = 16f + 44f
+
+/** One credit line: 11 sp, plus the chip's vertical padding. */
+internal const val MAP_CREDIT_LINE_DP = 16f
+
+/** The credit chip's own gap above the scale bar. */
+internal const val MAP_CREDIT_PAD_DP = 2f
+
+/** Clear space between the zoom row and the credit. */
+internal const val MAP_CREDIT_GAP_DP = 8f
+
+/**
+ * Shortest map that keeps both choice rows on the picture and the credit under them.
+ * [pxPerDp] is the screen density. The result is in px.
+ */
+internal fun liveMapMinHeightPx(pxPerDp: Float): Float {
+    val buttons = liveMapZoomRowHeightDp() * pxPerDp
+    val below = (MAP_CREDIT_GAP_DP + MAP_CREDIT_PAD_DP + MAP_CREDIT_LINE_DP) * pxPerDp
+    return buttons + MAP_CREDIT_INSET_PX + below
+}
+
+/**
+ * Smallest map share that still shows the open zoom row.
+ * [columnPx] is the whole split column. [handlePx] is the drag bar.
+ * [rowPx] is [liveMapZoomRowHeightDp] in pixels. An unknown height keeps [LIVE_PATH_SPLIT_MIN].
+ */
+internal fun livePathSplitMin(columnPx: Float, handlePx: Float, rowPx: Float): Float {
+    if (columnPx <= handlePx || rowPx <= 0f) return LIVE_PATH_SPLIT_MIN
+    val usable = columnPx - handlePx
+    val glyph = (rowPx / usable).coerceIn(0f, LIVE_PATH_SPLIT_CAP)
+    return glyph.coerceAtLeast(LIVE_PATH_SPLIT_MIN)
+}
+
+/** Largest map share. It rises with [minSplit] when the zoom row needs more than the usual max. */
+internal fun livePathSplitMax(minSplit: Float): Float =
+    LIVE_PATH_SPLIT_MAX.coerceAtLeast(minSplit)
+
+/** List share of the weighted area. A normal split and this share sum to 1. */
+internal fun livePathListWeight(split: Float): Float {
+    val rest = (1f - split).coerceAtLeast(0f)
+    return if (split <= LIVE_PATH_SPLIT_MAX) rest.coerceAtLeast(LIVE_PATH_SPLIT_MIN) else rest
 }
 
 internal enum class LiveMapControl { CHOICES, SOUND, MARKS, NONE }
@@ -1381,9 +1531,18 @@ private data class PathFrame(
     val green: Path?,
     /** Viewport this picture was laid out for. Null is the fitted path. */
     val laidFor: SitPathPlot.Viewport?,
+    /**
+     * The picture can lag the viewport. Leave a finger shift alone until
+     * [laidFor] is the view on screen. A short live sit is laid out in this frame.
+     */
+    val waitsForLayout: Boolean = false,
 )
 
-/** Live map. The line is laid out on the spot when the view changes, including while a finger is down. */
+/**
+ * Live map. The line is laid out when the view changes, including while a finger is down.
+ * A short sit does that here. A long sit builds the on-screen section off the main thread
+ * and keeps the picture already drawn until the new one is ready.
+ */
 @Composable
 private fun livePathFrame(
     model: SitPathPlot.Model,
@@ -1393,16 +1552,19 @@ private fun livePathFrame(
     followHalfM: Float,
     gesture: LiveGesture,
     motionPad: Float,
+    longSit: Boolean,
+    liveHeld: MutableState<LiveStroke?>,
 ): PathFrame {
-    val ground = remember(model.samples, model.dots, model.frameSamples) {
-        SitPathPlot.ground(model)
+    val ground = remember(model.samples, model.dots, model.frameSamples, longSit) {
+        if (longSit) null else SitPathPlot.ground(model)
     }
     val drawn = remember(
         ground, boxSize, viewport, appliedCourse, followHalfM, model.minHalfSpanM,
     ) {
+        val placed = ground ?: return@remember null
         if (boxSize.width < 8 || boxSize.height < 8) null
         else SitPathPlot.prepare(
-            ground,
+            placed,
             boxSize.width.toFloat(),
             boxSize.height.toFloat(),
             viewport = viewport,
@@ -1416,12 +1578,140 @@ private fun livePathFrame(
     val routeBlue = remember { Path() }
     val routeGreen = remember { Path() }
     remember(drawn, strokePad) {
-        routeBlue.reset()
-        routeGreen.reset()
-        drawn?.stroke(PathDrive(routeBlue), PathDrive(routeGreen), strokePad)
+        if (drawn != null) {
+            routeBlue.reset()
+            routeGreen.reset()
+            drawn.stroke(PathDrive(routeBlue), PathDrive(routeGreen), strokePad)
+        }
         strokePad
     }
-    return PathFrame(drawn, routeBlue, routeGreen, if (drawn != null) viewport else null)
+    val syncHold = remember { arrayOfNulls<PathFrame>(1) }
+    if (!longSit && drawn != null) {
+        syncHold[0] = PathFrame(drawn, routeBlue, routeGreen, viewport)
+    }
+    val groundHold = remember { GroundHold() }
+    val courseKey = if (appliedCourse.isNaN()) 0x7FF8000000000000L else appliedCourse.toRawBits()
+    LaunchedEffect(
+        longSit,
+        model.samples,
+        model.dots,
+        model.frameSamples,
+        model.minHalfSpanM,
+        boxSize,
+        viewport,
+        courseKey,
+        followHalfM,
+    ) {
+        if (!longSit) {
+            liveHeld.value = null
+            return@LaunchedEffect
+        }
+        val samples = model.samples
+        val dots = model.dots
+        val frames = model.frameSamples
+        val minHalf = model.minHalfSpanM
+        val width = boxSize.width
+        val height = boxSize.height
+        val view = viewport
+        val course = appliedCourse
+        val follow = followHalfM
+        if (width < 8 || height < 8) return@LaunchedEffect
+        val current = liveHeld.value
+        if (current != null &&
+            current.sameLayout(samples, dots, frames, minHalf, width, height, view, course, follow)
+        ) {
+            return@LaunchedEffect
+        }
+        val reused = if (
+            groundHold.samples === samples &&
+            groundHold.dots === dots &&
+            groundHold.frames === frames
+        ) {
+            groundHold.ground
+        } else {
+            null
+        }
+        val built = try {
+            withContext(Dispatchers.Default) {
+                val placed = reused ?: SitPathPlot.ground(
+                    SitPathPlot.Model(
+                        samples = samples,
+                        dots = dots,
+                        lengthM = 0.0,
+                        spanM = 0.0,
+                        title = "",
+                        frameSamples = frames,
+                        minHalfSpanM = minHalf,
+                    ),
+                )
+                val prepared = SitPathPlot.prepare(
+                    placed,
+                    width.toFloat(),
+                    height.toFloat(),
+                    viewport = view,
+                    followHalfM = follow,
+                    courseDeg = course,
+                    minHalfSpanM = minHalf,
+                    trace = false,
+                ) ?: return@withContext null
+                val tight = strokeIndexed(prepared, 0f)
+                val cover = max(width, height).toFloat()
+                val wide = strokeIndexed(prepared, cover)
+                LiveStroke(
+                    prepared = prepared,
+                    blue = tight.first,
+                    green = tight.second,
+                    standbyBlue = wide.first,
+                    standbyGreen = wide.second,
+                    standbyPad = cover,
+                    samples = samples,
+                    dots = dots,
+                    frames = frames,
+                    minHalf = minHalf,
+                    width = width,
+                    height = height,
+                    viewport = view,
+                    course = course,
+                    follow = follow,
+                    ground = placed,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (!isActive || built == null) return@LaunchedEffect
+        if (reused == null) {
+            groundHold.samples = samples
+            groundHold.dots = dots
+            groundHold.frames = frames
+            groundHold.ground = built.ground
+        }
+        liveHeld.value = built
+    }
+    if (!longSit) {
+        return PathFrame(drawn, routeBlue, routeGreen, if (drawn != null) viewport else null)
+    }
+    val held = liveHeld.value
+    if (held != null) {
+        // The wide stroke is already outside the picture. A turn or a finger uses it
+        // so the first frame of that move does not clip, and the settled line keeps its caps.
+        val want = max(motionPad, gesture.padPx.floatValue)
+        val standby = want > 0.5f &&
+            held.standbyBlue != null &&
+            held.standbyGreen != null &&
+            held.standbyPad + 1f >= want
+        return PathFrame(
+            held.prepared,
+            if (standby) held.standbyBlue else held.blue,
+            if (standby) held.standbyGreen else held.green,
+            held.viewport,
+            waitsForLayout = true,
+        )
+    }
+    return syncHold[0]?.copy(waitsForLayout = true)
+        ?: PathFrame(null, null, null, null, waitsForLayout = true)
 }
 
 /**
@@ -1795,6 +2085,50 @@ private fun discColor(dot: SitPathPlot.Dot, night: Boolean): Color {
     return raw.nightIf(night)
 }
 
+/**
+ * One live picture. [blue] and [green] are the settled line, caps on the edge.
+ * [standbyBlue] is the same line with room outside the picture for a turn or a drag.
+ */
+private class LiveStroke(
+    val prepared: SitPathPlot.Prepared,
+    val blue: Path,
+    val green: Path,
+    val standbyBlue: Path?,
+    val standbyGreen: Path?,
+    val standbyPad: Float,
+    val samples: List<GpsSample>,
+    val dots: List<SitPathPlot.Dot>,
+    val frames: List<GpsSample>,
+    val minHalf: Float,
+    val width: Int,
+    val height: Int,
+    val viewport: SitPathPlot.Viewport?,
+    val course: Double,
+    val follow: Float,
+    val ground: SitPathPlot.Ground,
+) {
+    fun sameLayout(
+        samples: List<GpsSample>,
+        dots: List<SitPathPlot.Dot>,
+        frames: List<GpsSample>,
+        minHalf: Float,
+        width: Int,
+        height: Int,
+        viewport: SitPathPlot.Viewport?,
+        course: Double,
+        follow: Float,
+    ): Boolean {
+        if (this.width != width || this.height != height) return false
+        if (this.minHalf != minHalf || this.follow != follow) return false
+        if (!sameCourse(this.course, course)) return false
+        if (!sameView(this.viewport, viewport)) return false
+        if (this.samples !== samples) return false
+        if (this.dots !== dots) return false
+        if (this.frames !== frames) return false
+        return true
+    }
+}
+
 private class GroundHold {
     var samples: List<GpsSample>? = null
     var dots: List<SitPathPlot.Dot>? = null
@@ -1848,6 +2182,13 @@ private data class StrokedPath(
 
 private fun sameCourse(a: Double, b: Double): Boolean = a == b || (a.isNaN() && b.isNaN())
 
+private fun strokeIndexed(prepared: SitPathPlot.Prepared, pad: Float): Pair<Path, Path> {
+    val blue = Path()
+    val green = Path()
+    prepared.stroke(PathDrive(blue), PathDrive(green), pad, index = true)
+    return blue to green
+}
+
 private suspend fun restroke(
     prepared: SitPathPlot.Prepared,
     pad: Float,
@@ -1878,6 +2219,14 @@ private class PathDrive(val path: Path) : SitPathPlot.DriveSink {
         path.lineTo(x2, y2)
     }
 }
+
+private class TimedMark(val index: Int, val text: TextLayoutResult)
+
+private class PathWords(
+    val marks: List<TimedMark>,
+    val start: TextLayoutResult,
+    val end: TextLayoutResult,
+)
 
 private fun pathMarkers(
     layout: SitPathPlot.Layout?,
@@ -1946,13 +2295,13 @@ private fun DrawScope.drawGnssDiamond(center: Offset, color: Color) {
     drawPath(diamond(7.2f), color)
 }
 
-private fun DrawScope.drawStartDot(x: Float, y: Float) {
-    drawCircle(Color.White, radius = 8.4f, center = Offset(x, y))
+private fun DrawScope.drawStartDot(x: Float, y: Float, ring: Color) {
+    drawCircle(ring, radius = 8.4f, center = Offset(x, y))
     drawCircle(Color.Black, radius = 6.2f, center = Offset(x, y))
 }
 
-private fun DrawScope.drawYouDot(x: Float, y: Float, radius: Float, you: Color) {
-    drawCircle(Color.White, radius = radius + 2.2f, center = Offset(x, y))
+private fun DrawScope.drawYouDot(x: Float, y: Float, radius: Float, you: Color, ring: Color) {
+    drawCircle(ring, radius = radius + 2.2f, center = Offset(x, y))
     drawCircle(you, radius = radius, center = Offset(x, y))
 }
 
@@ -1972,10 +2321,10 @@ private fun DrawScope.drawCountPlate(center: Offset, radius: Float) {
     drawCircle(ClusterFill, radius = radius, center = center)
 }
 
-private fun DrawScope.drawCountNumber(center: Offset, count: Int, measurer: TextMeasurer) {
+private fun DrawScope.drawCountNumber(center: Offset, count: Int, measurer: TextMeasurer, night: Boolean) {
     val measured = measurer.measure(
         "$count",
-        TextStyle(color = ClusterInk, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+        TextStyle(color = ClusterInk.nightIf(night), fontSize = 12.sp, fontWeight = FontWeight.Bold),
     )
     drawText(
         measured,
@@ -1983,9 +2332,9 @@ private fun DrawScope.drawCountNumber(center: Offset, count: Int, measurer: Text
     )
 }
 
-private fun DrawScope.drawCountBadge(center: Offset, count: Int, radius: Float, measurer: TextMeasurer) {
+private fun DrawScope.drawCountBadge(center: Offset, count: Int, radius: Float, measurer: TextMeasurer, night: Boolean) {
     drawCountPlate(center, radius)
-    drawCountNumber(center, count, measurer)
+    drawCountNumber(center, count, measurer, night)
 }
 
 private val PilotInk = Color(0xFF3D4A55)

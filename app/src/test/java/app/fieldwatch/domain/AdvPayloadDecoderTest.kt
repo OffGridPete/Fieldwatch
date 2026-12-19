@@ -64,12 +64,14 @@ class AdvPayloadDecoderTest {
     fun appleFindMyLongFormShowsTheKeyAndHidesBatteryUntilTheOwnerBit() {
         val separated = "12" + "19" + "00" + "11".repeat(24)
         val away = findMy(separated)
+        assertTrue(away.startsWith("Find My type: Apple device locating itself (status byte 0x00)\n"))
         assertTrue(away.contains("Broadcasting a public key"))
         assertTrue(away.contains("Owner not seen in the current key window"))
         assertTrue(away.contains("24-byte key fragment"))
         assertFalse(away.contains("Battery"))
 
         val near = findMy("12" + "19" + "44" + "11".repeat(24))
+        assertTrue(near.startsWith("Find My type: Apple device locating itself (status byte 0x44)\n"))
         assertTrue(near.contains("Owner seen recently"))
         assertTrue(near.contains("Battery medium"))
     }
@@ -77,11 +79,36 @@ class AdvPayloadDecoderTest {
     @Test
     fun appleFindMyShortFormDoesNotClaimAPublicKey() {
         val text = findMy("12" + "02" + "0000")
+        assertTrue(text.startsWith("Find My type: Apple device locating itself (status byte 0x00)\n"))
         assertTrue(text.contains("Short advertisement"))
         assertTrue(text.contains("Often a tag near its owner"))
         assertTrue(text.contains("This is not certain"))
         assertFalse(text.contains("public key"))
         assertFalse(text.contains("Battery"))
+    }
+
+    @Test
+    fun findMyDetailNamesEachFrameAndTheHintStaysATag() {
+        val airtag = findMy("12" + "19" + "10" + "11".repeat(24))
+        assertTrue(airtag.startsWith("Find My type: AirTag (status byte 0x10)\n"))
+        val unread = findMy("12" + "03" + "100000")
+        assertTrue(unread.startsWith("Find My type: not read\n"))
+        assertFalse(unread.contains("status byte"))
+        val mixed = "12" + "19" + "10" + "11".repeat(24) + "12" + "19" + "00" + "22".repeat(24)
+        val fields = AdvPayloadDecoder.decodeManufacturer(MfgRecord(0x004C, mixed))
+            .filter { it.label == "Find My / Offline Finding" }
+        assertEquals(2, fields.size)
+        assertTrue(fields[0].value.startsWith("Find My type: AirTag (status byte 0x10)\n"))
+        assertTrue(fields[1].value.startsWith("Find My type: Apple device locating itself (status byte 0x00)\n"))
+        val label = LanguageText.text("explain.findmy")
+        val reason = LanguageText.text("explain.findmy.long")
+        for (status in listOf("00", "30")) {
+            val hints = AdvPayloadDecoder.roleHints(bleSighting("12" + "19" + status + "11".repeat(24)))
+            val hint = hints.single { it.bucket == "tag" }
+            assertEquals(label, hint.label)
+            assertEquals(reason, hint.reason)
+            assertEquals(4, hint.weight)
+        }
     }
 
     private fun findMy(mfg: String): String =

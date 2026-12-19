@@ -80,6 +80,7 @@ object Automation {
             "wigle" -> LogExportKind.WIGLE
             "atak" -> LogExportKind.ATAK
             "collection" -> LogExportKind.COLLECTION
+            "pcap", "ble-pcap" -> LogExportKind.BLE_PCAP
             else -> null
         }
     }
@@ -143,6 +144,7 @@ object Automation {
         LogExportKind.WIGLE -> "wigle"
         LogExportKind.ATAK -> "atak"
         LogExportKind.COLLECTION -> "collection"
+        LogExportKind.BLE_PCAP -> "pcap"
     }
 
     private fun oneLine(raw: String): String = raw.replace('\n', ' ').replace('\r', ' ')

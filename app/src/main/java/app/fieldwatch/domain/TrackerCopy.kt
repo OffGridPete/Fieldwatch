@@ -33,6 +33,7 @@ object TrackerCopy {
 
     fun details(notice: TrackerWatch.Notice, demo: Boolean): String = buildString {
         if (notice.name.isNotBlank()) appendLine(notice.name)
+        if (notice.findMyType.isNotBlank()) appendLine("Find My type: ${notice.findMyType}")
         if (Rssi.measured(notice.rssi)) appendLine("${notice.rssi} dBm")
         append(MacUtil.screenMac(notice.mac, demo))
     }
@@ -41,6 +42,7 @@ object TrackerCopy {
         val lines = ArrayList<String>(4)
         lines += prose(notice, emptyList())
         if (notice.name.isNotBlank()) lines += notice.name
+        if (notice.findMyType.isNotBlank()) lines += "Find My type: ${notice.findMyType}"
         if (Rssi.measured(notice.rssi)) lines += "${notice.rssi} dBm"
         lines += MacUtil.screenMac(notice.mac, demo)
         return lines.joinToString("\n")
